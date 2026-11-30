@@ -23,12 +23,20 @@ Phaser.GameObjects.GameObjectFactory.prototype.text = function (this: Phaser.Gam
 let game: Phaser.Game | null = null;
 let hubInit: Extract<HubToGame, { type: 'init' }> | null = null;
 let mudo = false;
+let pausaDoHub = false;
+let pausaPorGiro = false;
+function atualizarPausa() {
+  if (!game) return;
+  if (pausaDoHub || pausaPorGiro) game.pause();
+  else game.resume();
+}
 bridge.onHubMessage((msg: HubToGame) => {
   switch (msg.type) {
     case 'init':
       hubInit = msg;
       mudo = msg.muted;
       if (game) {
+        game.sound.mute = mudo;
         game.registry.set('hubInit', msg);
         game.events.emit('hub-init', msg);
       }
@@ -38,10 +46,12 @@ bridge.onHubMessage((msg: HubToGame) => {
       if (game) game.sound.mute = msg.muted;
       break;
     case 'pause':
-      game?.pause();
+      pausaDoHub = true;
+      atualizarPausa();
       break;
     case 'resume':
-      game?.resume();
+      pausaDoHub = false;
+      atualizarPausa();
       break;
     case 'restart':
       game?.events.emit('hub-restart');
@@ -122,7 +132,11 @@ window.addEventListener('resize', () => {
 });
 
 // Girou para em pé no meio do jogo: pausa e mostra o aviso; deitou de novo: continua.
-if (toque) aoGirar((emPe) => (emPe ? jogo.pause() : jogo.resume()));
+if (toque) aoGirar(emPe => {
+  pausaPorGiro = emPe;
+  atualizarPausa();
+});
+jogo.events.once(Phaser.Core.Events.READY, atualizarPausa);
 
 if (new URLSearchParams(window.location.search).has('debug')) {
   Object.assign(window, { __flixGame: jogo });

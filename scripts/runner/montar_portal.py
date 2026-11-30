@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Monta as folhas de quadros do portal do Flix Runner a partir da arte da equipe (assets/jogos/flix-runner/portal/).
-Nada é redesenhado: só recorta, reduz e junta os quadros.
+As transições combinam a camada do portal com as poses RGBA da Julia e os mesmos PNGs de corrida da partida.
 
   - portal_entrada.png: Julia correndo para dentro do portal (GIF de entrada, sem o tchauzinho: quadros 0-4 e 14-20)
   - portal_saida.png:   Julia saindo do portal e voltando a correr (GIF de saída, todos os quadros)
@@ -30,16 +30,6 @@ ALTURA_PORTAL = 266       # altura do portal do webm em 2x, igual à do portal d
 COLUNAS = 6
 
 
-def quadros_gif(arq: Path, indices=None):
-    im = Image.open(arq)
-    out = []
-    for i in range(im.n_frames):
-        if indices is None or i in indices:
-            im.seek(i)
-            out.append((im.convert("RGBA").copy(), im.info.get("duration", 100)))
-    return out
-
-
 def caixa(imgs):
     """Retângulo que contém tudo o que não é transparente em todos os quadros."""
     x0 = y0 = 10**9
@@ -66,34 +56,54 @@ def folha(imgs, escala, nome):
     return {"w": w, "h": h, "x0": x0, "y0": y0, "escala": escala}
 
 
-def medida_portal(im, x_lado):
-    """Centro e base do portal num quadro do GIF (o portal fica de um lado, a Julia do outro)."""
-    a = np.array(im)[..., 3]
-    a = a[:, x_lado[0]:x_lado[1]]
-    ys, xs = np.where(a > 40)
-    return (xs.min() + xs.max()) / 2 + x_lado[0], ys.max()
+def montar_julia():
+    """Mantém as roupas e os sapatos sólidos, mesmo quando a personagem encolhe dentro do portal."""
+    atlas = Image.open(FONTE / "poses_julia.png").convert("RGBA")
+    poses = []
+    for i in range(10):
+        x, y = (i % 5) * 202, (i // 5) * 202
+        poses.append(atlas.crop((x, y, x + 202, y + 202)))
+    corrida = []
+    for i in range(4):
+        im = Image.open(SAIDA.parent / "personagem" / f"run_{i}.png").convert("RGBA")
+        im = im.resize((round(im.width * .686), round(im.height * .686)), Image.Resampling.LANCZOS)
+        cell = Image.new("RGBA", (202, 202))
+        cell.alpha_composite(im, (101 - round(im.width * .513), 191 - im.height))
+        corrida.append(cell)
+
+    # O último quadro da entrada original tem o portal aberto e nenhuma personagem.
+    gif = Image.open(FONTE / "Julia_entrada_portal.gif")
+    gif.seek(gif.n_frames - 1)
+    portal = gif.convert("RGBA")
+    portal = portal.crop(portal.getbbox())
+    portal = portal.resize((round(portal.width * ESCALA_GIF), round(portal.height * ESCALA_GIF)), Image.Resampling.LANCZOS)
+    entrada = [(corrida[i], x, 265, 1) for i, x in enumerate((47, 78, 109, 140))]
+    entrada.extend([(poses[0], 167, 265, 1), (poses[1], 218, 265, 1), (poses[2], 239, 265, 1)])
+    for scale in (.87, .67, .44, .21):
+        entrada.append((poses[2], 255, round(137 + 128 * scale), scale))
+    entrada.append((None, 255, 137, 1))
+    saida = [(poses[3+i], 86 + i * 19, 265, 1) for i in range(7)]
+    saida.extend((corrida[i % 4], round(218 + i * 129/11), 265, 1) for i in range(12))
+
+    SAIDA.mkdir(parents=True, exist_ok=True)
+    for nome, frames, w, px in (("entrada", entrada, 375, 255), ("saida", saida, 435, 86)):
+        h = 267
+        sheet = Image.new("RGBA", (COLUNAS * w, ((len(frames)+COLUNAS-1)//COLUNAS)*h))
+        for i, (pose, x, foot, scale) in enumerate(frames):
+            cell = Image.new("RGBA", (w, h))
+            cell.alpha_composite(portal, (16 + px - portal.width//2, 266 - portal.height))
+            if pose is not None:
+                if scale != 1:
+                    side = round(202 * scale)
+                    pose = pose.resize((side, side), Image.Resampling.LANCZOS)
+                cell.alpha_composite(pose, (16 + x - round(101*scale), foot - round(191*scale)))
+            sheet.paste(cell, ((i%COLUNAS)*w, (i//COLUNAS)*h))
+        sheet.save(SAIDA / f"portal_{nome}.png", optimize=True)
 
 
 def main():
+    montar_julia()
     info = {}
-    # Entrada: corre até o portal (0-4) e entra (14-20), sem o tchauzinho (5-13)
-    ent = quadros_gif(FONTE / "Julia_entrada_portal.gif", set([0, 1, 2, 3, 4, *range(14, 21)]))
-    m = folha([q for q, _ in ent], ESCALA_GIF, "portal_entrada")
-    px, pb = medida_portal(ent[-1][0], (0, 1000))  # último quadro: só o portal
-    jx = np.where(np.array(ent[0][0])[..., 3][:, :420] > 40)[1]
-    m.update(portalX=round((px - m["x0"]) * ESCALA_GIF), base=round((pb - m["y0"]) * ESCALA_GIF),
-             juliaX=round(((jx.min() + jx.max()) / 2 - m["x0"]) * ESCALA_GIF), duracoes=[d for _, d in ent])
-    info["entrada"] = m
-
-    # Saída: todos os quadros
-    sai = quadros_gif(FONTE / "Julia_saida_portal.gif")
-    m = folha([q for q, _ in sai], ESCALA_GIF, "portal_saida")
-    px, pb = medida_portal(sai[-1][0], (0, 460))
-    jx = np.where(np.array(sai[-1][0])[..., 3][:, 600:] > 40)[1] + 600
-    m.update(portalX=round((px - m["x0"]) * ESCALA_GIF), base=round((pb - m["y0"]) * ESCALA_GIF),
-             juliaX=round(((jx.min() + jx.max()) / 2 - m["x0"]) * ESCALA_GIF), duracoes=[d for _, d in sai])
-    info["saida"] = m
-
     # Portal sozinho (webm com transparência), 10 quadros por segundo
     ffmpeg = os.environ.get("FFMPEG", "ffmpeg")
     with tempfile.TemporaryDirectory() as tmp:

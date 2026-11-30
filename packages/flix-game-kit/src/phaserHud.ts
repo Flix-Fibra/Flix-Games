@@ -51,6 +51,7 @@ export interface TelaFimDeJogo {
   depth: number;
   /** Imagem opcional acima do título (ex.: retrato do avatar). */
   retrato?: Phaser.GameObjects.Image;
+  ilustracaoDireita?: Phaser.GameObjects.Image;
   /**
    * Altura máxima do retrato, em px da cena (padrão: 20% da altura). O retrato pode vir em qualquer tamanho (o
    * personagem da plataforma é bem maior que o avatar antigo): acima disso, ele é reduzido.
@@ -78,11 +79,16 @@ export interface TelaFimDeJogo {
  * O botão é sempre do jogo, dentro e fora do hub (docs/hub-iframe.md).
  */
 export function telaFimDeJogo(scene: Phaser.Scene, o: TelaFimDeJogo): Phaser.GameObjects.Container {
-  const cx = o.largura / 2;
+  const cx = o.ilustracaoDireita ? o.largura * .28 : o.largura / 2;
   const c = scene.add.container(0, 0).setDepth(o.depth);
   if (o.presaNaCamera) c.setScrollFactor(0);
   const [corVeu, alfaVeu] = o.veu ?? [0x0a1640, 0.62];
-  c.add(scene.add.rectangle(cx, o.altura / 2, o.largura, o.altura, corVeu, alfaVeu).setInteractive()); // bloqueia toques no jogo
+  c.add(scene.add.rectangle(o.largura / 2, o.altura / 2, o.largura, o.altura, corVeu, alfaVeu).setInteractive()); // bloqueia toques no jogo
+  if (o.ilustracaoDireita) {
+    const arte = o.ilustracaoDireita;
+    const escala = Math.min(o.largura * .44 / arte.width, o.altura * .76 / arte.height);
+    c.add(arte.setOrigin(.5).setPosition(o.largura * .73, o.altura * .5).setScale(escala));
+  }
 
   // monta a pilha de cima para baixo e depois centraliza na tela
   type Item = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & { displayHeight: number };

@@ -46,12 +46,17 @@ export const onGround = (p: Player): boolean => p.y <= 0 && p.vy <= 0;
 export const speedAt = (seconds: number): number => Math.min(SPEED_MAX, SPEED_BASE + SPEED_RAMP * seconds);
 
 /** Liga o jetpack (ou renova o tempo, se já estiver ligado). */
-export function giveJetpack(p: Player): void {
-  p.jetMs = JETPACK_MS;
+export function giveJetpack(p: Player, nivel = 0): void {
+  p.jetMs = cargaJet(nivel);
 }
 
 /** Avança o personagem `dt` segundos. */
 export function stepPlayer(p: Player, c: Controls, dt: number): void {
+  const passos = Math.max(1, Math.ceil(dt * 60 - 1e-8));
+  for (let i = 0; i < passos; i++) integrarJogador(p, c, dt / passos, i === 0 && c.jumpPressed);
+}
+
+function integrarJogador(p: Player, c: Controls, dt: number, novoSalto: boolean): void {
   p.thrusting = false;
   const grounded = onGround(p);
 
@@ -69,7 +74,7 @@ export function stepPlayer(p: Player, c: Controls, dt: number): void {
   } else {
     if (grounded) {
       p.ducking = c.duckHeld;
-      if (c.jumpPressed) {
+      if (novoSalto) {
         p.vy = JUMP_VELOCITY;
         p.ducking = false;
       }
@@ -140,7 +145,7 @@ export type PickupKind = 'router' | 'energy' | 'gun';
 
 export const ENERGY_MS = 15000; // pontuação x3 por 15 s
 export const ENERGY_MULT = 3;
-export const GUN_SHOTS = 10; // arma de wifi: 10 disparos, o jogador escolhe quando atirar (espaço)
+export const GUN_SHOTS = 8; // arma de wifi: 8 disparos, o jogador escolhe quando atirar (espaço)
 export const PX_PER_METER = 50; // 50 px de cenário = 1 m de distância
 export const FIRE_COOLDOWN = 0.18; // segundos mínimos entre dois disparos
 export const SHOT_SPEED = 720;
@@ -151,6 +156,7 @@ export const VIRUS_R = 30; // raio do vírus (tiro acerta por aqui)
 export const VIRUS_HIT_R = 25; // raio que machuca a personagem (um pouco menor que o desenho: mais justo)
 export const VIRUS_LOW = 38; // altura do centro: no chão, exige saltar
 export const VIRUS_HIGH = 80; // no ar, exige abaixar (ou atirar): a parte de baixo (55) fica entre a altura abaixada (43) e a de pé (61)
+export const VIRUS_ALTITUDE = 205; // faixa de voo acima da cabeça: risco no salto e no jetpack
 export const VIRUS_GAP_MIN = 800 / 1.3; // distância percorrida entre vírus (1,3x mais vírus que os 800–1500 anteriores)
 export const VIRUS_GAP_MAX = 1500 / 1.3;
 
@@ -168,7 +174,8 @@ export const multiplier = (r: Run): number => (r.energyMs > 0 ? ENERGY_MULT : 1)
 
 /** Avança a partida: soma a distância percorrida (`speed` em px/s; x3 com a energia) e gasta os bônus temporizados. */
 export function tickRun(r: Run, dt: number, speed: number): void {
-  r.distance += (speed * dt * multiplier(r)) / PX_PER_METER;
+  const segundosComBonus = Math.min(dt, r.energyMs / 1000);
+  r.distance += speed * (dt + (ENERGY_MULT - 1) * segundosComBonus) / PX_PER_METER;
   r.energyMs = Math.max(0, r.energyMs - dt * 1000);
 }
 
@@ -183,8 +190,37 @@ export function addKill(r: Run): number {
   r.kills += 1;
   return distanceM(r);
 }
-export const giveEnergy = (r: Run): void => void (r.energyMs = ENERGY_MS);
-export const giveGun = (r: Run): void => void (r.gunAmmo = GUN_SHOTS);
+export type Melhoria = PickupKind | 'vida' | 'soco';
+export type Melhorias = Record<Melhoria, number>;
+export const criarMelhorias = (): Melhorias => ({ router: 0, energy: 0, gun: 0, vida: 0, soco: 0 });
+export const danoSoco = (nivel: number): number => 1 + nivel;
+
+const JET_MS_POR_NIVEL = 2000;
+const ENERGIA_MS_POR_NIVEL = 3000;
+const TIROS_POR_NIVEL = 2;
+export const cargaJet = (nivel: number): number => JETPACK_MS + JET_MS_POR_NIVEL * nivel;
+export const cargaEnergia = (nivel: number): number => ENERGY_MS + ENERGIA_MS_POR_NIVEL * nivel;
+export const cargaArma = (nivel: number): number => GUN_SHOTS + TIROS_POR_NIVEL * nivel;
+export const danoArma = (nivel: number): number => 1 + nivel;
+
+export function melhorarItem(niveis: Melhorias, item: Melhoria, player: Player, run: Run): void {
+  niveis[item]++;
+  switch (item) {
+    case 'router':
+      if (player.jetMs > 0) player.jetMs += JET_MS_POR_NIVEL;
+      break;
+    case 'energy':
+      if (run.energyMs > 0) run.energyMs += ENERGIA_MS_POR_NIVEL;
+      break;
+    case 'gun':
+      if (run.gunAmmo > 0) run.gunAmmo += TIROS_POR_NIVEL;
+      break;
+  }
+}
+
+export const giveEnergy = (r: Run, nivel = 0): void => void (r.energyMs = cargaEnergia(nivel));
+export const giveGun = (r: Run, nivel = 0): void => void (r.gunAmmo = cargaArma(nivel));
+
 /** Gasta um disparo. Devolve false se não há munição. */
 export function useShot(r: Run): boolean {
   if (r.gunAmmo <= 0) return false;
@@ -211,4 +247,41 @@ export const virusDensityAt = (seconds: number): number =>
   Math.min(VIRUS_DENSITY_MAX, 1 + VIRUS_DENSITY_STEP * Math.floor(seconds / VIRUS_DENSITY_EVERY));
 /** Distância até o próximo vírus; mais população = intervalo menor. */
 export const nextVirusGap = (rng: () => number, density = 1): number => (VIRUS_GAP_MIN + rng() * (VIRUS_GAP_MAX - VIRUS_GAP_MIN)) / density;
-export const nextVirusHeight = (rng: () => number): number => (rng() < 0.6 ? VIRUS_LOW : VIRUS_HIGH);
+export const nextVirusHeight = (rng: () => number): number => {
+  const faixa = rng();
+  if (faixa < .53) return VIRUS_LOW;
+  return faixa < .81 ? VIRUS_HIGH : VIRUS_ALTITUDE;
+};
+
+
+// Os intervalos são tempos entre os centros dos inimigos ao passar pela Julya.
+// Assim o mesmo comando funciona tanto na largada quanto na velocidade máxima.
+export const VIRUS_EXTRA_SPEED = 254;
+const DUPLAS = [[VIRUS_LOW, VIRUS_LOW], [VIRUS_HIGH, VIRUS_HIGH]] as const;
+const MISTURAS = [
+  [VIRUS_LOW, VIRUS_HIGH],
+  [VIRUS_HIGH, VIRUS_LOW],
+  [VIRUS_LOW, VIRUS_LOW, VIRUS_HIGH],
+  [VIRUS_HIGH, VIRUS_LOW, VIRUS_LOW],
+  [VIRUS_HIGH, VIRUS_HIGH, VIRUS_LOW],
+  [VIRUS_LOW, VIRUS_HIGH, VIRUS_HIGH],
+] as const;
+
+export function encontrosDaFase(inicio: number, fim: number, rng: () => number) {
+  const dupla = DUPLAS[Math.floor(rng() * DUPLAS.length)]!;
+  const misto = MISTURAS[Math.floor(rng() * MISTURAS.length)]!;
+  const padroes = rng() < .5 ? [dupla, misto] : [misto, dupla];
+  return padroes.map((alturas, i) => ({
+    inicio: inicio + (fim - inicio) * ((i === 0 ? .23 : .56) + .07 * rng()),
+    alturas,
+  }));
+}
+
+export function integrantesDoGrupo(alturas: readonly number[], velocidade: number) {
+  const velocidadeInimigo = velocidade + VIRUS_EXTRA_SPEED;
+  let intervalo = 0;
+  return alturas.map((h, i) => {
+    if (i > 0) intervalo += alturas[i - 1] === h ? .19 : .76;
+    return { h, deslocamento: intervalo * velocidadeInimigo };
+  });
+}

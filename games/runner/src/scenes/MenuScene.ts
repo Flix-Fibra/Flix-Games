@@ -1,15 +1,11 @@
 import Phaser from 'phaser';
 import { hudText } from '@flix/game-kit/src/phaserHud';
-import { GAME_H, GAME_W, SCENES, START_OFFSET } from '../theme';
+import { capaFilme } from '../cenarioEmVideo';
+import { GAME_H, GAME_W } from '../theme';
 
 const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita começar sem querer depois de perder)
 
-/**
- * Tela de início: o logo flutua de leve, a personagem aparece à direita e o fundo é um cenário sorteado, escurecido como uma prévia
- * do jogo. Aparece ao abrir o jogo e toda vez que o jogador reinicia depois de perder, e cada vez com um cenário diferente.
- */
 export class MenuScene extends Phaser.Scene {
-  private sceneIndex = 0;
   private openedAt = 0;
   private starting = false;
 
@@ -20,14 +16,7 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.starting = false;
     this.openedAt = this.time.now;
-    // cenário sorteado (nunca o mesmo da vez anterior, quando há mais de um)
-    const last = this.registry.get('lastScene') as number | undefined;
-    do this.sceneIndex = Math.floor(Math.random() * SCENES.length);
-    while (SCENES.length > 1 && this.sceneIndex === last);
-    this.registry.set('lastScene', this.sceneIndex);
-
-    // fundo na mesma posição em que a partida começa, com um filtro escuro (prévia)
-    this.add.image(-START_OFFSET, 0, SCENES[this.sceneIndex]!.key).setOrigin(0, 0);
+    capaFilme(this, 'comercial');
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000814, 0.5);
 
     // personagem à direita, abaixo do logo, no meio da altura da tela
@@ -65,7 +54,6 @@ export class MenuScene extends Phaser.Scene {
   private start(force = false): void {
     if (this.starting || (!force && this.time.now - this.openedAt < ACCEPT_AFTER_MS)) return;
     this.starting = true;
-    this.registry.set('startScene', this.sceneIndex);
     this.scene.start('Play');
   }
 }
