@@ -525,4 +525,99 @@ describe('partida', () => {
       expect(j.pulsos.length).toBe(0);
     });
   });
+
+  describe('pisão nos inimigos pequenos', () => {
+    it('caindo em cima do rato, ele leva dano, ela quica e não se machuca', () => {
+      const j = new Partida('F2-3');
+      const r = j.inimigos.find((i) => i.tipo === 'rato')!;
+      const hp = r.hp;
+      j.corpo.x = r.x;
+      j.corpo.y = r.y - 40;
+      j.corpo.noChao = false;
+      j.corpo.vy = 120;
+      let quicou = false;
+      for (let k = 0; k < 40 && !quicou; k++) {
+        r.x = j.corpo.x; // o rato fica embaixo dela
+        quicou = j.passo(PARADO).some((e) => e.tipo === 'pisao');
+      }
+      expect(quicou).toBe(true);
+      expect(r.hp).toBe(hp - 1);
+      expect(j.corpo.vy).toBeLessThan(0);
+      expect(j.hp).toBe(j.hpMax);
+    });
+
+    it('encostar de lado continua machucando', () => {
+      const j = new Partida('F2-3');
+      const r = j.inimigos.find((i) => i.tipo === 'rato')!;
+      j.corpo.x = r.x - 10;
+      j.corpo.y = r.y;
+      j.passo(PARADO);
+      expect(j.hp).toBe(j.hpMax - 1);
+    });
+  });
+});
+
+describe('cabo-gancho: embalo, balanço e salto', () => {
+  const s = sala('F2-3');
+  /** pula à esquerda da âncora da esquerda e agarra */
+  function pendurar() {
+    const c = novoCorpo(7 * T, 9 * T);
+    c.noChao = true;
+    c.lado = 1;
+    for (let i = 0; i < 60 && !c.cabo; i++) passoCorpo(s, c, { ...SEM_ENTRADA, pulo: true, puloApertado: i === 0 || i === 18, dir: true }, { gancho: true });
+    expect(c.cabo).not.toBeNull();
+    return c;
+  }
+  const segurar = (c: Corpo, n: number, setas = false) => {
+    let max = 0;
+    for (let i = 0; i < n; i++) {
+      const dir = c.cabo!.w >= 0;
+      passoCorpo(s, c, { ...SEM_ENTRADA, pulo: true, dir: setas && dir, esq: setas && !dir }, { gancho: true });
+      max = Math.max(max, Math.abs(c.cabo!.ang));
+    }
+    return max;
+  };
+
+  it('o primeiro embalo leva ao outro lado; sem as setas ela volta para baixo do gancho', () => {
+    const c = pendurar();
+    const ang0 = c.cabo!.ang;
+    let outroLado = 0;
+    for (let i = 0; i < 60; i++) {
+      passoCorpo(s, c, { ...SEM_ENTRADA, pulo: true }, { gancho: true });
+      outroLado = Math.max(outroLado, -Math.sign(ang0) * c.cabo!.ang);
+    }
+    expect(outroLado).toBeGreaterThan(0.9);
+    expect(segurar(c, 60)).toBeLessThan(1); // já perdendo força
+    segurar(c, 120);
+    expect(Math.abs(c.cabo!.ang)).toBeLessThan(0.1);
+    expect(Math.abs(c.cabo!.w)).toBeLessThan(0.3);
+  });
+
+  it('balançando com as setas a força cresce até o máximo', () => {
+    const c = pendurar();
+    segurar(c, 240); // parada embaixo
+    expect(segurar(c, 60, true)).toBeLessThan(0.8);
+    expect(segurar(c, 180, true)).toBeGreaterThan(1.2);
+  });
+
+  it('soltar com força acumulada salta muito mais longe que soltar parada', () => {
+    const salto = (setas: boolean) => {
+      const c = pendurar();
+      segurar(c, 240);
+      if (setas) {
+        segurar(c, 240, true);
+        // solta descendo para a direita, perto do fundo do balanço
+        while (!(c.cabo!.w > 0 && c.cabo!.ang < 0 && c.cabo!.ang > -0.3)) segurar(c, 1, true);
+      }
+      const x0 = c.x;
+      passoCorpo(s, c, { ...SEM_ENTRADA, dir: setas }, { gancho: true });
+      expect(c.cabo).toBeNull();
+      for (let i = 0; i < 120 && !c.noChao; i++) passoCorpo(s, c, { ...SEM_ENTRADA, dir: setas }, { gancho: true });
+      return Math.abs(c.x - x0);
+    };
+    const parada = salto(false);
+    const forte = salto(true);
+    expect(parada).toBeLessThan(40);
+    expect(forte).toBeGreaterThan(150);
+  });
 });

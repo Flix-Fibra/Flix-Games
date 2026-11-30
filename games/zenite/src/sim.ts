@@ -18,6 +18,8 @@ export const GOLPE_PREPARO = 6;
 export const GOLPE_ATIVO = 7;
 export const GOLPE_TOTAL = 27;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
+/** quique depois de pisar num inimigo (px/s para cima) */
+export const PISAO = 230;
 export type TipoChefe = 'transformador' | 'matriarca' | 'firewall';
 export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12 };
 /** buracos de onde a Matriarca sai (o meio da arena é o fio) */
@@ -110,7 +112,7 @@ export const CHEFE = -1;
 export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 
 export type Evento =
-  | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
+  | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
   | { tipo: 'item'; x: number; y: number; item: TipoItem };
 
@@ -640,6 +642,23 @@ export class Partida {
     }
 
     const eu = this.caixaHeroina();
+    // pisão: caindo em cima de um inimigo pequeno, ele leva dano e ela quica (sem se machucar)
+    const corpo = this.corpo;
+    if (corpo.vy > 0 && !corpo.noChao && !corpo.cabo && !corpo.naEscada) {
+      const alvo = this.inimigos.find((i) => {
+        if (i.dor > 0 || i.tipo === 'cooler') return false;
+        const r = this.caixaInimigo(i);
+        // os pés estavam acima do topo dele no passo anterior
+        return cruza(eu, r) && corpo.y - corpo.vy * DT <= r.y0 + 3;
+      });
+      if (alvo) {
+        this.ferirInimigo(alvo, 1);
+        corpo.vy = -PISAO;
+        corpo.pulando = false;
+        corpo.repicou = false;
+        this.eventos.push({ tipo: 'pisao', x: corpo.x, y: corpo.y });
+      }
+    }
     for (const i of this.inimigos) {
       if (i.dor === 0 && i.tipo !== 'cooler' && cruza(eu, this.caixaInimigo(i))) this.ferir(1, i.x);
       const arco = this.caixaArco(i);

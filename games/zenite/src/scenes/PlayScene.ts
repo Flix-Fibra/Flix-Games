@@ -312,6 +312,7 @@ export class PlayScene extends Phaser.Scene {
     som.tocar(e.tipo);
     if (e.tipo === 'sala') this.montarSala();
     else if (e.tipo === 'pouso') this.efeito('fx-poeira', e.x, e.y - 5);
+    else if (e.tipo === 'pisao') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'acerto') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'bloqueado') this.efeito('fx-brilho', e.x, e.y, 0.35);
     else if (e.tipo === 'inimigo-morto' && e.alvo) {

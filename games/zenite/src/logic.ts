@@ -43,7 +43,7 @@ export interface Corpo {
   buffer: number;
   pulando: boolean;
   /** preso no cabo: âncora, comprimento (atual e desejado), ângulo a partir da vertical e velocidade angular */
-  cabo: { ax: number; ay: number; l: number; alvo: number; ang: number; w: number } | null;
+  cabo: { ax: number; ay: number; l: number; alvo: number; ang: number; w: number; primeiro: boolean } | null;
   /** velocidade horizontal herdada do balanço, até pousar */
   impulso: number;
   /** passos até poder agarrar de novo */
@@ -190,6 +190,14 @@ export const ALCANCE_GANCHO = 92;
 const PEITO = 14;
 /** amplitude mínima do balanço: garante que dá para atravessar sem pegar embalo */
 const AMPLITUDE = 1.0;
+/** Depois do primeiro embalo o balanço perde força e volta para baixo da âncora (por segundo). */
+export const ATRITO_CABO = 3;
+/** Atrito menor enquanto a jogadora balança com as setas: assim o balanço cresce. */
+export const ATRITO_BALANCANDO = 0.6;
+/** Aceleração das setas no balanço (rad/s²), só a favor do movimento. */
+export const BALANCO = 5;
+/** Velocidade no cabo que conta como força máxima ao soltar (px/s). */
+export const FORCA_MAX = 250;
 
 /** Âncora mais próxima que dá para agarrar daqui (acima do corpo e dentro do alcance). */
 export function ganchoAoAlcance(s: RoomDef, c: { x: number; y: number }): { ax: number; ay: number } | null {
@@ -219,7 +227,7 @@ function agarrar(s: RoomDef, c: Corpo, a: { ax: number; ay: number }): void {
   const ang = Math.atan2(dx, dy);
   const falta = Math.cos(Math.min(Math.abs(ang), AMPLITUDE)) - Math.cos(AMPLITUDE);
   const minimo = Math.sqrt(Math.max(0, ((2 * GRAVIDADE) / alvo) * falta));
-  c.cabo = { ...a, l, alvo, ang, w: c.lado * Math.max(minimo, 1) };
+  c.cabo = { ...a, l, alvo, ang, w: c.lado * Math.max(minimo, 1), primeiro: true };
   c.repicou = false;
   c.vx = c.vy = 0;
   c.pulando = false;
@@ -229,11 +237,11 @@ function agarrar(s: RoomDef, c: Corpo, a: { ax: number; ay: number }): void {
 function soltar(c: Corpo): void {
   const k = c.cabo!;
   const dir = Math.abs(k.w) > 0.6 ? Math.sign(k.w) : c.lado;
-  const vx = k.l * k.w * Math.cos(k.ang);
   const vy = -k.l * k.w * Math.sin(k.ang);
-  // soltar dá um embalo extra (uns 2 tiles a mais)
-  c.impulso = dir * Math.max(120, Math.min(190, Math.abs(vx)));
-  c.vy = Math.max(-290, Math.min(0, vy) - 180);
+  // quanto mais força acumulada no balanço, mais longe vai o salto; parada embaixo da âncora, é só um pulinho
+  const forca = Math.min(1, Math.abs(k.l * k.w) / FORCA_MAX);
+  c.impulso = dir * (60 + 200 * forca);
+  c.vy = Math.max(-290, Math.min(0, vy) - (80 + 140 * forca));
   c.lado = dir > 0 ? 1 : -1;
   c.cabo = null;
   c.folga = 14;
@@ -246,12 +254,19 @@ function balancar(s: RoomDef, c: Corpo, e: Entrada, eixo: number): void {
     return;
   }
   k.l += Math.max(-90 * DT, Math.min(90 * DT, k.alvo - k.l));
-  k.w += (-(GRAVIDADE / k.l) * Math.sin(k.ang) + eixo * 3) * DT;
+  // as setas só empurram a favor do movimento (ou para começar, quando está quase parada)
+  const balancando = eixo !== 0 && (Math.abs(k.w) < 0.4 || Math.sign(eixo) === Math.sign(k.w));
+  const antes = k.w;
+  k.w += (-(GRAVIDADE / k.l) * Math.sin(k.ang) + (balancando ? eixo * BALANCO : 0)) * DT;
+  // o primeiro embalo leva ao outro lado sem perder força; depois o balanço morre, a não ser que se balance
+  if (!k.primeiro) k.w -= k.w * (balancando ? ATRITO_BALANCANDO : ATRITO_CABO) * DT;
+  else if (antes * k.w <= 0) k.primeiro = false;
   k.w = Math.max(-6, Math.min(6, k.w));
   let ang = k.ang + k.w * DT;
   if (Math.abs(ang) > 1.3) {
     ang = Math.sign(ang) * 1.3;
     k.w = 0;
+    k.primeiro = false;
   }
   const x = k.ax + k.l * Math.sin(ang);
   const y = k.ay + k.l * Math.cos(ang) + PEITO;
