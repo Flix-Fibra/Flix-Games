@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BALL_R, DT, HOLE_CAPTURE_SPEED, JUMP_AIR_MAX, MAX_ROLL_SECONDS, HOLE_R, LEGEND, MAX_SPEED, MAX_STROKES, MIN_DRAG, MIN_SPEED, STOP_SPEED,
-  aimFromDrag, blockRect, canShoot, cannonAngle, createHole, lavaHot, pistonHeight, shootFromCannon, windmillBlades, createRun, finishHole, holeDone, parseLevel, resultName, settle, shoot, speedFor, speedOf,
+  aimFromDrag, caminhoDaMira, blockRect, canShoot, cannonAngle, createHole, lavaHot, pistonHeight, shootFromCannon, windmillBlades, createRun, finishHole, holeDone, parseLevel, resultName, settle, shoot, speedFor, speedOf,
   step, totalPar, totalStrokes, validateLevel,
   type HoleEvent, type HoleState, type LevelDef,
 } from './logic';
@@ -335,6 +335,31 @@ describe('moinho', () => {
     const ev = settle(h, 3);
     expect(tem(ev, 'bounce')).toBe(true);
   });
+  it('a pá que gira leva a bola parada junto (não atravessa) e não conta tacada', () => {
+    const rows = ['#######', '#.....#', '#..W..#', '#.....#', '#T...H#', '#######'];
+    const l = parseLevel({ id: 'm', name: 'm', par: 3, rows });
+    const h = createHole(l);
+    const w = l.windmills[0]!;
+    // bola parada no caminho da pá, a 1 bloco do centro
+    h.ball.x = w.x + 1;
+    h.ball.y = w.y;
+    h.strokes = 1;
+    let moveu = false;
+    for (let i = 0; i < 4 / DT; i++) {
+      step(h);
+      if (h.moving) moveu = true;
+      // nunca fica "dentro" de uma pá
+      for (const s of windmillBlades(w, h.clock)) {
+        const dx = s.b.x - s.a.x;
+        const dy = s.b.y - s.a.y;
+        const u = Math.max(0, Math.min(1, ((h.ball.x - s.a.x) * dx + (h.ball.y - s.a.y) * dy) / (dx * dx + dy * dy)));
+        expect(Math.hypot(h.ball.x - (s.a.x + dx * u), h.ball.y - (s.a.y + dy * u))).toBeGreaterThan(BALL_R * 0.9);
+      }
+    }
+    expect(moveu).toBe(true);
+    expect(Math.hypot(h.ball.x - (w.x + 1), h.ball.y - w.y)).toBeGreaterThan(0.3);
+    expect(h.strokes).toBe(1);
+  });
 });
 
 describe('bloco móvel', () => {
@@ -527,5 +552,24 @@ describe('percurso real', () => {
   });
   it('o par de cada fase fica entre 1 e 6', () => {
     for (const l of LEVELS) expect(l.par).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('mira', () => {
+  it('não atravessa a parede: rebate e segue para dentro do campo', () => {
+    const l = lvl(ABERTA);
+    // bola perto da parede de baixo (y = 5), mirando para baixo e para a direita
+    const pts = caminhoDaMira(l, { x: 3, y: 4.5 }, Math.PI / 4, 4, 0.22);
+    expect(pts.length).toBeGreaterThan(5);
+    for (const p of pts) {
+      expect(p.y).toBeLessThanOrEqual(5 - BALL_R + 1e-6);
+      expect(p.x).toBeLessThanOrEqual(10 - BALL_R + 1e-6);
+    }
+    // depois de encostar, a linha sobe (rebateu)
+    expect(pts[pts.length - 1]!.y).toBeLessThan(Math.max(...pts.map((p) => p.y)));
+  });
+  it('sem parede no caminho é uma reta', () => {
+    const pts = caminhoDaMira(lvl(ABERTA), { x: 2, y: 3 }, 0, 3, 0.5);
+    for (const p of pts) expect(p.y).toBeCloseTo(3);
   });
 });

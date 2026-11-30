@@ -34,16 +34,9 @@ sudo sh -c 'umask 077; printf "POSTGRES_PASSWORD=%s\n" "$(openssl rand -hex 32)"
 # Chave da API Própria (o Marcio entrega em mãos). Enquanto não houver chave, um arquivo vazio:
 # o login responde "tente mais tarde" (503), sem dizer que a senha está errada.
 sudo install -m 400 -o 10001 -g 10001 /dev/null /opt/flix-games/segredos/api_propria_chave
-# Usuários da equipe (só os hashes das senhas; vazio = ninguém da equipe entra)
-sudo install -m 400 -o 10001 -g 10001 /dev/null /opt/flix-games/segredos/equipe
 ```
 
-Acesso da equipe ao site antes do login do cliente funcionar: usuário e senha, na opção "Sou da equipe Flix Games" da tela de entrada. Para cadastrar ou trocar uma senha (digitada sem aparecer na tela; vale na hora):
-
-```bash
-sudo python3 /opt/flix-games/app/scripts/deploy/codigo_equipe.py rafael            # cadastra ou troca
-sudo python3 /opt/flix-games/app/scripts/deploy/codigo_equipe.py tobias --remover   # tira o acesso
-```
+O acesso da equipe (usuário e senha) foi retirado em 27/11/2026, quando o login do cliente passou a funcionar: hoje todo mundo entra com CPF ou CNPJ.
 
 Para gravar a chave quando ela chegar, sem que ela vá para o histórico ou para a tela:
 
@@ -59,7 +52,42 @@ sudo docker compose -p flix-games -f /opt/flix-games/app/compose.producao.yaml -
 3. Emita o certificado: `sudo certbot certonly --webroot -w /var/www/flix-games-acme -d games.flixfibra.com.br`.
 4. Instale o arquivo completo e rode `nginx -t` e o reload de novo.
 
-## Cada deploy (a partir do commit)
+## Deploy com um comando (o caminho normal)
+
+```bash
+ssh flix-226 sudo /usr/local/sbin/deploy-flix-games            # publica a Principal do GitHub
+ssh flix-226 sudo /usr/local/sbin/deploy-flix-games --voltar   # volta para a versão anterior
+```
+
+Quem está na regra do sudoers (hoje, `rodrigo`) roda esses dois comandos **sem senha**, e só eles: o script é do
+root e não aceita outros argumentos. O que ele faz, nesta ordem:
+
+1. Busca a `Principal` no GitHub, num espelho em `/var/lib/flix-games-deploy`. O repositório é público, então
+   não precisa de chave.
+2. Monta o site (portal e jogos) com o usuário sem privilégios `flixgames-build`.
+3. Constrói a imagem nova da API. Até aqui nada no ar mudou, e qualquer falha para o deploy.
+4. Faz o backup do banco em `/var/backups/flix-games`, guardando os 14 mais recentes.
+5. Troca código e site; a versão do ar vira `app.anterior` e `site.anterior`.
+6. Sobe a API (as migrações rodam ao iniciar) e espera até 90 s pela resposta em `/api/saude`.
+7. Atualiza o catálogo.
+
+**Por que vem do GitHub e não da máquina de quem roda:** o deploy sobe contêineres como root. Se quem roda pudesse
+entregar o código, a regra sem senha equivaleria a dar root total. Assim, quem roda escolhe só *quando* publicar; *o
+quê* é sempre a `Principal`, onde só entra o que a equipe aceitou.
+
+**Um deploy por vez:** um segundo deploy, enquanto o primeiro roda, recusa e avisa. Cada execução fica em
+`/var/log/flix-games-deploy.log`, com data, quem rodou, o commit e o resultado.
+
+Arquivos: `deploy/deploy-flix-games.sh` (o script), `deploy/sudoers-flix-games-deploy` (a regra) e
+`deploy/instalar-deploy.sh`. Para instalar ou atualizar, uma vez com sudo, copie os três para uma pasta do servidor
+e rode `sudo bash instalar-deploy.sh`. A regra só é gravada se o `visudo` aprovar. Para dar o comando a outra
+pessoa, acrescente uma linha `<usuário> ALL=(root) NOPASSWD: FLIX_GAMES_DEPLOY` à regra e reinstale.
+
+## Deploy manual (sem o script)
+
+O roteiro abaixo continua valendo para quem tem sudo, mas o comando acima já faz tudo isto.
+
+### Cada deploy (a partir do commit)
 
 No Mac, na pasta do repositório:
 
@@ -99,7 +127,7 @@ Publicar um jogo é uma decisão, não um passo do deploy. Todos nascem sem publ
 - `curl -sI https://games.flixfibra.com.br/` → 200; `curl -sI https://games.flixfibra.com.br/games/snake/` → 200 com `access-control-allow-origin: *`.
 - `curl -s -o /dev/null -w '%{http_code}' https://games.flixfibra.com.br/api/docs` → 404 (sem documentação em produção).
 - `sudo docker compose -p flix-games -f /opt/flix-games/app/compose.producao.yaml logs --tail 50 api` → sem erro, e sem CPF ou senha em linha nenhuma.
-- No celular: tela "Entrar no Flix Games", login de teste, abrir um jogo, terminar uma partida e ver o ranking.
+- No celular: tela de entrada ("Sua próxima fase começa aqui."), login de teste, abrir um jogo, terminar uma partida e ver o ranking.
 
 ### Voltar atrás
 
