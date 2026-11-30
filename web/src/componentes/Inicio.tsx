@@ -255,8 +255,8 @@ function HeroNovidades({ jogos, perfil, lideres, onVerRanking, onSelecionar }: H
   const doCatalogo = new Map(jogos.map((j) => [j.id, j]));
   // Atualizações: da plataforma e de conteúdo dos jogos (cenário, fases...), na ordem do arquivo (mais recente primeiro).
   // A de conteúdo leva o jogo junto e só aparece com o jogo no catálogo.
-  const atualizacoes = NOVIDADES.flatMap((n) => {
-    if (n.tipo === 'plataforma') return [{ n, j: undefined }];
+  const atualizacoes = NOVIDADES.flatMap((n): { n: typeof n; j?: Jogo }[] => {
+    if (n.tipo === 'plataforma') return [{ n }];
     const j = n.tipo === 'conteudo' && n.jogoId ? doCatalogo.get(n.jogoId) : undefined;
     return j ? [{ n, j }] : [];
   });
