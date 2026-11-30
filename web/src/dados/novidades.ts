@@ -36,6 +36,13 @@ export const NOVIDADES: Novidade[] = [
     data: '2026-11-30',
     tipo: 'conteudo',
     jogoId: 'g01',
+    titulo: 'Duelos contra chefes e cenários em movimento',
+    texto: 'Os portais agora levam a duelos contra seis chefes, como o Rei do Ping e o Porteiro 404, com ataques altos e rasteiros para desviar. Os cenários ganharam movimento, e o jogo, efeitos sonoros.',
+  },
+  {
+    data: '2026-11-30',
+    tipo: 'conteudo',
+    jogoId: 'g01',
     titulo: 'Pontuações acima de 1 milhão',
     texto: 'Partidas com mais de 1 milhão de pontos agora contam no ranking, inclusive as que tinham ficado de fora.',
   },
