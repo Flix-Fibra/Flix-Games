@@ -9,13 +9,17 @@
  *   não está no hub fica guardada aqui e aparece sozinha quando ele entrar); sem `texto`, usa a descrição do jogo.
  *   A data dela também põe o jogo no filtro "Novos" da aba Jogos por DIAS_DE_NOVO dias.
  *
+ * - `tipo: 'conteudo'`: novidade dentro de um jogo que já está no catálogo (cenário novo, fases, modo, personagem,
+ *   mudança que o jogador sente na partida). Leva `jogoId`, `titulo` e `texto`; aparece em Atualizações com o nome do
+ *   jogo (tocar abre o jogo) e só enquanto o jogo estiver no catálogo publicado. Não mexe no filtro "Novos".
+ *
  * - `imagem` (opcional, quando ajuda a entender): caminho em web/public/novidades/ (WebP, 16:9, ~960 px de largura),
  *   com `imagemAlt` descrevendo o que ela mostra. Sem dado pessoal real na imagem (use perfis de teste).
  *
  * O "ranking" das novidades não vem daqui: são os líderes de cada jogo, lidos da API na hora (sem somar pontuações
  * de jogos diferentes, que medem coisas diferentes; ver Q20 em docs/andamento.md).
  */
-export type TipoNovidade = 'jogo' | 'plataforma';
+export type TipoNovidade = 'jogo' | 'conteudo' | 'plataforma';
 
 export interface Novidade {
   data: string;
@@ -29,11 +33,42 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    data: '2026-11-30',
+    tipo: 'conteudo',
+    jogoId: 'g01',
+    titulo: 'Pontuações acima de 1 milhão',
+    texto: 'Partidas com mais de 1 milhão de pontos agora contam no ranking, inclusive as que tinham ficado de fora.',
+  },
+  {
+    data: '2026-11-27',
+    tipo: 'conteudo',
+    jogoId: 'g06',
+    titulo: 'Mira com rebote',
+    texto: 'A linha de mira agora para na parede e mostra para onde a bola vai depois de bater.',
+  },
+  {
+    data: '2026-11-27',
+    tipo: 'plataforma',
+    titulo: 'Pausa nos jogos',
+    texto: 'A barra de cima dos jogos ganhou o botão de pausa. E, ao tocar no X, o jogo pausa e pergunta se você quer mesmo sair, para ninguém perder a partida sem querer.',
+  },
+  {
+    data: '2026-11-26',
+    tipo: 'conteudo',
+    jogoId: 'g06',
+    titulo: 'Minigolfe em 3D com 25 buracos',
+    texto: 'Visual novo em 3D e um percurso de 25 buracos: 9 fases novas para aprender e as 16 antigas em ordem de dificuldade. Pás do moinho, blocos e pistões agora empurram a bola de verdade.',
+  },
+  { data: '2026-11-25', tipo: 'jogo', jogoId: 'g02', titulo: 'Voo Rasante chegou' },
+  { data: '2026-11-25', tipo: 'jogo', jogoId: 'g06', titulo: 'Minigolfe Flix chegou' },
+  {
     data: '2026-11-24',
     tipo: 'plataforma',
     titulo: 'Ranking geral com Pontos Flix',
     texto: 'Agora há um ranking que reúne todos os jogos. Em cada jogo, sua melhor partida do mês vale até 1.000 Pontos Flix, conforme quantos jogadores você superou; o geral soma tudo e recomeça no dia 1 de cada mês. No ranking de cada jogo, escolha o jogo pela lista com pesquisa e veja o recorde de todos os tempos ou só o do mês.',
   },
+  { data: '2026-11-24', tipo: 'jogo', jogoId: 'g09', titulo: 'Sinal Verde chegou' },
+  { data: '2026-11-23', tipo: 'jogo', jogoId: 'g12', titulo: 'Flix Grid chegou' },
   {
     data: '2026-11-19',
     tipo: 'plataforma',
@@ -62,6 +97,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: 'Ficha do jogador e favoritos no Início',
     texto: 'Selecione o seu personagem para ver a ficha do jogador, com foto 3x4 e o seu avatar de corpo inteiro. Os jogos que você marcou com o coração ficam no card Favoritos. Prefere não ter avatar? Escolha “Sem avatar” no editor.',
   },
+  { data: '2026-11-19', tipo: 'jogo', jogoId: 'g04', titulo: 'Space Ping chegou' },
   {
     data: '2026-11-18',
     tipo: 'plataforma',
@@ -70,6 +106,7 @@ export const NOVIDADES: Novidade[] = [
     imagem: '/novidades/editor-de-personagem.webp',
     imagemAlt: 'Editor de personagem com os visuais de cabelo e a opção Sem avatar',
   },
+  { data: '2026-11-18', tipo: 'jogo', jogoId: 'g15', titulo: 'Nest Shot chegou' },
   { data: '2026-11-18', tipo: 'jogo', jogoId: 'g14', titulo: 'Signal Drop chegou' },
   { data: '2026-11-18', tipo: 'jogo', jogoId: 'g01', titulo: 'Network Runner chegou' },
   {
@@ -84,6 +121,7 @@ export const NOVIDADES: Novidade[] = [
     titulo: 'Plataforma mais rápida',
     texto: 'Animações mais leves em qualquer aparelho, e o Network Snake responde na hora a cada curva.',
   },
+  { data: '2026-11-17', tipo: 'jogo', jogoId: 'g10', titulo: 'Estoque Flix chegou' },
   { data: '2026-11-17', tipo: 'jogo', jogoId: 'g03', titulo: 'Network Snake no ar' },
 ];
 

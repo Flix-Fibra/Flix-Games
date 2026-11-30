@@ -253,7 +253,13 @@ interface HeroNovidadesProps {
 /** Destaque das Novidades: atualizações da plataforma, jogos novos no catálogo e líderes do ranking de cada jogo. */
 function HeroNovidades({ jogos, perfil, lideres, onVerRanking, onSelecionar }: HeroNovidadesProps) {
   const doCatalogo = new Map(jogos.map((j) => [j.id, j]));
-  const plataforma = NOVIDADES.filter((n) => n.tipo === 'plataforma');
+  // Atualizações: da plataforma e de conteúdo dos jogos (cenário, fases...), na ordem do arquivo (mais recente primeiro).
+  // A de conteúdo leva o jogo junto e só aparece com o jogo no catálogo.
+  const atualizacoes = NOVIDADES.flatMap((n) => {
+    if (n.tipo === 'plataforma') return [{ n, j: undefined }];
+    const j = n.tipo === 'conteudo' && n.jogoId ? doCatalogo.get(n.jogoId) : undefined;
+    return j ? [{ n, j }] : [];
+  });
   const novosJogos = NOVIDADES.flatMap((n) => {
     const j = n.tipo === 'jogo' && n.jogoId ? doCatalogo.get(n.jogoId) : undefined;
     return j ? [{ n, j }] : [];
@@ -275,10 +281,15 @@ function HeroNovidades({ jogos, perfil, lideres, onVerRanking, onSelecionar }: H
       <section className="gx-nov-secao" aria-labelledby="nov-atualizacoes">
         <h2 id="nov-atualizacoes" className="gx-nov-secao-titulo">Atualizações</h2>
         <div className="gx-nov-grade">
-          {plataforma.map((n) => (
+          {atualizacoes.map(({ n, j }) => (
             <article key={n.data + n.titulo} className={'card gx-nov-card' + (n.imagem ? ' com-imagem' : '')}>
               {n.imagem && <img className="gx-nov-imagem" src={n.imagem} alt={n.imagemAlt ?? ''} loading="lazy" decoding="async" />}
               <div className="gx-nov-corpo">
+                {j && (
+                  <button type="button" className="gx-nov-jogo" onClick={() => abrir(j)} aria-label={`Abrir ${j.nome}`}>
+                    <Mini jogo={j} /><span>{j.nome}</span>
+                  </button>
+                )}
                 <span className="gx-nov-data">{dataDaNovidade(n.data)}</span>
                 <h3>{n.titulo}</h3>
                 {n.texto && <p>{n.texto}</p>}

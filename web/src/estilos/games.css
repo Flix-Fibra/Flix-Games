@@ -128,6 +128,11 @@ main{position:relative;z-index:2;max-width:1550px;margin:0 auto;padding:4px 16px
 .gx-nov-corpo{display:grid;gap:4px;padding:18px}
 .gx-nov-corpo h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
 .gx-nov-corpo p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+/* Atualização de conteúdo de um jogo: o jogo vem no topo do card (miniatura + nome) e abre o jogo */
+.gx-nov-jogo{justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:32px;margin:0 0 6px;padding:3px 12px 3px 3px;
+  border:1px solid var(--line);border-radius:999px;background:var(--hover);color:var(--ink);font-size:13px;font-weight:600}
+.gx-nov-jogo .gx-mini{width:26px;height:26px;border-radius:999px}
+.gx-nov-jogo:hover{border-color:var(--muted)}
 .gx-nov-data{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .gx-novidades .gx-cont small svg{width:12px;height:12px;vertical-align:-1px;fill:var(--gold,#E0B54A)}
 .gx-novidades .gx-continuar{grid-template-columns:1fr}
