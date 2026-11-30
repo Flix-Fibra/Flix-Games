@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { RENDER } from './camera';
 import { GAME_H, GAME_W, GROUND_Y } from './theme';
 
 // Enquadramento do filme sobre o panorama de 5580 x 540. O ponto fixo é a calçada onde Júlia pisa.
@@ -154,7 +155,7 @@ export class CenarioPanoramico {
     this.posicionarFaixas();
     this.posicionarTrafego(0);
     const renderer = scene.game.renderer;
-    const formatoRio = renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer && renderer.getMaxTextureSize() < FILME_HD.largura + MARGEM * 2
+    const formatoRio = RENDER === 1 || renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer && renderer.getMaxTextureSize() < FILME_HD.largura + MARGEM * 2
       ? FILME_COMPACTO : FILME_HD;
     const formato = { rj: formatoRio, es: FILME_ES, sp: FILME_SP, pe: FILME_ES, pi: FILME_ES, rr: FILME_RR, sc: FILME_RR, am: FILME_AM, ba: FILME_AM, ce: FILME_AM }[estado];
     const topoFilme = { rj: 0, es: 275, sp: 174, pe: 275, pi: 275, rr: 64, sc: 64, am: 0, ba: 0, ce: 0 }[estado];

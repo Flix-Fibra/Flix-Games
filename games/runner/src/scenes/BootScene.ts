@@ -56,7 +56,6 @@ export class BootScene extends Phaser.Scene {
     }
     for (const e of ENEMIES) {
       this.load.spritesheet(e.key, `img/${e.file}`, { frameWidth: ENEMY_FRAME, frameHeight: ENEMY_FRAME });
-      this.load.image('derrota_' + e.key, `img/derrotas/${e.key}.webp`);
     }
     for (const chefe of ORDEM_CHEFES) {
       this.load.image('pose_' + chefe, 'img/chefes/' + chefe + '.webp');
@@ -64,7 +63,6 @@ export class BootScene extends Phaser.Scene {
         const key = chefe + '-' + acao;
         this.load.atlas(key, 'img/chefes/' + key + '.webp', 'img/chefes/' + key + '.json');
       }
-      this.load.image('derrota_' + chefe, 'img/derrotas/' + chefe + '.webp');
     }
     const ring = PORTAL.girando;
     this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });

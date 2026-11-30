@@ -154,6 +154,8 @@ export class PlayScene extends Phaser.Scene {
   private jumpBuffer = 0;
 
   private keys!: Record<'help' | 'esc' | 'space' | 'up' | 'w' | 'down' | 's' | 'enter', Phaser.Input.Keyboard.Key>;
+  private readonly teclasDoQuadro = new Set<Phaser.Input.Keyboard.Key>();
+  private agachouNoToque = false;
   private jumpPointers = new Set<number>();
   private duckPointers = new Set<number>();
   /** Dedos na tela (fora do botão de tiro): ponto de referência do arrasto e o gesto atual. */
@@ -378,6 +380,25 @@ export class PlayScene extends Phaser.Scene {
     this.keys = {
       help: kb.addKey(K.H), esc: kb.addKey(K.ESC), space: kb.addKey(K.SPACE), up: kb.addKey(K.UP), w: kb.addKey(K.W), down: kb.addKey(K.DOWN), s: kb.addKey(K.S), enter: kb.addKey(K.ENTER),
     };
+    // Soltar uma tecla entre quadros apaga JustDown no Phaser. Preserve a borda até a simulação consumir o quadro.
+    const limpar = () => {
+      this.teclasDoQuadro.clear();
+      this.agachouNoToque = false;
+    };
+    limpar();
+    for (const key of [this.keys.up, this.keys.w, this.keys.down, this.keys.s, this.keys.space]) {
+      key.on('down', () => {
+        if (this.state === 'playing' && !this.helpOpen && !this.game.isPaused) this.teclasDoQuadro.add(key);
+      });
+    }
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, limpar);
+    this.game.events.on(Phaser.Core.Events.BLUR, limpar);
+    this.game.events.on(Phaser.Core.Events.PAUSE, limpar);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, limpar);
+      this.game.events.off(Phaser.Core.Events.BLUR, limpar);
+      this.game.events.off(Phaser.Core.Events.PAUSE, limpar);
+    });
     kb.addCapture([K.SPACE, K.UP, K.DOWN]);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.state !== 'playing') return;
@@ -412,6 +433,7 @@ export class PlayScene extends Phaser.Scene {
         g.ref = y;
         this.jumpPointers.delete(p.id);
         this.duckPointers.add(p.id);
+        this.agachouNoToque = true;
       }
     });
     const up = (p: Phaser.Input.Pointer) => {
@@ -470,16 +492,16 @@ export class PlayScene extends Phaser.Scene {
 
     // controles
     const k = this.keys;
-    if ((!this.run.gunAmmo && Phaser.Input.Keyboard.JustDown(k.space)) || Phaser.Input.Keyboard.JustDown(k.up) || Phaser.Input.Keyboard.JustDown(k.w)) {
+    if ((!this.run.gunAmmo && this.teclasDoQuadro.has(k.space)) || this.teclasDoQuadro.has(k.up) || this.teclasDoQuadro.has(k.w)) {
       this.jumpBuffer = 0.12;
     }
     // com munição, o espaço atira (pular fica em ↑/W/toque); sem munição, o espaço volta a pular
     const gunArmed = this.run.gunAmmo > 0;
     const spaceJump = !gunArmed && k.space.isDown;
-    const fire = gunArmed && (Phaser.Input.Keyboard.JustDown(k.space) || this.firePressed);
+    const fire = gunArmed && (this.teclasDoQuadro.has(k.space) || this.firePressed);
     this.firePressed = false;
-    const jumpHeld = spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
-    const duckHeld = k.down.isDown || k.s.isDown || this.duckPointers.size > 0;
+    const jumpHeld = (this.jumpBuffer > 0 && onGround(this.player)) || spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
+    const duckHeld = this.abaixando();
     const ctl: Controls = { jumpHeld, duckHeld, jumpPressed: this.jumpBuffer > 0 && onGround(this.player) };
     if (ctl.jumpPressed) this.jumpBuffer = 0;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -723,22 +745,32 @@ export class PlayScene extends Phaser.Scene {
     this.updateHud();
   }
 
+  emCorrida(): boolean {
+    return this.state === 'playing' && !this.duelo && !this.helpOpen;
+  }
+
+  private abaixando(): boolean {
+    const { down, s } = this.keys;
+    return down.isDown || s.isDown || this.teclasDoQuadro.has(down) || this.teclasDoQuadro.has(s)
+      || this.duckPointers.size > 0 || this.agachouNoToque;
+  }
+
   private atualizarDuelo(dt: number): void {
     const duelo = this.duelo!;
     const k = this.keys;
-    const espaco = Phaser.Input.Keyboard.JustDown(k.space);
+    const espaco = this.teclasDoQuadro.has(k.space);
     const socar = espaco || this.toqueSoco;
     this.toqueSoco = false;
     let levantando = false;
     if (duelo.fase !== 'soco') {
-      if (Phaser.Input.Keyboard.JustDown(k.up) || Phaser.Input.Keyboard.JustDown(k.w) ||
+      if (this.teclasDoQuadro.has(k.up) || this.teclasDoQuadro.has(k.w) ||
           (espaco && duelo.fase !== 'vulneravel')) this.jumpBuffer = .12;
       const noChao = onGround(this.player);
       const pulou = noChao && this.jumpBuffer > 0;
       this.jumpBuffer = pulou ? 0 : Math.max(0, this.jumpBuffer - dt);
       stepPlayer(this.player, {
-        jumpPressed: pulou, jumpHeld: k.up.isDown || k.w.isDown || k.space.isDown || this.jumpPointers.size > 0,
-        duckHeld: k.down.isDown || k.s.isDown || this.duckPointers.size > 0,
+        jumpPressed: pulou, jumpHeld: pulou || k.up.isDown || k.w.isDown || k.space.isDown || this.jumpPointers.size > 0,
+        duckHeld: this.abaixando(),
       }, dt);
       if (noChao && !onGround(this.player)) this.audio.play('salto');
       levantando = duelo.pintarJulya(dt, this.player, this.sprite, this.shadow);
@@ -901,7 +933,8 @@ export class PlayScene extends Phaser.Scene {
     else if (gun && this.landT > 0) name = 'jumpg_0'; // aterrissando agachada
     else if (gun) name = `rung_${Math.floor(this.stride / STRIDE_PX) % 4}`;
     else name = `run_${Math.floor(this.stride / STRIDE_PX) % 4}`;
-    this.sprite.setTexture(`pl_${name}`).setOrigin(SPRITE_ANCHOR[name] ?? 0.5, 1);
+    const textura = `pl_${name}`;
+    if (this.sprite.texture.key !== textura) this.sprite.setTexture(textura).setOrigin(SPRITE_ANCHOR[name] ?? 0.5, 1);
     this.sprite.setScale(SPRITE_SCALE);
 
     const feetY = GROUND_Y - p.y;
@@ -1212,6 +1245,14 @@ export class PlayScene extends Phaser.Scene {
       durationMs: Math.round(this.seconds * 1000),
       meta: { kills: this.run.kills, distanceM: distanceM(this.run) },
     });
+    const arte = 'derrota_' + inimigo;
+    if (!this.textures.exists(arte)) {
+      this.load.image(arte, 'img/derrotas/' + inimigo + '.webp');
+      if (!this.load.isLoading()) this.load.start();
+    }
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.textures.exists(arte)) this.textures.remove(arte);
+    });
     this.time.delayedCall(600, () => this.showGameOver(inimigo));
   }
 
@@ -1231,7 +1272,19 @@ export class PlayScene extends Phaser.Scene {
       depth: DEPTH.over,
       onReiniciar: () => this.goMenu(),
     });
-    if (ilustracao) apoiarDerrota(this, ilustracao, inimigo);
+    if (this.textures.exists(arte)) {
+      apoiarDerrota(this, ilustracao, inimigo);
+    } else {
+      // Em rede lenta, o placar e o reinício ficam disponíveis enquanto a arte chega.
+      const evento = 'filecomplete-image-' + arte;
+      const aplicar = () => {
+        ilustracao.setTexture(arte);
+        ilustracao.setScale(Math.min(GAME_W * .44 / ilustracao.width, GAME_H * .76 / ilustracao.height));
+        apoiarDerrota(this, ilustracao, inimigo);
+      };
+      this.load.once(evento, aplicar);
+      ilustracao.once(Phaser.GameObjects.Events.DESTROY, () => this.load.off(evento, aplicar));
+    }
   }
 
   // ---- HUD ----------------------------------------------------------------------------------------------------------

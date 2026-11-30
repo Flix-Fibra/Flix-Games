@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { createHubBridge, type HubToGame } from '@flix/game-sdk';
 import game_json from '../game.json';
 import { COLORS, GAME_H, GAME_W, MARGEM_X, definirLargura } from './theme';
-import { ajustarCamera, RENDER } from './camera';
+import { ajustarCamera, reduzirResolucao, RENDER } from './camera';
 import { aoGirar, esperarPaisagem } from './girar';
 import { telaCheiaNoToque } from '@flix/game-kit/src/telaCheia';
 
@@ -90,6 +90,31 @@ game = new Phaser.Game({
   scene: [BootScene, MenuScene, PlayScene],
 } as Phaser.Types.Core.GameConfig);
 const jogo = game;
+
+// Alguns PCs têm vários núcleos, mas renderizam em software. Use o ritmo real da corrida
+// para reduzir a resolução uma única vez, sem mudar coordenadas, física ou botões.
+let tempoEmQuadrosLentos = 0;
+let tempoAmostra = 0;
+function medirRender(): void {
+  const cena = jogo.scene.getScene('Play') as InstanceType<typeof PlayScene> | null;
+  // Uma pausa isolada não decide a qualidade. Travamentos repetidos continuam entrando na amostra.
+  const delta = Math.min(jogo.loop.rawDelta, 200);
+  if (!cena?.sys.isActive() || !cena.emCorrida() || document.hidden) {
+    tempoEmQuadrosLentos = tempoAmostra = 0;
+    return;
+  }
+  tempoAmostra += delta;
+  if (delta > 32) tempoEmQuadrosLentos += delta;
+  if (tempoAmostra < 2000) return;
+  if (tempoEmQuadrosLentos > tempoAmostra * .65) {
+    reduzirResolucao();
+    jogo.scale.setGameSize(GAME_W * RENDER, GAME_H * RENDER);
+    ajustarCamera(cena);
+    jogo.events.off(Phaser.Core.Events.POST_STEP, medirRender);
+  }
+  tempoEmQuadrosLentos = tempoAmostra = 0;
+}
+if (RENDER > 1) jogo.events.on(Phaser.Core.Events.POST_STEP, medirRender);
 
 jogo.registry.set('bridge', bridge);
 if (hubInit) jogo.registry.set('hubInit', hubInit);
