@@ -5,7 +5,7 @@ import { atingiu, dificuldade, ESCALA_CHEFE, ORDEM_CHEFES, poseDeEspera, posicao
 describe('duelos dos portais', () => {
   it('repete o elenco com uma rodada de cinco esquivas e um soco a mais por encontro', () => {
     for (let n = 1; n <= 20; n++) {
-      expect(dificuldade(n).chefe).toBe(ORDEM_CHEFES[(n - 1) % 5]);
+      expect(dificuldade(n).chefe).toBe(ORDEM_CHEFES[(n - 1) % ORDEM_CHEFES.length]);
       expect(dificuldade(n).ataques).toBe(n * 5);
       expect(dificuldade(n).socos).toBe(n);
       expect(dificuldade(n + 1).velocidade).toBeGreaterThan(dificuldade(n).velocidade);

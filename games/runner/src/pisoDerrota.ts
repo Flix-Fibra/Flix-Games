@@ -5,6 +5,7 @@ import { GROUND_Y } from './theme';
 // um apoio da pose (mão, quadril, joelho ou tênis). O besouro também pisa no chão.
 type Apoio = [x: number, y: number, largura: number];
 const poses: Record<string, { fim: number; apoios: Apoio[] }> = {
+  'porteiro-404': { fim: 1000, apoios: [[682, 924, 110], [936, 920, 114]] },
   'caranguejo-submarino': { fim: 1000, apoios: [[69, 903, 80], [239, 968, 189], [552, 973, 103], [697, 925, 82], [909, 926, 117]] },
   'rei-do-ping': { fim: 1000, apoios: [[123, 976, 185], [469, 965, 230], [824, 915, 140], [941, 918, 86]] },
   'regente-da-estatica': { fim: 1000, apoios: [[87, 891, 82], [322, 967, 188], [847, 961, 178]] },

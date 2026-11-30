@@ -1,7 +1,10 @@
-import quadros from './quadrosChefes.json';
+import quadrosExistentes from './quadrosChefes.json';
+import porteiro404 from './quadrosPorteiro404.json';
+
+const quadros = { ...quadrosExistentes, 'porteiro-404': porteiro404 };
 
 export const ORDEM_CHEFES = [
-  'rei-do-ping', 'regente-da-estatica', 'escavadeira-cega', 'caranguejo-submarino', 'julya-de-cache',
+  'rei-do-ping', 'regente-da-estatica', 'escavadeira-cega', 'caranguejo-submarino', 'julya-de-cache', 'porteiro-404',
 ] as const;
 export type Chefe = typeof ORDEM_CHEFES[number];
 export type Ataque = 'alto' | 'terrestre';
