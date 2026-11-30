@@ -1,12 +1,23 @@
-// Zênite: A Torre do Sinal - mapas originais das fases 1 (Galpão de Base), 2 (Dutos) e 3 (Servidores).
+// Zênite: A Torre do Sinal - mapas originais das fases 1 (Galpão de Base), 2 (Dutos), 3 (Servidores) e 4 (Treliça).
 // Grade: 1 caractere = 1 tile de 16 px. Linha 0 = teto. [linha, coluna] nas ligações.
 // Inimigos: cada 'E' ou 'B' recebe, em ordem de leitura (cima->baixo, esq->dir), o tipo da lista enemies.
 // Legenda: '#' parede, '=' plataforma vazada, 'H' escada, 'E' inimigo, 'I' item, 'P' início, 'D' porta,
 // 'S' repetidora (salva e cura), '^' fio desencapado, 'X' parede rachada (precisa do Impulso), 'B' chefe,
 // 'G' ponto de gancho, 'L' alavanca de atalho, 'A' escotilha fechada,
-// 'O' e 'o' plataformas de relógio (alternam: quando uma existe a outra some).
+// 'O' e 'o' plataformas de relógio (alternam: quando uma existe a outra some),
+// '_' abismo (cair custa 2 de vida e volta à entrada da sala), 'K' painel de antena (objetivo da fase 4),
+// '?' cubo de ajuda (passar por ele mostra os controles).
 
-export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'transformador' | 'matriarca' | 'firewall';
+export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'gaivota' | 'pararaios'
+  | 'transformador' | 'matriarca' | 'firewall' | 'gaviao';
+
+/** Vento da sala: trechos que se repetem, cada um com o lado do sopro (-1 esquerda, 0 calmaria, 1 direita) e a duração em s. */
+export interface Vento {
+  forca: number;
+  trechos: [lado: -1 | 0 | 1, segundos: number][];
+  /** quem escolhe o lado é o chefe da sala */
+  chefe?: boolean;
+}
 
 export interface RoomDef {
   id: string;
@@ -15,6 +26,7 @@ export interface RoomDef {
   height: number;
   tiles: string[];
   enemies: EnemyType[];
+  vento?: Vento;
 }
 
 export interface LinkDef {
@@ -42,7 +54,7 @@ export const ROOMS: RoomDef[] = [
       '#                  I         #',
       '#                =====       #',
       '#                            #',
-      '#                            #',
+      '#     ?                      #',
       '# P         ###          E   D',
       '##############################',
     ],
@@ -422,19 +434,153 @@ export const ROOMS: RoomDef[] = [
       '#                            #',
       '#                            #',
       '#                            #',
-      '#           ooo      ooo   B D',
+      '#           ooo  OOO ooo   B D',
       '#                         ####',
       '#                         ####',
-      '#       OOO      OOO      ####',
+      '#       OOO               ####',
       '#                         ####',
       'D  S                      ####',
       '##############################',
     ],
     enemies: ['firewall'],
   },
+  {
+    id: 'F4-1',
+    name: 'Base da Treliça',
+    width: 30,
+    height: 12,
+    tiles: [
+      '#####A#####################H##',
+      '#    H                     H #',
+      '#    H                     H #',
+      '#    H            E        H #',
+      '#    H                     H #',
+      '#    H                     H #',
+      '#    H                     H #',
+      '#    H                     H #',
+      '#    H                     H #',
+      '#    H                     H #',
+      'D    H                     H #',
+      '##############################',
+    ],
+    enemies: ['gaivota'],
+    vento: { forca: 1.5, trechos: [[0, 3], [-1, 2]] },
+  },
+  {
+    id: 'F4-2',
+    name: 'Plataforma de Manutenção',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#              #             #',
+      '#              #             #',
+      '#              X             #',
+      '#              X             #',
+      '#              X             #',
+      'D              X       I     #',
+      '#==H===      ==# ==========H=#',
+      '#  H           #           H #',
+      '#  H           #           H #',
+      '#  H           #           H #',
+      '###########################H##',
+    ],
+    enemies: [],
+  },
+  {
+    id: 'F4-3',
+    name: 'Mastro Leste',
+    width: 30,
+    height: 16,
+    tiles: [
+      '##############################',
+      '#                 E          #',
+      'D                            #',
+      '#     =======                #',
+      '#                            #',
+      '#                  E         #',
+      '#               =====        #',
+      '#                            #',
+      '#                        K   #',
+      '#         =====       =====  #',
+      '#                            #',
+      '#                            #',
+      '#                 =====      #',
+      '#                            #',
+      '#  I                         D',
+      '##############################',
+    ],
+    enemies: ['gaivota', 'pararaios'],
+    vento: { forca: 2, trechos: [[0, 2.5], [-1, 1.5]] },
+  },
+  {
+    id: 'F4-4',
+    name: 'Abrigo do Repetidor',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      'D             L   I   S      D',
+      '##########H###################',
+    ],
+    enemies: [],
+  },
+  {
+    id: 'F4-5',
+    name: 'Antenas Setoriais',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      '#                            #',
+      '#       E             E      #',
+      '#              G             #',
+      '#                            #',
+      '#                            #',
+      '#         K                  #',
+      'D       ===        ==      K D',
+      '#####                     ####',
+      '#####                     ####',
+      '#####_____________________####',
+    ],
+    enemies: ['gaivota', 'gaivota'],
+    vento: { forca: 3, trechos: [[-1, 3], [0, 1], [1, 3], [0, 1]] },
+  },
+  {
+    id: 'F4-6',
+    name: 'Topo da Treliça (chefe)',
+    width: 30,
+    height: 12,
+    tiles: [
+      '###########################H##',
+      '#    #                     H #',
+      '#    #                     H #',
+      '#    #         B           H #',
+      '#    #       ====          H #',
+      '#    #                     H #',
+      '#    #                     H #',
+      '#    #   ====    ====      H #',
+      '#                          H #',
+      '#                          H #',
+      'D  S                       H #',
+      '##############################',
+    ],
+    enemies: ['gaviao'],
+    vento: { forca: 2.5, trechos: [[0, 1]], chefe: true },
+  },
 ];
 
-/** Ligações nos dois sentidos. A porta que leva a uma sala que ainda não existe ('F4-1') encerra o jogo. */
+/** Ligações nos dois sentidos. A passagem que leva a uma sala que ainda não existe ('F5-1') encerra o jogo. */
 export const LINKS: LinkDef[] = [
   { from: 'F1-1', at: [10, 29], to: 'F1-2', toAt: [10, 0] },
   { from: 'F1-2', at: [5, 29], to: 'F1-3', toAt: [10, 0] },
@@ -457,4 +603,11 @@ export const LINKS: LinkDef[] = [
   { from: 'F3-4', at: [10, 29], to: 'F3-5', toAt: [10, 0] },
   { from: 'F3-5', at: [2, 29], to: 'F3-6', toAt: [10, 0] },
   { from: 'F3-6', at: [5, 29], to: 'F4-1', toAt: [10, 0] },
+  { from: 'F4-1', at: [0, 27], to: 'F4-2', toAt: [11, 27] },
+  { from: 'F4-2', at: [6, 0], to: 'F4-3', toAt: [14, 29] },
+  { from: 'F4-3', at: [2, 0], to: 'F4-4', toAt: [10, 29] },
+  { from: 'F4-4', at: [11, 10], to: 'F4-1', toAt: [0, 5], atalho: true },
+  { from: 'F4-4', at: [10, 0], to: 'F4-5', toAt: [8, 0] },
+  { from: 'F4-5', at: [8, 29], to: 'F4-6', toAt: [10, 0] },
+  { from: 'F4-6', at: [0, 27], to: 'F5-1', toAt: [11, 27] },
 ];

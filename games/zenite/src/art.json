@@ -194,6 +194,91 @@
   "h": 180,
   "n": 1
  },
+ "gaivota-voa": {
+  "w": 58,
+  "h": 52,
+  "n": 6
+ },
+ "gaivota-aviso": {
+  "w": 58,
+  "h": 42,
+  "n": 2
+ },
+ "gaivota-mergulho": {
+  "w": 86,
+  "h": 67,
+  "n": 2
+ },
+ "gaivota-dano": {
+  "w": 66,
+  "h": 53,
+  "n": 1
+ },
+ "gaivota-morre": {
+  "w": 100,
+  "h": 88,
+  "n": 3
+ },
+ "pararaios-parado": {
+  "w": 26,
+  "h": 61,
+  "n": 1
+ },
+ "pararaios-aviso": {
+  "w": 28,
+  "h": 65,
+  "n": 1
+ },
+ "pararaios-dano": {
+  "w": 42,
+  "h": 69,
+  "n": 1
+ },
+ "pararaios-morre": {
+  "w": 60,
+  "h": 77,
+  "n": 3
+ },
+ "gaviao-parado": {
+  "w": 86,
+  "h": 80,
+  "n": 1
+ },
+ "gaviao-voa": {
+  "w": 108,
+  "h": 79,
+  "n": 1
+ },
+ "gaviao-aviso": {
+  "w": 134,
+  "h": 73,
+  "n": 1
+ },
+ "gaviao-mergulho": {
+  "w": 134,
+  "h": 85,
+  "n": 1
+ },
+ "gaviao-pousado": {
+  "w": 140,
+  "h": 50,
+  "n": 1
+ },
+ "gaviao-dano": {
+  "w": 104,
+  "h": 77,
+  "n": 1
+ },
+ "gaviao-furia": {
+  "w": 134,
+  "h": 66,
+  "n": 1
+ },
+ "gaviao-morto": {
+  "w": 162,
+  "h": 49,
+  "n": 1
+ },
  "fx-impacto": {
   "w": 48,
   "h": 30,

@@ -5,7 +5,8 @@ const PECAS = ['porta-fechada', 'porta-aberta', 'save-off', 'save-on', 'rachada'
   'item-pulso', 'parede', 'borda', 'plataforma', 'escada', 'fio', 'logo', 'parede2', 'borda2', 'plataforma2', 'escada2',
   'fio2', 'arco', 'alavanca-off', 'alavanca-on', 'alcapao', 'gancho', 'gancho-aceso', 'item-gancho',
   'parede3', 'borda3', 'plataforma3', 'escada3', 'fio3', 'relogio-a', 'relogio-a-aviso', 'relogio-a-off', 'relogio-b',
-  'relogio-b-aviso', 'relogio-b-off', 'nucleo', 'bola', 'item-repique', 'item-fragmento'];
+  'relogio-b-aviso', 'relogio-b-off', 'nucleo', 'bola', 'item-repique', 'item-fragmento',
+  'parede4', 'borda4', 'plataforma4', 'escada4', 'fio4', 'painel-k', 'cata-vento', 'item-impulso', 'raio'];
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -22,11 +23,12 @@ export class BootScene extends Phaser.Scene {
     this.load.image('fundo', 'img/fundo.jpg');
     this.load.image('fundo2', 'img/fundo2.jpg');
     this.load.image('fundo3', 'img/fundo3.jpg');
+    this.load.image('fundo4', 'img/fundo4.jpg');
   }
 
   create(): void {
     // parede: 4 x 4 pedaços de um tile (32 px de textura); a borda de cima em 4 pedaços (um conjunto por fase)
-    for (const f of ['', '2', '3']) {
+    for (const f of ['', '2', '3', '4']) {
       const parede = this.textures.get(`parede${f}`);
       for (let i = 0; i < 16; i++) parede.add(i, 0, (i % 4) * 32, Math.floor(i / 4) * 32, 32, 32);
       const borda = this.textures.get(`borda${f}`);
@@ -34,6 +36,22 @@ export class BootScene extends Phaser.Scene {
       const escada = this.textures.get(`escada${f}`);
       for (let i = 0; i < 2; i++) escada.add(i, 0, 0, i * 32, 32, 32);
     }
+
+    // cubo de ajuda: bloco holográfico com '?' em pixel art (2 px de textura por pixel do mundo)
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x0a1424, 1).fillRect(0, 0, 28, 28);
+    g.fillStyle(0x7ff6ff, 1).fillRect(1, 1, 26, 26);
+    g.fillStyle(0x12304a, 1).fillRect(3, 3, 22, 22);
+    g.fillStyle(0x24557a, 1).fillRect(3, 3, 22, 3);
+    g.fillStyle(0x081a2a, 1).fillRect(3, 22, 22, 3);
+    const interrogacao = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
+    interrogacao.forEach((linha, l) => [...linha].forEach((c, k) => {
+      if (c !== '#') return;
+      g.fillStyle(0x38e8ff, 1).fillRect(7 + k * 3, 4 + l * 3, 3, 3);
+      g.fillStyle(0xffffff, 1).fillRect(6 + k * 3, 3 + l * 3, 3, 3);
+    }));
+    g.generateTexture('ajuda', 28, 28);
+    g.destroy();
 
     const anima = (key: string, folha: keyof typeof art, taxa: number, repetir = -1, quadros?: number[]) => {
       this.anims.create({
@@ -57,6 +75,9 @@ export class BootScene extends Phaser.Scene {
     anima('pacote', 'pacote-anda', 8);
     anima('pacote-morre', 'pacote-morre', 12, 0);
     anima('cooler', 'cooler', 16);
+    anima('gaivota', 'gaivota-voa', 10);
+    anima('gaivota-morre', 'gaivota-morre', 10, 0);
+    anima('pararaios-morre', 'pararaios-morre', 8, 0);
     for (const fx of ['fx-impacto', 'fx-estouro', 'fx-poeira', 'fx-pulso', 'fx-brilho'] as const) anima(fx, fx, 16, 0);
 
     this.scene.start('Title');
