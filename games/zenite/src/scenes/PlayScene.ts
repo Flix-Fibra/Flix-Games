@@ -6,7 +6,7 @@ import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, 
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoControles, infoImpulso, infoPulso, type ConteudoInfo } from '../info';
+import { abrirInfo, infoControles, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -123,9 +123,14 @@ export class PlayScene extends Phaser.Scene {
     bridge.sendStarted(this.runId);
     this.montarSala();
     this.mostrarAviso('RELIGUE O GERADOR DA TORRE', 3000);
-    // ?debug&info abre o painel do pulso logo de cara (para revisar o painel sem jogar até a arma)
+    // ?debug&info abre um painel logo de cara (=pulso, impulso, repique ou controles), para revisar sem jogar até ele
     const q = new URLSearchParams(window.location.search);
-    if (q.has('debug') && q.has('info')) this.abrirInfo();
+    if (q.has('debug') && q.has('info')) {
+      const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
+        pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles,
+      };
+      this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
+    }
   }
 
   /** Com ?debug&sala=F2-1 na URL dá para começar de qualquer sala, já com as habilidades dela. */
@@ -277,7 +282,11 @@ export class PlayScene extends Phaser.Scene {
     if (nova('L')) this.pendentes.add('pulso');
     if (nova('C')) this.pendentes.add('mira'); // toque rápido entre dois passos também conta
     if (nova('UP', 'W')) this.pendentes.add('cima');
-    if (nova('SHIFT', 'V')) this.pendentes.add('impulso');
+    if (nova('SHIFT', 'V')) {
+      this.pendentes.add('impulso');
+      // antes de pegar o propulsor, o Shift não faz nada: avisa em vez de ficar mudo
+      if (!this.jogo.temImpulso && !this.info) this.mostrarAviso('IMPULSO: PEGUE O PROPULSOR NA FASE 4', 1800);
+    }
     this.antes = dedos;
     if (this.pausado || this.info) {
       this.pendentes.clear();
@@ -365,10 +374,13 @@ export class PlayScene extends Phaser.Scene {
       if (e.item === 'pulso') {
         this.toque.mostrarPulso(true);
         this.abrirInfo(infoPulso);
+      } else if (e.item === 'repique') {
+        // o Firewall cai e, depois das explosões, o painel explica o pulo duplo
+        this.time.delayedCall(1300, () => this.abrirInfo(infoRepique));
       } else if (e.item === 'impulso') {
         this.toque.mostrarImpulso(true);
         this.abrirInfo(infoImpulso);
-      } else this.mostrarAviso(AVISO_ITEM[e.item], e.item === 'repique' ? 4500 : 1400);
+      } else this.mostrarAviso(AVISO_ITEM[e.item], 1400);
     } else if (e.tipo === 'salva') {
       this.efeito('fx-pulso', e.x, e.y - 12, 0.7);
       this.mostrarAviso('PONTO SALVO', 1400);

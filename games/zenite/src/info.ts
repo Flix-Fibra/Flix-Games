@@ -10,6 +10,8 @@ const VIDRO = 0x0a2c48;
 export interface ConteudoInfo {
   titulo: string;
   imagem: string;
+  /** quadro da folha, quando a imagem é uma folha de animação */
+  quadro?: number;
   legenda: string;
   teclas: [string, string][];
   notas: string[];
@@ -35,6 +37,18 @@ export const infoControles = (toque: boolean): ConteudoInfo => ({
     ? [['SETAS', 'ANDAR E ESCADA'], ['PULO', 'PULAR'], ['GOLPE', 'ATACAR']]
     : [['SETAS', 'ANDAR E ESCADA'], ['ESPAÇO', 'PULAR'], ['X', 'ATACAR']],
   notas: ['SEGURE O PULO PARA IR MAIS ALTO.', 'SETA ▼ DESCE DA PLATAFORMA.', toque ? 'PAUSA: BOTÃO DO HUB.' : 'P OU ESC: PAUSA.'],
+});
+
+/** Repique (pulo duplo), ganho ao derrubar o Firewall. */
+export const infoRepique = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA HABILIDADE · REPIQUE',
+  imagem: 'iara-repique',
+  quadro: 0,
+  legenda: 'PULO DUPLO',
+  teclas: toque
+    ? [['PULO', 'PULAR'], ['NO AR', 'PULO DE NOVO']]
+    : [['ESPAÇO', 'PULAR'], ['NO AR', 'ESPAÇO DE NOVO']],
+  notas: ['UM PULO EXTRA A CADA SALTO.', 'RECARREGA NO CHÃO E NO GANCHO.', 'PERTO DO GANCHO, AGARRA O CABO.'],
 });
 
 /** Impulso (propulsor). */
@@ -101,7 +115,7 @@ export function abrirInfo(cena: Phaser.Scene, info: ConteudoInfo, toque: boolean
   moldura.fillStyle(MAGENTA, 0.9).fillRect(ax - 52, ay + 46, 30, 3);
   painel.add(moldura);
   const brilho = cena.add.ellipse(ax, ay + 4, 96, 70, CIANO, 0.12).setBlendMode(Phaser.BlendModes.ADD);
-  const arma = cena.add.image(ax, ay, info.imagem);
+  const arma = cena.add.image(ax, ay, info.imagem, info.quadro);
   arma.setScale(Math.min(2.5, 80 / arma.height, 90 / arma.width)); // o pulso fica em 2,5x, como antes
   painel.add([brilho, arma]);
   const varredura = cena.add.rectangle(ax, ay - 50, 102, 2, CIANO, 0.5).setBlendMode(Phaser.BlendModes.ADD);
