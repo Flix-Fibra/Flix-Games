@@ -3,7 +3,7 @@ import { ROOMS } from './levels';
 import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
 } from './logic';
-import { ALCANCE_FAISCA, CHEFE_HP, MURO, NUCLEO, PARADO, Partida } from './sim';
+import { ALCANCE_FAISCA, CHEFE_HP, ENERGIA_MAX, MURO, NUCLEO, PARADO, PULSO_VEL, Partida } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -411,5 +411,118 @@ describe('partida', () => {
       j.passo({ ...PARADO, dir: true });
     }
     expect(j.fim).toBe(true);
+  });
+
+  describe('pulso: disparo reto, mira e energia', () => {
+    /** Sala F2-5 (um rato e uma bobina), heroína no chão, com o pulso. */
+    function comDoisAlvos() {
+      const j = new Partida('F2-5');
+      j.temPulso = true;
+      j.energia = 3;
+      j.invencivel = 9999;
+      return j;
+    }
+
+    it('cada inimigo pequeno derrubado dá 1 de energia, até 10, mesmo antes de ter o pulso', () => {
+      const j = new Partida('F2-5');
+      expect(ENERGIA_MAX).toBe(10);
+      const antes = j.inimigos.length;
+      for (const i of [...j.inimigos]) {
+        i.hp = 1;
+        j.corpo.x = i.x - 20;
+        j.corpo.y = i.y;
+        j.corpo.lado = 1;
+        j.invencivel = 99;
+        j.passo({ ...PARADO, golpeApertado: true });
+        for (let k = 0; k < 30; k++) j.passo(PARADO);
+      }
+      expect(j.inimigos.length).toBeLessThan(antes);
+      expect(j.energia).toBe(antes - j.inimigos.length);
+      j.energia = ENERGIA_MAX;
+      const i = j.inimigos[0];
+      if (i) {
+        i.hp = 1;
+        j.corpo.x = i.x - 20;
+        j.corpo.y = i.y;
+        j.passo({ ...PARADO, golpeApertado: true });
+        for (let k = 0; k < 30; k++) j.passo(PARADO);
+        expect(j.energia).toBe(ENERGIA_MAX);
+      }
+    });
+
+    it('a lâmpada de energia enche a energia', () => {
+      const j = new Partida('F1-1');
+      j.energia = 1;
+      const it0 = j.itens.find((it) => it.tipo === 'lampada')!;
+      j.corpo.x = it0.x;
+      j.corpo.y = it0.y;
+      j.passo(PARADO);
+      expect(j.energia).toBe(ENERGIA_MAX);
+    });
+
+    it('sem ninguém na sala, o disparo vai reto para a frente, sem cair', () => {
+      const j = comDoisAlvos();
+      j.inimigos = [];
+      j.passo({ ...PARADO, pulsoApertado: true });
+      expect(j.energia).toBe(2);
+      const p = j.pulsos[0]!;
+      expect(p.vy).toBe(0);
+      expect(Math.abs(p.vx)).toBe(PULSO_VEL);
+      const y = p.y;
+      j.passo(PARADO);
+      expect(j.pulsos[0]?.y).toBe(y);
+    });
+
+    it('segurar a mira para a heroína; a seta para cima troca o alvo; soltar dispara nele', () => {
+      const j = comDoisAlvos();
+      const x = j.corpo.x;
+      j.passo({ ...PARADO, miraSegurada: true, dir: true });
+      expect(j.mirando).toBe(true);
+      expect(j.corpo.x).toBe(x);
+      const lista = j.alvos();
+      expect(lista.length).toBe(2);
+      expect(j.alvoAtual()!.id).toBe(lista[0]!.id); // começa no mais perto
+      j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true, cima: true });
+      const escolhido = j.alvoAtual()!;
+      expect(escolhido.id).toBe(lista[1]!.id);
+      j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true, cima: true });
+      expect(j.alvoAtual()!.id).toBe(lista[0]!.id); // volta ao primeiro
+      j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true, cima: true });
+      const alvo = j.alvoAtual()!;
+      j.passo(PARADO); // soltou
+      expect(j.mirando).toBe(false);
+      expect(j.energia).toBe(2);
+      const p = j.pulsos[0]!;
+      // a direção do disparo aponta para o alvo escolhido
+      const boca = { x: p.x, y: p.y };
+      const ang = Math.atan2(p.vy, p.vx);
+      const angAlvo = Math.atan2(alvo.y - boca.y, alvo.x - boca.x);
+      expect(Math.abs(ang - angAlvo)).toBeLessThan(0.15);
+      expect(Math.hypot(p.vx, p.vy)).toBeCloseTo(PULSO_VEL, 3);
+    });
+
+    it('o disparo mirado acerta o inimigo escolhido', () => {
+      const j = comDoisAlvos();
+      const lista = j.alvos();
+      const longe = lista[lista.length - 1]!;
+      j.passo({ ...PARADO, miraSegurada: true });
+      while (j.alvoAtual()!.id !== longe.id) j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true });
+      const hpAntes = j.inimigos.find((i) => i.id === longe.id)!.hp;
+      j.passo(PARADO);
+      for (let k = 0; k < 120 && j.pulsos.length; k++) {
+        j.invencivel = 99;
+        j.passo(PARADO);
+      }
+      const alvo = j.inimigos.find((i) => i.id === longe.id);
+      expect(!alvo || alvo.hp < hpAntes).toBe(true);
+    });
+
+    it('sem energia, soltar a mira não dispara', () => {
+      const j = comDoisAlvos();
+      j.energia = 0;
+      j.passo({ ...PARADO, miraSegurada: true });
+      j.passo(PARADO);
+      expect(j.pulsos.length).toBe(0);
+    });
   });
 });

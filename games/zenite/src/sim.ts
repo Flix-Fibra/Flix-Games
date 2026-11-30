@@ -10,7 +10,9 @@ import {
 import { ROOMS, type EnemyType, type RoomDef } from './levels';
 
 export const HP_INICIAL = 8;
-export const ENERGIA_MAX = 5;
+export const ENERGIA_MAX = 10;
+/** velocidade do disparo do pulso (px/s), em linha reta */
+export const PULSO_VEL = 280;
 /** golpe: preparo, ativo e recuperação, em passos */
 export const GOLPE_PREPARO = 6;
 export const GOLPE_ATIVO = 7;
@@ -49,9 +51,14 @@ export const ITENS: Record<string, TipoItem[]> = {
 
 export interface Controles extends Entrada {
   golpeApertado: boolean;
+  /** dispara na hora, no alvo mais perto */
   pulsoApertado: boolean;
+  /** segurando o botão de mira (C): mostra a linha até o alvo; soltar dispara */
+  miraSegurada: boolean;
+  /** seta para cima apertada neste passo: troca o alvo da mira */
+  trocaApertada: boolean;
 }
-export const PARADO: Controles = { ...SEM_ENTRADA, golpeApertado: false, pulsoApertado: false };
+export const PARADO: Controles = { ...SEM_ENTRADA, golpeApertado: false, pulsoApertado: false, miraSegurada: false, trocaApertada: false };
 
 export interface Retangulo { x0: number; y0: number; x1: number; y1: number }
 const cruza = (a: Retangulo, b: Retangulo) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -98,6 +105,8 @@ export interface Faisca {
   limite: { origem: number; ate: number };
 }
 export interface Pulso { x: number; y: number; vx: number; vy: number }
+/** quem está na mira: id do inimigo, ou CHEFE */
+export const CHEFE = -1;
 export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 
 export type Evento =
@@ -124,6 +133,10 @@ export class Partida {
   /** -1 = sem golpe; senão, passo atual do golpe */
   golpe = -1;
   lancando = 0;
+  /** segurando a mira (a heroína fica parada) */
+  mirando = false;
+  /** alvo escolhido na mira (id do inimigo ou CHEFE); null = o mais perto */
+  private alvo: number | null = null;
   invencivel = 0;
   recuo = 0;
   morta = 0;
@@ -173,6 +186,8 @@ export class Partida {
     this.chao = { x, y };
     this.golpe = -1;
     this.lancando = this.recuo = 0;
+    this.mirando = false;
+    this.alvo = null;
     this.faiscas = [];
     this.pulsos = [];
     this.portaLivre = false;
@@ -246,20 +261,28 @@ export class Partida {
       this.recuo--;
       e = SEM_ENTRADA;
     }
-    if (this.golpe < 0 && this.lancando === 0 && !parada && !corpo.cabo) {
+    const livre = this.golpe < 0 && this.lancando === 0 && !parada && !corpo.cabo;
+    if (this.mirando && !c.miraSegurada) {
+      // soltou a mira: dispara no alvo escolhido
+      this.mirando = false;
+      this.disparar();
+    } else if (this.mirando) {
+      if (c.trocaApertada) this.trocarAlvo();
+    } else if (livre) {
       if (c.golpeApertado) {
         this.golpe = 0;
         this.atingidos.clear();
         this.eventos.push({ tipo: 'golpe', x: corpo.x, y: corpo.y });
+      } else if (c.miraSegurada && this.temPulso) {
+        this.mirando = true;
+        this.alvo = null;
       } else if (c.pulsoApertado && this.temPulso) {
-        if (this.energia > 0) {
-          this.energia--;
-          this.lancando = 18;
-          this.pulsos.push({ x: corpo.x + corpo.lado * 8, y: corpo.y - 20, vx: corpo.lado * 175, vy: -130 });
-          this.eventos.push({ tipo: 'pulso', x: corpo.x, y: corpo.y });
-        } else this.eventos.push({ tipo: 'bloqueado', x: corpo.x, y: corpo.y });
+        this.alvo = null;
+        this.disparar();
       }
     }
+    // mirando, a heroína para (a seta para cima troca o alvo em vez de subir)
+    if (this.mirando) e = SEM_ENTRADA;
     // golpe no chão ou na escada prende o lugar; no ar o movimento continua
     const preso = (this.golpe >= 0 || this.lancando > 0) && (corpo.noChao || corpo.naEscada);
     if (preso) e = { ...SEM_ENTRADA };
@@ -323,6 +346,62 @@ export class Partida {
         i.y = i.y0 - 6 + Math.sin(i.t / 22) * 12;
       }
     }
+  }
+
+  /** O que dá para acertar agora, do mais perto para o mais longe: inimigos (menos o cooler) e o chefe à vista. */
+  alvos(): { id: number; x: number; y: number }[] {
+    const lista = this.inimigos
+      .filter((i) => i.tipo !== 'cooler')
+      .map((i) => {
+        const r = this.caixaInimigo(i);
+        return { id: i.id, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 };
+      });
+    const chefe = this.caixaChefe();
+    if (chefe) lista.push({ id: CHEFE, x: (chefe.x0 + chefe.x1) / 2, y: (chefe.y0 + chefe.y1) / 2 });
+    const { x, y } = this.bocaDoPulso();
+    return lista.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+  }
+
+  /** O alvo da mira agora: o escolhido, se ainda existir; senão, o mais perto. */
+  alvoAtual(): { id: number; x: number; y: number } | null {
+    const lista = this.alvos();
+    return lista.find((a) => a.id === this.alvo) ?? lista[0] ?? null;
+  }
+
+  /** De onde sai o disparo (na mão da heroína). */
+  bocaDoPulso(): { x: number; y: number } {
+    return { x: this.corpo.x + this.corpo.lado * 8, y: this.corpo.y - 20 };
+  }
+
+  private trocarAlvo(): void {
+    const lista = this.alvos();
+    if (lista.length === 0) return;
+    const atual = this.alvoAtual();
+    const k = lista.findIndex((a) => a.id === atual?.id);
+    this.alvo = lista[(k + 1) % lista.length]!.id;
+  }
+
+  /** Disparo em linha reta: no alvo da mira ou, sem ninguém na sala, para a frente. */
+  private disparar(): void {
+    const corpo = this.corpo;
+    if (this.energia <= 0) {
+      this.eventos.push({ tipo: 'bloqueado', x: corpo.x, y: corpo.y });
+      return;
+    }
+    const alvo = this.alvoAtual();
+    if (alvo && Math.abs(alvo.x - corpo.x) > 1) corpo.lado = alvo.x < corpo.x ? -1 : 1;
+    const boca = this.bocaDoPulso();
+    let vx = corpo.lado * PULSO_VEL;
+    let vy = 0;
+    if (alvo) {
+      const d = Math.hypot(alvo.x - boca.x, alvo.y - boca.y) || 1;
+      vx = ((alvo.x - boca.x) / d) * PULSO_VEL;
+      vy = ((alvo.y - boca.y) / d) * PULSO_VEL;
+    }
+    this.energia--;
+    this.lancando = 18;
+    this.pulsos.push({ ...boca, vx, vy });
+    this.eventos.push({ tipo: 'pulso', x: corpo.x, y: corpo.y });
   }
 
   /** O arco da bobina passa na altura do balanço: quem está no chão fica por baixo. */
@@ -483,7 +562,8 @@ export class Partida {
     if (i.hp > 0) return;
     this.inimigos = this.inimigos.filter((o) => o !== i);
     this.pontos += i.tipo === 'faisca' ? 100 : 150;
-    if (this.temPulso) this.energia = Math.min(ENERGIA_MAX, this.energia + 1);
+    // cada inimigo pequeno derrubado vale 1 de energia para o pulso
+    this.energia = Math.min(ENERGIA_MAX, this.energia + 1);
     this.eventos.push({ tipo: 'inimigo-morto', x: i.x, y: i.y, alvo: i });
     if (i.tipo === 'pacote') {
       // o pacote se divide em dois menores, que demoram um instante para valer
@@ -518,7 +598,6 @@ export class Partida {
 
   private passoProjeteis(): void {
     for (const p of [...this.pulsos]) {
-      p.vy += 520 * DT;
       p.x += p.vx * DT;
       p.y += p.vy * DT;
       const r = { x0: p.x - 5, y0: p.y - 5, x1: p.x + 5, y1: p.y + 5 };
@@ -592,7 +671,7 @@ export class Partida {
       this.itens = this.itens.filter((o) => o !== it);
       this.pontos += 50;
       if (it.tipo === 'cura') this.hp = Math.min(this.hpMax, this.hp + 4);
-      if (it.tipo === 'lampada') this.energia = Math.min(ENERGIA_MAX, this.energia + 3);
+      if (it.tipo === 'lampada') this.energia = ENERGIA_MAX;
       if (it.tipo === 'pulso') {
         this.temPulso = true;
         this.energia = ENERGIA_MAX;
@@ -653,6 +732,7 @@ export class Partida {
     this.hp = Math.max(0, this.hp - dano);
     this.invencivel = 60;
     this.golpe = -1;
+    this.mirando = false;
     this.eventos.push({ tipo: 'dano', x: this.corpo.x, y: this.corpo.y });
     if (this.hp === 0) {
       this.morta = 1;

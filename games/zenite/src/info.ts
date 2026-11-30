@@ -1,0 +1,116 @@
+import Phaser from 'phaser';
+import { hudText } from '@flix/game-kit/src/phaserHud';
+import { ENERGIA_MAX } from './sim';
+import { ALTURA_TELA, LARGURA_TELA } from './tela';
+
+const CIANO = 0x7ff6ff;
+const MAGENTA = 0xff3cc8;
+const VIDRO = 0x0a2c48;
+
+/**
+ * Painel holográfico que explica o pulso quando a heroína pega a arma. O jogo fica parado enquanto ele está aberto;
+ * fecha com Esc (ou tocando no botão, no celular). `toque` troca o nome das teclas pelos botões da tela.
+ */
+export function abrirInfoPulso(cena: Phaser.Scene, toque: boolean, fechar: () => void): Phaser.GameObjects.Container {
+  const W = 368;
+  const H = 172;
+  const x0 = (LARGURA_TELA - W) / 2;
+  const y0 = 30;
+  const raiz = cena.add.container(0, 0).setDepth(120);
+
+  // tela escurecida atrás do vidro
+  raiz.add(cena.add.rectangle(0, 0, LARGURA_TELA, ALTURA_TELA, 0x02040a, 0.7).setOrigin(0));
+
+  const painel = cena.add.container(x0 + W / 2, y0 + H / 2);
+  raiz.add(painel);
+  const g = cena.add.graphics();
+  painel.add(g);
+  const L = -W / 2;
+  const T = -H / 2;
+  // vidro com brilho na borda
+  g.fillStyle(VIDRO, 0.78).fillRect(L, T, W, H);
+  g.fillStyle(CIANO, 0.06).fillRect(L + 3, T + 3, W - 6, H - 6);
+  g.lineStyle(1, CIANO, 0.9).strokeRect(L, T, W, H);
+  g.lineStyle(3, CIANO, 0.15).strokeRect(L - 2, T - 2, W + 4, H + 4);
+  // cantos mais fortes
+  g.lineStyle(2, CIANO, 1);
+  for (const [cx, cy, sx, sy] of [[L, T, 1, 1], [L + W, T, -1, 1], [L, T + H, 1, -1], [L + W, T + H, -1, -1]] as const) {
+    g.lineBetween(cx, cy, cx + sx * 14, cy);
+    g.lineBetween(cx, cy, cx, cy + sy * 14);
+  }
+  // linhas de varredura
+  for (let y = T + 2; y < T + H; y += 3) g.lineStyle(1, CIANO, 0.05).lineBetween(L + 1, y, L + W - 1, y);
+  // barras do cabeçalho, como nas telas de vidro
+  g.fillStyle(MAGENTA, 0.9).fillRect(L + 10, T + 9, 92, 4);
+  g.fillStyle(CIANO, 0.9).fillRect(L + 106, T + 9, 150, 4);
+  g.fillStyle(CIANO, 0.35).fillRect(L + 260, T + 9, W - 270, 4);
+  g.lineStyle(1, CIANO, 0.4).lineBetween(L + 10, T + 34, L + W - 10, T + 34);
+
+  painel.add(hudText(cena, L + 10, T + 17, 'NOVA ARMA · PULSO EMP', 1).setTint(0xf6e7c1));
+  painel.add(hudText(cena, L + W - 10, T + 19, 'SISTEMA ZÊNITE', 0.5).setOrigin(1, 0).setTint(CIANO).setAlpha(0.7));
+
+  // lado esquerdo: a arma numa moldura com grade
+  const ax = L + 70;
+  const ay = T + 98;
+  const moldura = cena.add.graphics();
+  moldura.fillStyle(0x041624, 0.85).fillRect(ax - 52, ay - 52, 104, 104);
+  for (let k = -48; k <= 48; k += 12) {
+    moldura.lineStyle(1, CIANO, 0.08).lineBetween(ax + k, ay - 52, ax + k, ay + 52);
+    moldura.lineStyle(1, CIANO, 0.08).lineBetween(ax - 52, ay + k, ax + 52, ay + k);
+  }
+  moldura.lineStyle(1, CIANO, 0.7).strokeRect(ax - 52, ay - 52, 104, 104);
+  moldura.fillStyle(MAGENTA, 0.9).fillRect(ax - 52, ay + 46, 30, 3);
+  painel.add(moldura);
+  const brilho = cena.add.ellipse(ax, ay + 4, 96, 70, CIANO, 0.12).setBlendMode(Phaser.BlendModes.ADD);
+  const arma = cena.add.image(ax, ay, 'item-pulso').setScale(2.5);
+  painel.add([brilho, arma]);
+  const varredura = cena.add.rectangle(ax, ay - 50, 102, 2, CIANO, 0.5).setBlendMode(Phaser.BlendModes.ADD);
+  painel.add(varredura);
+  painel.add(hudText(cena, ax, ay + 58, 'ARMA DE PULSO', 0.5).setOrigin(0.5, 0).setTint(CIANO));
+
+  // lado direito: como usar
+  const tx = L + 140;
+  let ty = T + 44;
+  const tecla = toque
+    ? { mirar: 'SEGURE PULSO', trocar: '▲', soltar: 'SOLTE PULSO' }
+    : { mirar: 'SEGURE C', trocar: 'SETA ▲', soltar: 'SOLTE C' };
+  const linhas: [string, string][] = [
+    [tecla.mirar, 'MIRA NO INIMIGO'],
+    [tecla.trocar, 'TROCA O ALVO'],
+    [tecla.soltar, 'DISPARA EM LINHA RETA'],
+  ];
+  for (const [k, texto] of linhas) {
+    const chip = hudText(cena, tx + 4, ty + 3, k, 1).setTint(0xf6e7c1);
+    const fundo = cena.add.rectangle(tx, ty, chip.width + 8, 14, 0x041624, 0.9).setOrigin(0).setStrokeStyle(1, CIANO, 1);
+    painel.add([fundo, chip]);
+    painel.add(hudText(cena, tx + 84, ty + 3, texto, 1).setTint(0xffffff));
+    ty += 20;
+  }
+  ty += 4;
+  g.lineStyle(1, MAGENTA, 0.6).lineBetween(tx, ty, L + W - 12, ty);
+  ty += 8;
+  for (const texto of ['CADA DISPARO GASTA 1 ENERGIA.', `INIMIGO DERRUBADO: +1 (ATÉ ${ENERGIA_MAX}).`, 'LÂMPADA DE ENERGIA: ENCHE TUDO.']) {
+    painel.add(hudText(cena, tx, ty, texto, 1).setTint(0x9ff4ff));
+    ty += 15;
+  }
+
+  // botão de fechar, embaixo do painel
+  const by = y0 + H + 20;
+  const rotulo = hudText(cena, LARGURA_TELA / 2, by, toque ? 'TOQUE AQUI: FECHAR' : 'ESC: FECHAR', 1).setOrigin(0.5).setTint(0xffffff);
+  const botao = cena.add.rectangle(LARGURA_TELA / 2, by, rotulo.width + 22, 18, MAGENTA, 0.25).setStrokeStyle(1, MAGENTA, 1);
+  botao.setInteractive({ useHandCursor: true }).on('pointerdown', fechar);
+  raiz.add([botao, rotulo]);
+
+  // abre como uma tela de vidro ligando
+  painel.setScale(1, 0.04).setAlpha(0);
+  const animacoes = [
+    cena.tweens.add({ targets: painel, scaleY: 1, alpha: 1, duration: 220, ease: 'Cubic.easeOut' }),
+    cena.tweens.add({ targets: varredura, y: ay + 50, duration: 1400, repeat: -1, ease: 'Linear' }),
+    cena.tweens.add({ targets: arma, y: ay - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+    cena.tweens.add({ targets: brilho, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+    cena.tweens.add({ targets: [botao, rotulo], alpha: 0.55, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+  ];
+  // as animações sem fim param junto com o painel
+  raiz.once(Phaser.GameObjects.Events.DESTROY, () => animacoes.forEach((t) => t.remove()));
+  return raiz;
+}

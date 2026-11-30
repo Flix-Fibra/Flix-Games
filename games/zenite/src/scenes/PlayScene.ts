@@ -2,15 +2,16 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventos, vertical } from '../logic';
-import { BOBINA, CHEFE_HP, NUCLEO, MURO, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
+import { abrirInfoPulso } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
-  lampada: 'ENERGIA',
+  lampada: 'ENERGIA CHEIA',
   cura: 'KIT DE REPARO',
-  pulso: 'PULSO EMP! USE O BOTÃO DE PULSO',
+  pulso: 'PULSO EMP',
   nucleo: 'NÚCLEO DE VIDA',
   gancho: 'CABO-GANCHO! NO AR, APERTE PULO DE NOVO E SEGURE',
   repique: 'REPIQUE! APERTE PULO DE NOVO NO AR',
@@ -53,9 +54,11 @@ export class PlayScene extends Phaser.Scene {
   private avisoAte = 0;
   private acumulado = 0;
   private antes = new Set<Botao>();
-  private pendentes = new Set<Botao>();
+  private pendentes = new Set<Botao | 'mira'>();
   private subindo = false;
   private pausado = false;
+  /** painel informativo aberto (o jogo fica parado até fechar) */
+  private info: Phaser.GameObjects.Container | null = null;
   private ox = 0;
   private oy = 0;
   private runId = '';
@@ -71,6 +74,7 @@ export class PlayScene extends Phaser.Scene {
     this.chefe = null;
     this.acumulado = 0;
     this.pausado = false;
+    this.info = null;
     this.antes = new Set();
     this.pendentes = new Set();
     this.jogo = this.novaPartida();
@@ -91,14 +95,17 @@ export class PlayScene extends Phaser.Scene {
     const teclado = this.input.keyboard!;
     this.teclas = teclado.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,SPACE,Z,K,X,J,C,L') as Record<string, Phaser.Input.Keyboard.Key>;
     const pausar = () => {
+      if (this.info) return;
       this.pausado = !this.pausado;
       this.pausaTexto.setVisible(this.pausado);
     };
+    // com o painel informativo aberto, o Esc fecha o painel em vez de pausar
+    const esc = () => (this.info ? this.fecharInfo() : pausar());
     teclado.on('keydown-P', pausar);
-    teclado.on('keydown-ESC', pausar);
+    teclado.on('keydown-ESC', esc);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       teclado.off('keydown-P', pausar);
-      teclado.off('keydown-ESC', pausar);
+      teclado.off('keydown-ESC', esc);
     });
 
     const bridge = this.registry.get('bridge') as HubBridge;
@@ -106,6 +113,9 @@ export class PlayScene extends Phaser.Scene {
     bridge.sendStarted(this.runId);
     this.montarSala();
     this.mostrarAviso('RELIGUE O GERADOR DA TORRE', 3000);
+    // ?debug&info abre o painel do pulso logo de cara (para revisar o painel sem jogar até a arma)
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('debug') && q.has('info')) this.abrirInfo();
   }
 
   /** Com ?debug&sala=F2-1 na URL dá para começar de qualquer sala, já com as habilidades dela. */
@@ -115,7 +125,7 @@ export class PlayScene extends Phaser.Scene {
     if (!inicio) return new Partida();
     const j = new Partida(inicio);
     j.temPulso = inicio >= 'F1-5';
-    j.energia = j.temPulso ? 5 : 0;
+    j.energia = j.temPulso ? ENERGIA_MAX : 0;
     j.temGancho = inicio >= 'F2-3';
     j.temRepique = inicio > 'F3-6';
     return j;
@@ -235,19 +245,22 @@ export class PlayScene extends Phaser.Scene {
     const tecla = (...ks: string[]) => ks.some((k) => t[k]!.isDown);
     const nova = (...ks: string[]) => ks.map((k) => Phaser.Input.Keyboard.JustDown(t[k]!)).some(Boolean);
     // apertos novos ficam guardados até o próximo passo do jogo (telas de 120 Hz têm quadros sem passo)
-    for (const b of dedos) if (!this.antes.has(b)) this.pendentes.add(b);
+    // o botão de pulso na tela mira enquanto está apertado (como o C); só o L dispara na hora
+    for (const b of dedos) if (!this.antes.has(b) && b !== 'pulso') this.pendentes.add(b);
     if (nova('SPACE', 'Z', 'K')) this.pendentes.add('pulo');
     if (nova('X', 'J')) this.pendentes.add('golpe');
-    if (nova('C', 'L')) this.pendentes.add('pulso');
+    if (nova('L')) this.pendentes.add('pulso');
+    if (nova('C')) this.pendentes.add('mira'); // toque rápido entre dois passos também conta
+    if (nova('UP', 'W')) this.pendentes.add('cima');
     this.antes = dedos;
-    if (this.pausado) {
+    if (this.pausado || this.info) {
       this.pendentes.clear();
       return;
     }
     if (this.jogo.fim) return;
 
     this.acumulado = Math.min(this.acumulado + delta / 1000, 0.1);
-    while (this.acumulado >= DT && !this.jogo.fim) {
+    while (this.acumulado >= DT && !this.jogo.fim && !this.info) {
       this.acumulado -= DT;
       const cima = dedos.has('cima') || tecla('UP', 'W');
       const baixo = dedos.has('baixo') || tecla('DOWN', 'S');
@@ -261,6 +274,8 @@ export class PlayScene extends Phaser.Scene {
         puloApertado: this.pendentes.has('pulo'),
         golpeApertado: this.pendentes.has('golpe'),
         pulsoApertado: this.pendentes.has('pulso'),
+        miraSegurada: tecla('C') || dedos.has('pulso') || this.pendentes.has('mira'),
+        trocaApertada: this.pendentes.has('cima'),
       });
       this.pendentes.clear();
       for (const e of eventos) this.reagir(e);
@@ -271,6 +286,21 @@ export class PlayScene extends Phaser.Scene {
   private efeito(nome: string, x: number, y: number, escala = 0.5): void {
     const s = this.add.sprite(this.ox + x, this.oy + y, nome).setScale(escala).setDepth(31).setBlendMode(Phaser.BlendModes.ADD);
     s.play(nome).once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
+  }
+
+  /** Painel do pulso: para o jogo até a jogadora fechar com Esc (ou tocar no botão). */
+  private abrirInfo(): void {
+    if (this.info) return;
+    this.aviso.setVisible(false);
+    this.info = abrirInfoPulso(this, this.registry.get('toque') as boolean, () => this.fecharInfo());
+  }
+
+  private fecharInfo(): void {
+    if (!this.info) return;
+    this.info.destroy();
+    this.info = null;
+    this.acumulado = 0;
+    this.pendentes.clear();
   }
 
   private mostrarAviso(texto: string, ms = 1800): void {
@@ -303,8 +333,10 @@ export class PlayScene extends Phaser.Scene {
           this.itens.delete(chave);
         }
       }
-      this.mostrarAviso(AVISO_ITEM[e.item], e.item === 'pulso' || e.item === 'repique' ? 4500 : 1400);
-      if (e.item === 'pulso') this.toque.mostrarPulso(true);
+      if (e.item === 'pulso') {
+        this.toque.mostrarPulso(true);
+        this.abrirInfo();
+      } else this.mostrarAviso(AVISO_ITEM[e.item], e.item === 'repique' ? 4500 : 1400);
     } else if (e.tipo === 'salva') {
       this.efeito('fx-pulso', e.x, e.y - 12, 0.7);
       this.mostrarAviso('PONTO SALVO', 1400);
@@ -412,6 +444,7 @@ export class PlayScene extends Phaser.Scene {
       g.lineStyle(2, 0x0b1020, 1).lineBetween(ox + c.cabo.ax, oy + c.cabo.ay, ox + c.x, oy + c.y - 24);
       g.lineStyle(1, 0xa9c4d6, 1).lineBetween(ox + c.cabo.ax, oy + c.cabo.ay, ox + c.x, oy + c.y - 24);
     }
+    if (j.mirando) this.desenharMira(g);
     for (const p of j.pulsos) {
       g.fillStyle(0x38e8ff, 0.35).fillCircle(ox + p.x, oy + p.y, 6);
       g.fillStyle(0xe8ffff, 1).fillCircle(ox + p.x, oy + p.y, 2.5);
@@ -548,14 +581,41 @@ export class PlayScene extends Phaser.Scene {
     else s.clearTint();
   }
 
+  /** Linha vermelha tracejada da mão da heroína até o alvo, com um quadrado em volta dele. */
+  private desenharMira(g: Phaser.GameObjects.Graphics): void {
+    const j = this.jogo;
+    const alvo = j.alvoAtual();
+    const { ox, oy } = this;
+    const boca = j.bocaDoPulso();
+    if (!alvo) {
+      // ninguém na sala: o disparo vai reto para a frente
+      g.lineStyle(1, 0xff3048, 0.5).lineBetween(ox + boca.x, oy + boca.y, ox + boca.x + j.corpo.lado * 24, oy + boca.y);
+      return;
+    }
+    const dx = alvo.x - boca.x;
+    const dy = alvo.y - boca.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const passo = 6;
+    const anda = (j.passos * 0.5) % (passo * 2); // tracejado correndo na direção do alvo
+    g.lineStyle(1.5, 0xff3048, 0.95);
+    for (let a = anda - passo * 2; a < d; a += passo * 2) {
+      const a0 = Math.max(0, a);
+      const a1 = Math.min(d, a + passo);
+      if (a1 <= a0) continue;
+      g.lineBetween(ox + boca.x + (dx * a0) / d, oy + boca.y + (dy * a0) / d, ox + boca.x + (dx * a1) / d, oy + boca.y + (dy * a1) / d);
+    }
+    const r = 9 + Math.sin(j.passos / 6);
+    g.lineStyle(1.5, 0xff3048, 1).strokeRect(ox + alvo.x - r, oy + alvo.y - r, r * 2, r * 2);
+  }
+
   private desenharHud(): void {
     const j = this.jogo;
     const energia = j.temPulso || j.energia > 0;
     const g = this.hud.clear();
-    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, 8 + j.hpMax * 8, energia ? 18 : 11);
+    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, 8 + Math.max(j.hpMax, energia ? ENERGIA_MAX : 0) * 8, energia ? 18 : 11);
     for (let i = 0; i < j.hpMax; i++) g.fillStyle(i < j.hp ? 0xff4d5e : 0x3a2430, 1).fillRect(6 + i * 8, 4, 6, 7);
     if (energia) {
-      for (let i = 0; i < 5; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * 8, 13, 6, 5);
+      for (let i = 0; i < ENERGIA_MAX; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * 8, 13, 6, 5);
     }
     const b = j.chefe;
     if (b && b.estado !== 'morto') {
