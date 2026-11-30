@@ -211,6 +211,15 @@ export function ventos(s: RoomDef): { x0: number; x1: number; y0: number; y1: nu
     });
 }
 
+/** Polaridade da heroína: 'R' (vermelha) ou 'U' (azul). */
+export type Polaridade = 'R' | 'U';
+
+/** A sala vista na polaridade dada: a plataforma da mesma cor segura como as outras vazadas; a da outra cor some. */
+export function naPolaridade(s: RoomDef, pol: Polaridade): RoomDef {
+  if (!s.tiles.some((l) => /[RU]/.test(l))) return s;
+  return { ...s, tiles: s.tiles.map((l) => l.replace(/[RU]/g, (c) => (c === pol ? '=' : ' '))) };
+}
+
 /** px/s de empurrão por ponto de força do vento da sala */
 export const VENTO_FORCA = 22;
 /** as bandeirolas avisam 1 s antes da rajada */

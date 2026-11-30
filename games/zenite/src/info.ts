@@ -51,6 +51,15 @@ export const infoRepique = (toque: boolean): ConteudoInfo => ({
   notas: ['UM PULO EXTRA A CADA SALTO.', 'RECARREGA NO CHÃO E NO GANCHO.', 'PERTO DO GANCHO, AGARRA O CABO.'],
 });
 
+/** Alternador (polaridade vermelha e azul). */
+export const infoAlternador = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA HABILIDADE · ALTERNADOR',
+  imagem: 'item-alternador',
+  legenda: 'POLARIDADE',
+  teclas: [[toque ? 'COR' : 'F', 'TROCAR A COR'], ['VERMELHA', 'PISA NO VERMELHO'], ['AZUL', 'PISA NO AZUL']],
+  notas: ['PLATAFORMA DA OUTRA COR SOME.', 'O POLARIZADO SÓ APANHA QUANDO', 'VOCÊ ESTÁ NA COR DELE.'],
+});
+
 /** Impulso (propulsor). */
 export const infoImpulso = (toque: boolean): ConteudoInfo => ({
   titulo: 'NOVA HABILIDADE · IMPULSO',

@@ -6,7 +6,8 @@ const PECAS = ['porta-fechada', 'porta-aberta', 'save-off', 'save-on', 'rachada'
   'fio2', 'arco', 'alavanca-off', 'alavanca-on', 'alcapao', 'gancho', 'gancho-aceso', 'item-gancho',
   'parede3', 'borda3', 'plataforma3', 'escada3', 'fio3', 'relogio-a', 'relogio-a-aviso', 'relogio-a-off', 'relogio-b',
   'relogio-b-aviso', 'relogio-b-off', 'nucleo', 'bola', 'item-repique', 'item-fragmento',
-  'parede4', 'borda4', 'plataforma4', 'escada4', 'fio4', 'painel-k', 'cata-vento', 'item-impulso', 'raio'];
+  'parede4', 'borda4', 'plataforma4', 'escada4', 'fio4', 'painel-k', 'cata-vento', 'item-impulso', 'raio',
+  'parede5', 'borda5', 'plataforma5', 'escada5'];
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -24,11 +25,12 @@ export class BootScene extends Phaser.Scene {
     this.load.image('fundo2', 'img/fundo2.jpg');
     this.load.image('fundo3', 'img/fundo3.jpg');
     this.load.image('fundo4', 'img/fundo4.jpg');
+    this.load.image('fundo5', 'img/fundo5.jpg');
   }
 
   create(): void {
     // parede: 4 x 4 pedaços de um tile (32 px de textura); a borda de cima em 4 pedaços (um conjunto por fase)
-    for (const f of ['', '2', '3', '4']) {
+    for (const f of ['', '2', '3', '4', '5']) {
       const parede = this.textures.get(`parede${f}`);
       for (let i = 0; i < 16; i++) parede.add(i, 0, (i % 4) * 32, Math.floor(i / 4) * 32, 32, 32);
       const borda = this.textures.get(`borda${f}`);
@@ -51,6 +53,14 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xffffff, 1).fillRect(6 + k * 3, 3 + l * 3, 3, 3);
     }));
     g.generateTexture('ajuda', 28, 28);
+    // Alternador: disco metade vermelho, metade azul, com as setas de troca
+    g.clear();
+    g.fillStyle(0x0a1424, 1).fillCircle(14, 14, 14);
+    g.fillStyle(0xff4d5e, 1).slice(14, 14, 12, Math.PI / 2, (Math.PI * 3) / 2, false).fillPath();
+    g.fillStyle(0x4da6ff, 1).slice(14, 14, 12, -Math.PI / 2, Math.PI / 2, false).fillPath();
+    g.fillStyle(0xffffff, 1).fillTriangle(9, 6, 15, 3, 15, 9).fillTriangle(19, 22, 13, 19, 13, 25);
+    g.lineStyle(2, 0xffffff, 1).strokeCircle(14, 14, 12);
+    g.generateTexture('item-alternador', 28, 28);
     g.destroy();
 
     const anima = (key: string, folha: keyof typeof art, taxa: number, repetir = -1, quadros?: number[]) => {
@@ -78,6 +88,11 @@ export class BootScene extends Phaser.Scene {
     anima('gaivota', 'gaivota-voa', 10);
     anima('gaivota-morre', 'gaivota-morre', 10, 0);
     anima('pararaios-morre', 'pararaios-morre', 8, 0);
+    anima('eco', 'eco-anda', 12);
+    anima('eco-morre', 'eco-morre', 10, 0);
+    anima('polarizado-r', 'polarizado-r', 8);
+    anima('polarizado-u', 'polarizado-u', 8);
+    anima('polarizado-morre', 'polarizado-morre', 10, 0);
     for (const fx of ['fx-impacto', 'fx-estouro', 'fx-poeira', 'fx-pulso', 'fx-brilho'] as const) anima(fx, fx, 16, 0);
 
     this.scene.start('Title');
