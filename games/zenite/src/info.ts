@@ -1,17 +1,45 @@
 import Phaser from 'phaser';
 import { hudText } from '@flix/game-kit/src/phaserHud';
-import { ENERGIA_MAX } from './sim';
 import { ALTURA_TELA, LARGURA_TELA } from './tela';
 
 const CIANO = 0x7ff6ff;
 const MAGENTA = 0xff3cc8;
 const VIDRO = 0x0a2c48;
 
+/** O que o painel mostra: título, a figura da esquerda, as teclas (moldura + o que fazem) e as notas embaixo. */
+export interface ConteudoInfo {
+  titulo: string;
+  imagem: string;
+  legenda: string;
+  teclas: [string, string][];
+  notas: string[];
+}
+
+/** Pulso EMP; `toque` troca o nome das teclas pelos botões da tela. */
+export const infoPulso = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA ARMA · PULSO EMP',
+  imagem: 'item-pulso',
+  legenda: 'ARMA DE PULSO',
+  teclas: toque
+    ? [['SEGURE PULSO', 'MIRAR'], ['▲', 'TROCAR ALVO'], ['SOLTE PULSO', 'DISPARAR']]
+    : [['SEGURE C', 'MIRAR'], ['SETA ▲', 'TROCAR ALVO'], ['SOLTE C', 'DISPARAR']],
+  notas: ['DISPARO: -1 ENERGIA.', 'DERRUBAR UM INIMIGO COM QUALQUER', 'ARMA RESTAURA +1 ENERGIA.'],
+});
+
+/** Impulso (propulsor). */
+export const infoImpulso = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA HABILIDADE · IMPULSO',
+  imagem: 'item-impulso',
+  legenda: 'PROPULSOR',
+  teclas: [[toque ? 'IMPULSO' : 'SHIFT', 'AVANÇAR RÁPIDO'], ['NO AR', 'UMA VEZ POR PULO'], ['NO CHÃO', 'A CADA POUSO']],
+  notas: ['QUEBRA PAREDES RACHADAS.', 'VOLTE AOS SEGREDOS DAS', 'FASES 1 E 3!'],
+});
+
 /**
- * Painel holográfico que explica o pulso quando a heroína pega a arma. O jogo fica parado enquanto ele está aberto;
- * fecha com Esc (ou tocando no botão, no celular). `toque` troca o nome das teclas pelos botões da tela.
+ * Painel holográfico que explica uma arma ou habilidade nova. O jogo fica parado enquanto ele está aberto;
+ * fecha com Esc (ou tocando no botão, no celular).
  */
-export function abrirInfoPulso(cena: Phaser.Scene, toque: boolean, fechar: () => void): Phaser.GameObjects.Container {
+export function abrirInfo(cena: Phaser.Scene, info: ConteudoInfo, toque: boolean, fechar: () => void): Phaser.GameObjects.Container {
   const W = 368;
   const H = 172;
   const x0 = (LARGURA_TELA - W) / 2;
@@ -46,7 +74,7 @@ export function abrirInfoPulso(cena: Phaser.Scene, toque: boolean, fechar: () =>
   g.fillStyle(CIANO, 0.35).fillRect(L + 260, T + 9, W - 270, 4);
   g.lineStyle(1, CIANO, 0.4).lineBetween(L + 10, T + 34, L + W - 10, T + 34);
 
-  painel.add(hudText(cena, L + 10, T + 17, 'NOVA ARMA · PULSO EMP', 1).setTint(0xf6e7c1));
+  painel.add(hudText(cena, L + 10, T + 17, info.titulo, 1).setTint(0xf6e7c1));
   painel.add(hudText(cena, L + W - 10, T + 19, 'SISTEMA ZÊNITE', 0.5).setOrigin(1, 0).setTint(CIANO).setAlpha(0.7));
 
   // lado esquerdo: a arma numa moldura com grade
@@ -62,23 +90,17 @@ export function abrirInfoPulso(cena: Phaser.Scene, toque: boolean, fechar: () =>
   moldura.fillStyle(MAGENTA, 0.9).fillRect(ax - 52, ay + 46, 30, 3);
   painel.add(moldura);
   const brilho = cena.add.ellipse(ax, ay + 4, 96, 70, CIANO, 0.12).setBlendMode(Phaser.BlendModes.ADD);
-  const arma = cena.add.image(ax, ay, 'item-pulso').setScale(2.5);
+  const arma = cena.add.image(ax, ay, info.imagem);
+  arma.setScale(Math.min(2.5, 80 / arma.height, 90 / arma.width)); // o pulso fica em 2,5x, como antes
   painel.add([brilho, arma]);
   const varredura = cena.add.rectangle(ax, ay - 50, 102, 2, CIANO, 0.5).setBlendMode(Phaser.BlendModes.ADD);
   painel.add(varredura);
-  painel.add(hudText(cena, ax, ay + 58, 'ARMA DE PULSO', 0.5).setOrigin(0.5, 0).setTint(CIANO));
+  painel.add(hudText(cena, ax, ay + 58, info.legenda, 0.5).setOrigin(0.5, 0).setTint(CIANO));
 
   // lado direito: como usar
   const tx = L + 140;
   let ty = T + 44;
-  const tecla = toque
-    ? { mirar: 'SEGURE PULSO', trocar: '▲', soltar: 'SOLTE PULSO' }
-    : { mirar: 'SEGURE C', trocar: 'SETA ▲', soltar: 'SOLTE C' };
-  const linhas: [string, string][] = [
-    [tecla.mirar, 'MIRA NO INIMIGO'],
-    [tecla.trocar, 'TROCA O ALVO'],
-    [tecla.soltar, 'DISPARA EM LINHA RETA'],
-  ];
+  const linhas = info.teclas;
   for (const [k, texto] of linhas) {
     const chip = hudText(cena, tx + 4, ty + 3, k, 1).setTint(0xf6e7c1);
     const fundo = cena.add.rectangle(tx, ty, chip.width + 8, 14, 0x041624, 0.9).setOrigin(0).setStrokeStyle(1, CIANO, 1);
@@ -89,7 +111,7 @@ export function abrirInfoPulso(cena: Phaser.Scene, toque: boolean, fechar: () =>
   ty += 4;
   g.lineStyle(1, MAGENTA, 0.6).lineBetween(tx, ty, L + W - 12, ty);
   ty += 8;
-  for (const texto of ['CADA DISPARO GASTA 1 ENERGIA.', `INIMIGO DERRUBADO: +1 (ATÉ ${ENERGIA_MAX}).`, 'LÂMPADA DE ENERGIA: ENCHE TUDO.']) {
+  for (const texto of info.notas) {
     painel.add(hudText(cena, tx, ty, texto, 1).setTint(0x9ff4ff));
     ty += 15;
   }

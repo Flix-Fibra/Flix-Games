@@ -5,7 +5,8 @@ const PECAS = ['porta-fechada', 'porta-aberta', 'save-off', 'save-on', 'rachada'
   'item-pulso', 'parede', 'borda', 'plataforma', 'escada', 'fio', 'logo', 'parede2', 'borda2', 'plataforma2', 'escada2',
   'fio2', 'arco', 'alavanca-off', 'alavanca-on', 'alcapao', 'gancho', 'gancho-aceso', 'item-gancho',
   'parede3', 'borda3', 'plataforma3', 'escada3', 'fio3', 'relogio-a', 'relogio-a-aviso', 'relogio-a-off', 'relogio-b',
-  'relogio-b-aviso', 'relogio-b-off', 'nucleo', 'bola', 'item-repique', 'item-fragmento'];
+  'relogio-b-aviso', 'relogio-b-off', 'nucleo', 'bola', 'item-repique', 'item-fragmento',
+  'parede4', 'borda4', 'plataforma4', 'escada4', 'fio4', 'painel-k', 'cata-vento', 'item-impulso', 'raio'];
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -22,11 +23,12 @@ export class BootScene extends Phaser.Scene {
     this.load.image('fundo', 'img/fundo.jpg');
     this.load.image('fundo2', 'img/fundo2.jpg');
     this.load.image('fundo3', 'img/fundo3.jpg');
+    this.load.image('fundo4', 'img/fundo4.jpg');
   }
 
   create(): void {
     // parede: 4 x 4 pedaços de um tile (32 px de textura); a borda de cima em 4 pedaços (um conjunto por fase)
-    for (const f of ['', '2', '3']) {
+    for (const f of ['', '2', '3', '4']) {
       const parede = this.textures.get(`parede${f}`);
       for (let i = 0; i < 16; i++) parede.add(i, 0, (i % 4) * 32, Math.floor(i / 4) * 32, 32, 32);
       const borda = this.textures.get(`borda${f}`);
@@ -57,6 +59,9 @@ export class BootScene extends Phaser.Scene {
     anima('pacote', 'pacote-anda', 8);
     anima('pacote-morre', 'pacote-morre', 12, 0);
     anima('cooler', 'cooler', 16);
+    anima('gaivota', 'gaivota-voa', 10);
+    anima('gaivota-morre', 'gaivota-morre', 10, 0);
+    anima('pararaios-morre', 'pararaios-morre', 8, 0);
     for (const fx of ['fx-impacto', 'fx-estouro', 'fx-poeira', 'fx-pulso', 'fx-brilho'] as const) anima(fx, fx, 16, 0);
 
     this.scene.start('Title');

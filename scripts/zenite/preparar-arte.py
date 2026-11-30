@@ -286,6 +286,46 @@ def fase3(meta):
     peca('item-repique', 'vbm44dv', (380, 282, 476, 374), altura=15, limite=14)
 
 
+def fase4(meta):
+    T = 'p3v3mo'  # treliça externa
+    peca('parede4', T, (1262, 290, 1332, 360), largura=64, altura=64, apara=False)
+    peca('borda4', T, (100, 8, 600, 32), largura=64, altura=7, apara=False)
+    peca('plataforma4', T, (312, 420, 700, 458), largura=48, altura=9)
+    peca('escada4', T, (1090, 100, 1150, 228), largura=16, altura=32, apara=False)
+    peca('fio4', 'ctrst1', (876, 290, 1036, 362), largura=48, altura=15)
+    peca('painel-k', T, (772, 525, 862, 620), altura=22)
+    peca('cata-vento', T, (1312, 625, 1392, 765), altura=24)
+    longe = folha('q1mcdb').crop((0, 42, 1376, 340))
+    longe.resize((round(longe.width * 270 * D / longe.height), 270 * D), Image.BOX).save(
+        os.path.join(SAIDA, 'fundo4.jpg'), quality=82)
+    peca('item-impulso', 'vbm44d', (628, 284, 684, 372), altura=16)
+    G = 'u9emc4'  # gaivota
+    g = 24 / 110
+    tira('gaivota-voa', G, [(270, 56, 379, 164), (471, 56, 578, 168), (645, 88, 772, 163), (852, 41, 958, 159),
+                            (1042, 26, 1152, 140), (1227, 68, 1349, 163)], g, meta=meta)
+    tira('gaivota-aviso', G, [(44, 299, 171, 393), (276, 306, 408, 390)], g, meta=meta)
+    tira('gaivota-mergulho', G, [(737, 255, 929, 406), (967, 266, 1131, 402)], g, meta=meta)
+    tira('gaivota-dano', G, [(62, 541, 209, 660)], g, meta=meta)
+    tira('gaivota-morre', G, [(292, 523, 515, 722), (564, 600, 755, 722), (774, 570, 965, 722)], g, meta=meta)
+    R = 'q4r2jl'  # para-raios
+    r = 30 / 150
+    tira('pararaios-parado', R, [(78, 38, 136, 189)], r, meta=meta)
+    tira('pararaios-aviso', R, [(77, 297, 139, 458)], r, meta=meta)
+    tira('pararaios-dano', R, [(60, 551, 167, 721)], r, meta=meta)
+    tira('pararaios-morre', R, [(270, 532, 414, 721), (470, 554, 580, 721), (1204, 633, 1367, 721)], r, meta=meta)
+    V = 'w8z781'  # Gavião-Trovão
+    v = 40 / 125
+    tira('gaviao-parado', V, [(160, 60, 305, 185)], v, meta=meta)
+    tira('gaviao-voa', V, [(600, 55, 780, 182)], v, meta=meta)
+    tira('gaviao-aviso', V, [(1060, 72, 1275, 185)], v, meta=meta)
+    tira('gaviao-mergulho', V, [(105, 225, 330, 358)], v, meta=meta)
+    tira('gaviao-pousado', V, [(600, 285, 815, 366)], v, meta=meta)
+    tira('gaviao-dano', V, [(1075, 230, 1265, 358)], v, meta=meta)
+    tira('gaviao-furia', V, [(1050, 428, 1255, 530)], v, meta=meta)
+    tira('gaviao-morto', V, [(580, 470, 830, 546)], v, meta=meta)
+    peca('raio', V, (1135, 580, 1200, 718), altura=60)
+
+
 def efeitos(meta):
     """Folha de fundo preto: usada com mistura aditiva, o preto some sozinho."""
     img = folha('e4tczg')
@@ -319,6 +359,7 @@ def main():
     cenario()
     fase2(meta)
     fase3(meta)
+    fase4(meta)
     efeitos(meta)
     with open(os.path.join(JOGO, 'src', 'art.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, indent=1)

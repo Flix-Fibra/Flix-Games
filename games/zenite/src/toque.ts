@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ZOOM } from './tela';
 
-export type Botao = 'esq' | 'dir' | 'cima' | 'baixo' | 'pulo' | 'golpe' | 'pulso';
+export type Botao = 'esq' | 'dir' | 'cima' | 'baixo' | 'pulo' | 'golpe' | 'pulso' | 'impulso';
 
 const BOTOES: { id: Botao; x: number; y: number; r: number }[] = [
   { id: 'esq', x: 24, y: 230, r: 21 },
@@ -11,6 +11,7 @@ const BOTOES: { id: Botao; x: number; y: number; r: number }[] = [
   { id: 'golpe', x: 394, y: 243, r: 22 },
   { id: 'pulo', x: 450, y: 226, r: 25 },
   { id: 'pulso', x: 434, y: 176, r: 17 },
+  { id: 'impulso', x: 384, y: 196, r: 16 },
 ];
 
 /** Desenha o ícone de cada botão com formas simples (sem arte externa). */
@@ -28,6 +29,10 @@ function icone(g: Phaser.GameObjects.Graphics, id: Botao, r: number): void {
   if (id === 'golpe') {
     g.lineStyle(3, 0x9ff4ff, 1).lineBetween(-s, s, s, -s);
     g.fillCircle(s, -s, 3);
+  }
+  if (id === 'impulso') {
+    // dois chevrons: avanço rápido
+    for (const d of [-s * 0.6, s * 0.3]) g.fillTriangle(d + s * 0.6, 0, d - s * 0.2, -s * 0.8, d - s * 0.2, s * 0.8);
   }
   if (id === 'pulso') {
     g.lineStyle(2, 0x9ff4ff, 1).strokeCircle(0, 0, s);
@@ -51,6 +56,10 @@ export class Toque {
 
   mostrarPulso(sim: boolean): void {
     this.desenhos.get('pulso')!.setVisible(sim && this.visivel);
+  }
+
+  mostrarImpulso(sim: boolean): void {
+    this.desenhos.get('impulso')!.setVisible(sim && this.visivel);
   }
 
   apertados(): Set<Botao> {

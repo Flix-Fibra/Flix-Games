@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ROOMS } from './levels';
 import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
+  soprarVento, ventoAgora, DASH_PASSOS,
 } from './logic';
-import { ALCANCE_FAISCA, CHEFE_HP, ENERGIA_MAX, MURO, NUCLEO, PARADO, PULSO_VEL, Partida } from './sim';
+import { ALCANCE_FAISCA, ANTENAS, CHEFE_HP, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -26,10 +27,16 @@ for (const lado of [0, -1, 1])
   for (const v of [0, -1, 1])
     for (const pulo of [false, true])
       ACOES.push({ esq: lado < 0, dir: lado > 0, cima: v < 0, baixo: v > 0, pulo });
+// com o Impulso: para um lado, pulando ou não
+const ACOES_IMPULSO = [...ACOES];
+for (const lado of [-1, 1])
+  for (const pulo of [false, true])
+    ACOES_IMPULSO.push({ esq: lado < 0, dir: lado > 0, cima: false, baixo: false, pulo, impulso: true });
 
 interface Opcoes {
   gancho?: boolean;
   repique?: boolean;
+  impulso?: boolean;
   /** ponto para onde procurar primeiro (só acelera a busca) */
   rumo?: { x: number; y: number };
 }
@@ -44,14 +51,19 @@ function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean 
   const vistas = [noRelogio(base, 0), noRelogio(base, 1)];
   const faixas = ventos(base);
   const temRelogio = vistas[0] !== base;
-  const hab = { gancho: o.gancho ?? id >= 'F2', repique: o.repique ?? false };
+  // na fase 4 ela já tem o Repique (da fase 3) e, depois da Plataforma de Manutenção, o Impulso
+  const hab = { gancho: o.gancho ?? id >= 'F2', repique: o.repique ?? id >= 'F4', impulso: o.impulso ?? id >= 'F4-2' };
+  const acoes = hab.impulso ? ACOES_IMPULSO : ACOES;
+  // o vento muda com o tempo: o momento do ciclo entra na chave
+  const cicloVento = base.vento && !base.vento.chefe ? base.vento.trechos.reduce((a, [, seg]) => a + Math.round(seg * 60), 0) : 0;
   const c0 = novoCorpo(inicio.x, inicio.y);
   c0.noChao = !inicio.naEscada;
   c0.naEscada = !!inicio.naEscada;
   type No = { c: Corpo; segurando: boolean; t: number };
   const chave = ({ c, segurando, t }: No) =>
     [Math.round(c.x / 4), Math.round(c.y / 4), Math.round(c.vy / 60), +c.naEscada, +c.noChao, +c.pulando, +segurando,
-      +c.repicou, Math.round(c.impulso / 40), temRelogio ? (t % 180) / 6 : '',
+      +c.repicou, Math.round(c.impulso / 40), temRelogio ? (t % 180) / 6 : '', c.dash, +c.dashou,
+      cicloVento ? Math.floor((t % cicloVento) / 10) : '',
       c.cabo ? `${c.cabo.ax}:${Math.round(c.cabo.ang * 8)}:${Math.round(c.cabo.w)}` : ''].join();
   const baldes: No[][] = [];
   let menor = 0;
@@ -68,16 +80,19 @@ function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean 
     while (menor < baldes.length && !baldes[menor]?.length) menor++;
     const atual = baldes[menor]?.pop();
     if (!atual) return false;
-    for (const a of ACOES) {
+    for (const a of acoes) {
       const c = { ...atual.c, cabo: atual.c.cabo && { ...atual.c.cabo! } };
       let t = atual.t;
       let achou = false;
       let fio = false;
       for (let p = 0; p < 6 && !achou && !fio; p++) {
         const s = vistas[faseRelogio(++t)]!;
-        passoCorpo(s, c, { ...a, puloApertado: a.pulo && p === 0 && !atual.segurando }, hab);
+        passoCorpo(s, c, { ...a, puloApertado: a.pulo && p === 0 && !atual.segurando, impulso: !!a.impulso && p === 0 }, hab);
         soprar(s, faixas, c);
-        fio = s.tiles[Math.floor((c.y - 1) / T)]?.[Math.floor(c.x / T)] === '^';
+        soprarVento(s, c, t);
+        // fio e abismo: a busca não passa por eles
+        const pe = s.tiles[Math.floor((c.y - 1) / T)]?.[Math.floor(c.x / T)];
+        fio = pe === '^' || pe === '_';
         achou = !fio && alvo(c);
       }
       if (achou) return true;
@@ -98,7 +113,7 @@ const entradas = (id: string) => {
   const s = comAtalho(sala(id), true);
   const p = marcas(s, 'P')[0];
   if (p) return [{ x: (p.col + 0.5) * T, y: (p.lin + 1) * T }];
-  return portas(id).filter((d) => !d.destino.endsWith('-S') && !d.destino.startsWith('F4')).map((d) => chegada(s, [d.lin, d.col]));
+  return portas(id).filter((d) => !d.destino.endsWith('-S') && !d.destino.startsWith('F5')).map((d) => chegada(s, [d.lin, d.col]));
 };
 
 describe('descer da plataforma', () => {
@@ -154,8 +169,8 @@ describe('mapas das fases 1 a 3', () => {
     for (const s of ROOMS) for (const e of entradas(s.id)) expect(cabe(comAtalho(s, true), e.x, e.y), s.id).toBe(true);
   });
 
-  // a porta atrás da parede rachada precisa do Impulso, que só vem na fase 4
-  const fechada = (sala_: string, destino: string) => destino.endsWith('-S') || destino.startsWith('F4');
+  // a porta atrás da parede rachada precisa do Impulso, que só vem na fase 4 (testado à parte); a fase 5 ainda não existe
+  const fechada = (sala_: string, destino: string) => destino.endsWith('-S') || destino.startsWith('F5');
   // o item no alto à esquerda da Galeria só sai com o Repique, na fase 3
   const depois = (sala_: string, c: string) => sala_ === 'F2-3' && c === 'I';
   const casos = ROOMS.filter((s) => !s.id.endsWith('-S')).flatMap((s) => entradas(s.id).map((e, i) => ({ id: s.id, e, i })));
@@ -167,7 +182,7 @@ describe('mapas das fases 1 a 3', () => {
       const rumo = { x: (p.col + 0.5) * T, y: (p.lin + 1) * T };
       expect(alcanca(id, e, (c) => naPorta(s, c, p), { rumo }), `porta para ${p.destino}`).toBe(true);
     }
-    for (const m of marcas(s, 'ISL')) {
+    for (const m of marcas(s, 'ISLK')) {
       if (depois(id, m.c)) continue;
       const x = (m.col + 0.5) * T;
       const y = (m.lin + 1) * T;
@@ -384,7 +399,7 @@ describe('partida', () => {
     expect(j.inimigos).toContain(v);
   });
 
-  it('o Firewall avança, recua a cada 3 golpes no núcleo e entrega o Repique', () => {
+  it('o Firewall avança, recua a cada 3 golpes no núcleo, entrega o Repique e leva à fase 4', () => {
     const j = new Partida('F3-6');
     const b = j.chefe!;
     for (let i = 0; i < 960; i++) {
@@ -405,12 +420,14 @@ describe('partida', () => {
     // o primeiro recuo acontece com o muro já avançado; os outros param no começo da sala
     expect(recuou).toBeGreaterThanOrEqual(1);
     expect(j.temRepique).toBe(true);
-    for (let i = 0; i < 900 && !j.fim; i++) {
+    // a porta do alto leva à fase 4
+    for (let i = 0; i < 900 && j.sala.id === 'F3-6'; i++) {
       j.invencivel = 99;
       Object.assign(j.corpo, j.corpo.x < 27 * T ? { x: 27 * T, y: NUCLEO.y } : {});
       j.passo({ ...PARADO, dir: true });
     }
-    expect(j.fim).toBe(true);
+    expect(j.sala.id).toBe('F4-1');
+    expect(j.fim).toBe(false);
   });
 
   describe('pulso: disparo reto, mira e energia', () => {
@@ -619,5 +636,205 @@ describe('cabo-gancho: embalo, balanço e salto', () => {
     const forte = salto(true);
     expect(parada).toBeLessThan(40);
     expect(forte).toBeGreaterThan(150);
+  });
+});
+
+describe('fase 4', () => {
+  it('as portas dos segredos das fases 1 e 3 abrem com o Impulso', () => {
+    for (const [id, segredo] of [['F1-3', 'F1-S'], ['F3-4', 'F3-S']] as const) {
+      const s = sala(id);
+      const p = portas(id).find((d) => d.destino === segredo)!;
+      expect(alcanca(id, entradas(id)[0]!, (c) => naPorta(s, c, p), { impulso: true }), segredo).toBe(true);
+    }
+  }, 120000);
+
+  it('na Plataforma de Manutenção, sem o Impulso não se passa da parede rachada', () => {
+    const s = sala('F4-2');
+    const p = portas('F4-2').find((d) => d.destino === 'F4-3')!;
+    const e = chegada(s, [11, 27]);
+    expect(alcanca('F4-2', e, (c) => naPorta(s, c, p), { impulso: false })).toBe(false);
+  }, 120000);
+
+  it('o Impulso avança 4 tiles reto, uma vez por pulo', () => {
+    const s = sala('F4-4');
+    const c = novoCorpo(5 * T, 11 * T);
+    c.noChao = true;
+    passoCorpo(s, c, { ...SEM_ENTRADA, pulo: true, puloApertado: true }, { gancho: false, impulso: true });
+    for (let i = 0; i < 8; i++) passoCorpo(s, c, { ...SEM_ENTRADA, pulo: true }, { gancho: false, impulso: true });
+    const x0 = c.x;
+    const y0 = c.y;
+    passoCorpo(s, c, { ...SEM_ENTRADA, impulso: true }, { gancho: false, impulso: true });
+    for (let i = 1; i < DASH_PASSOS; i++) passoCorpo(s, c, SEM_ENTRADA, { gancho: false, impulso: true });
+    expect(c.x - x0).toBeCloseTo(64, 0);
+    expect(c.y).toBe(y0);
+    // segundo Impulso no mesmo pulo não sai
+    const x1 = c.x;
+    passoCorpo(s, c, { ...SEM_ENTRADA, impulso: true }, { gancho: false, impulso: true });
+    expect(c.dash).toBe(0);
+    expect(Math.abs(c.x - x1)).toBeLessThan(3);
+  });
+
+  it('o Impulso quebra a parede rachada de vez', () => {
+    const j = new Partida('F4-2');
+    j.temImpulso = true;
+    j.corpo.x = 17.5 * T;
+    j.corpo.y = 7 * T;
+    j.corpo.lado = -1;
+    let rachou = false;
+    j.passo({ ...PARADO, impulsoApertado: true });
+    for (let i = 0; i < 20; i++) rachou = j.passo(PARADO).some((e) => e.tipo === 'rachou') || rachou;
+    expect(rachou).toBe(true);
+    expect(j.sala.tiles[6]![15]).toBe(' ');
+    expect(j.corpo.x).toBeLessThan(15 * T);
+    // continua quebrada ao voltar para a sala
+    j.entrar('F4-2', 20 * T, 7 * T, 1);
+    expect(j.sala.tiles[6]![15]).toBe(' ');
+  });
+
+  it('o vento sopra em rajadas, com 1 s de aviso das bandeirolas', () => {
+    const s = sala('F4-1'); // calmaria 3 s, rajada para a esquerda 2 s
+    expect(ventoAgora(s, 0)).toMatchObject({ lado: 0, aviso: 0 });
+    expect(ventoAgora(s, 130)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 200)).toMatchObject({ lado: -1 });
+    expect(ventoAgora(s, 300)).toMatchObject({ lado: 0 });
+    const j = new Partida('F4-1');
+    j.inimigos = [];
+    j.corpo.x = 15 * T;
+    for (let i = 0; i < 180; i++) j.passo(PARADO);
+    const x = j.corpo.x;
+    for (let i = 0; i < 60; i++) j.passo(PARADO);
+    expect(j.corpo.x).toBeLessThan(x - 20);
+  });
+
+  it('cair no abismo tira 2 de vida e volta para a entrada da sala', () => {
+    const j = new Partida('F4-5');
+    j.inimigos = [];
+    const entrada = { x: j.corpo.x, y: j.corpo.y };
+    j.corpo.x = 12 * T;
+    j.corpo.y = 6 * T;
+    j.corpo.noChao = false;
+    let caiu = false;
+    for (let i = 0; i < 90 && !caiu; i++) caiu = j.passo(PARADO).some((e) => e.tipo === 'abismo');
+    expect(caiu).toBe(true);
+    expect(j.hp).toBe(j.hpMax - 2);
+    expect(j.corpo.x).toBe(entrada.x);
+    expect(j.corpo.y).toBe(entrada.y);
+  });
+
+  it('a porta do chefe só abre com as 3 antenas realinhadas', () => {
+    const j = new Partida('F4-5');
+    j.inimigos = [];
+    // anda até a porta da direita
+    const porta = (): boolean => {
+      j.corpo.x = 26.5 * T;
+      j.corpo.y = 9 * T;
+      j.corpo.noChao = true;
+      for (let i = 0; i < 150; i++) {
+        j.invencivel = 99;
+        j.passo({ ...PARADO, dir: true });
+        if (j.sala.id === 'F4-6') return true;
+      }
+      j.corpo.x = 24 * T;
+      j.passo(PARADO);
+      return false;
+    };
+    expect(porta()).toBe(false);
+    expect(j.antenas.size).toBe(1); // a antena do lado da porta conta ao passar
+    for (const k of marcas(j.sala, 'K')) {
+      j.corpo.x = (k.col + 0.5) * T;
+      j.corpo.y = (k.lin + 1) * T;
+      j.passo(PARADO);
+    }
+    expect(j.antenas.size).toBe(2);
+    j.antenas.add('F4-3:26:8');
+    expect(j.antenas.size).toBe(ANTENAS);
+    expect(porta()).toBe(true);
+  });
+
+  it('a Gaivota grita e mergulha em quem está embaixo', () => {
+    const j = new Partida('F4-1');
+    const g = j.inimigos.find((i) => i.tipo === 'gaivota')!;
+    j.corpo.x = g.x + 60;
+    let gritou = false;
+    let mergulhou = false;
+    for (let i = 0; i < 200; i++) {
+      j.invencivel = 99;
+      j.corpo.x = g.x0 + 60;
+      gritou = j.passo(PARADO).some((e) => e.tipo === 'grito') || gritou;
+      mergulhou = mergulhou || g.fase === 'mergulho';
+    }
+    expect(gritou).toBe(true);
+    expect(mergulhou).toBe(true);
+    expect(g.hp).toBe(3);
+  });
+
+  it('o Para-raios marca a coluna e o raio machuca quem fica nela', () => {
+    const j = new Partida('F4-3');
+    const r = j.inimigos.find((i) => i.tipo === 'pararaios')!;
+    j.inimigos = [r];
+    j.corpo.x = r.x;
+    j.corpo.y = 13 * T; // na plataforma de baixo, na mesma coluna
+    j.corpo.noChao = true;
+    let ferida = false;
+    for (let i = 0; i < 260 && !ferida; i++) {
+      j.corpo.x = r.x; // parada na coluna, contra o vento
+      j.passo(PARADO);
+      ferida = j.hp < j.hpMax;
+      if (!ferida && j.raios.length) expect(j.raios[0]!.x).toBe(r.x);
+    }
+    expect(ferida).toBe(true);
+    expect(j.hp).toBe(j.hpMax - 2);
+  });
+
+  it('o Gavião-Trovão escolhe o vento, mergulha 3 vezes, pousa, cai e a escada leva ao fim', () => {
+    const j = new Partida('F4-6');
+    const b = j.chefe!;
+    expect(b.tipo).toBe('gaviao');
+    let ventou = false;
+    let pousou = 0;
+    for (let i = 0; i < 40000 && b.estado !== 'morto'; i++) {
+      j.invencivel = 99;
+      ventou = ventou || j.ventoChefe !== 0;
+      const aberto = b.estado === 'aberto';
+      if (aberto) {
+        if (b.t === 1) pousou++;
+        // em pé na plataforma do meio, batendo
+        j.corpo.x = b.x - 30;
+        j.corpo.y = b.de.y;
+        j.corpo.lado = 1;
+      } else {
+        j.corpo.x = 12 * T;
+        j.corpo.y = 11 * T;
+      }
+      j.passo({ ...PARADO, golpeApertado: aberto });
+    }
+    expect(ventou).toBe(true);
+    expect(pousou).toBeGreaterThan(1);
+    expect(b.estado).toBe('morto');
+    expect(j.ventoChefe).toBe(0);
+    // sobe a escada da direita: a fase 5 ainda não existe, então o jogo termina
+    j.corpo.x = 27.5 * T;
+    j.corpo.y = 11 * T;
+    for (let i = 0; i < 600 && !j.fim; i++) {
+      j.invencivel = 99;
+      j.passo({ ...PARADO, cima: true });
+    }
+    expect(j.fim).toBe(true);
+  });
+
+  it('o mergulho do Gavião e os raios dele tiram 2 de vida', () => {
+    const j = new Partida('F4-6');
+    const b = j.chefe!;
+    let maior = 0;
+    for (let i = 0; i < 2000; i++) {
+      const antes = j.hp;
+      j.passo(PARADO);
+      maior = Math.max(maior, antes - j.hp);
+      if (j.hp <= 2) j.hp = j.hpMax;
+    }
+    expect(b.estado).not.toBe('morto');
+    expect(maior).toBe(2);
+    expect(GAVIAO.mergulhos).toBe(3);
+    expect(RAIO.aviso).toBeGreaterThanOrEqual(45);
   });
 });

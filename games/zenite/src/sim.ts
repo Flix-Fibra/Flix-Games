@@ -4,7 +4,7 @@
  */
 import {
   ALTURA, DT, GRAVIDADE, LARGURA, SEM_ENTRADA, T, chegada, comAtalho, marcas, moverX, moverY, naPorta, novoCorpo,
-  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos,
+  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, soprarVento,
   type Corpo, type Entrada, type Porta,
 } from './logic';
 import { ROOMS, type EnemyType, type RoomDef } from './levels';
@@ -20,14 +20,26 @@ export const GOLPE_TOTAL = 27;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /** quique depois de pisar num inimigo (px/s para cima) */
 export const PISAO = 230;
-export type TipoChefe = 'transformador' | 'matriarca' | 'firewall';
-export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12 };
+export type TipoChefe = 'transformador' | 'matriarca' | 'firewall' | 'gaviao';
+export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12, gaviao: 14 };
 /** buracos de onde a Matriarca sai (o meio da arena é o fio) */
 export const BOCAS = [5.5 * T, 22.5 * T, 26 * T];
 /** os golpes de cada chefe somem a duas larguras do desenho dele, contadas do ponto de onde saíram */
 export const ALCANCE_FAISCA: Record<TipoChefe, number> = {
-  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 2 * 74,
+  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 2 * 74, gaviao: 2 * 58,
 };
+/** Gavião-Trovão: altura de voo, aviso antes do mergulho, velocidades (px/s), tempo pousado e mergulhos antes de pousar */
+export const GAVIAO = { alto: 40, aviso: 45, mergulho: 230, subida: 110, pousado: 130, mergulhos: 3, raios: 90 };
+/** Gaivota: patrulha, grito antes do mergulho (passos), mergulho e volta (px/s), distância que a faz mergulhar */
+export const GAIVOTA = { voo: 40, aviso: 36, mergulho: 200, volta: 80, alcance: 150 };
+/** Para-raios: ciclo (passos) e o passo em que ele marca a coluna */
+export const PARARAIOS = { ciclo: 210, marca: 130 };
+/** Raio: passos de aviso (coluna marcada) e de descarga */
+export const RAIO = { aviso: 50, descarga: 18 };
+/** painéis de antena da fase 4 que abrem a porta do chefe */
+export const ANTENAS = 3;
+/** a partir da fase 4 os golpes dos inimigos tiram 2 de vida */
+const danoDa = (id: string) => (id >= 'F4' ? 2 : 1);
 /** Firewall: começa fora da sala, avança 1 tile a cada 4 s (3 s furioso) e recua a cada 3 golpes no núcleo */
 export const MURO = { inicio: -24, limite: 21 * T, recuo: 6 * T, ciclo: 190, aviso: 45 };
 /** núcleo do Firewall, em cima do pilar da direita */
@@ -35,7 +47,7 @@ export const NUCLEO = { x: 431, y: 96 };
 /** bobina: passos do ciclo, do começo do aviso e do disparo */
 export const BOBINA = { ciclo: 150, aviso: 90, tiro: 122, alcance: 96 };
 
-export type TipoItem = 'lampada' | 'cura' | 'pulso' | 'nucleo' | 'gancho' | 'repique' | 'fragmento';
+export type TipoItem = 'lampada' | 'cura' | 'pulso' | 'nucleo' | 'gancho' | 'repique' | 'fragmento' | 'impulso';
 /** O que cada 'I' de cada sala entrega, em ordem de leitura. */
 export const ITENS: Record<string, TipoItem[]> = {
   'F1-1': ['lampada'],
@@ -49,6 +61,9 @@ export const ITENS: Record<string, TipoItem[]> = {
   'F3-2': ['cura'],
   'F3-4': ['cura'],
   'F3-S': ['fragmento'],
+  'F4-2': ['impulso'],
+  'F4-3': ['cura'],
+  'F4-4': ['cura'],
 };
 
 export interface Controles extends Entrada {
@@ -59,8 +74,12 @@ export interface Controles extends Entrada {
   miraSegurada: boolean;
   /** seta para cima apertada neste passo: troca o alvo da mira */
   trocaApertada: boolean;
+  /** botão do Impulso apertado neste passo */
+  impulsoApertado: boolean;
 }
-export const PARADO: Controles = { ...SEM_ENTRADA, golpeApertado: false, pulsoApertado: false, miraSegurada: false, trocaApertada: false };
+export const PARADO: Controles = {
+  ...SEM_ENTRADA, golpeApertado: false, pulsoApertado: false, miraSegurada: false, trocaApertada: false, impulsoApertado: false,
+};
 
 export interface Retangulo { x0: number; y0: number; x1: number; y1: number }
 const cruza = (a: Retangulo, b: Retangulo) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -80,9 +99,15 @@ export interface Inimigo {
   t: number;
   /** passos de piscada depois de apanhar */
   dor: number;
+  /** gaivota: o que está fazendo e para onde mergulha */
+  fase?: 'voo' | 'aviso' | 'mergulho' | 'volta';
+  vx?: number;
 }
 
-export type EstadoChefe = 'toca' | 'parado' | 'aviso' | 'salto' | 'aberto' | 'morto';
+/** Coluna de raio: marcada no aviso, machuca na descarga. */
+export interface Raio { x: number; y0: number; y1: number; t: number }
+
+export type EstadoChefe = 'toca' | 'parado' | 'aviso' | 'salto' | 'pouso' | 'aberto' | 'morto';
 export interface Chefe {
   tipo: TipoChefe;
   x: number;
@@ -112,6 +137,7 @@ export const CHEFE = -1;
 export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 
 export type Evento =
+  | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
   | { tipo: 'item'; x: number; y: number; item: TipoItem };
@@ -126,6 +152,16 @@ export class Partida {
   temPulso = false;
   temGancho = false;
   temRepique = false;
+  temImpulso = false;
+  /** paredes rachadas já quebradas, por sala */
+  quebradas = new Map<string, [number, number][]>();
+  /** painéis de antena já realinhados (sala:coluna:linha) */
+  antenas = new Set<string>();
+  raios: Raio[] = [];
+  /** lado do vento escolhido pelo chefe da sala (0 = calmaria) */
+  ventoChefe: -1 | 0 | 1 = 0;
+  /** onde ela entrou na sala (volta para cá quem cai no abismo) */
+  private entrada = { x: 0, y: 0, naEscada: false };
   /** fases em que a alavanca do atalho já foi puxada ('F2', 'F3') */
   atalhos = new Set<string>();
   /** a sala como está no mapa (com as duas plataformas de relógio); `sala` é a vista da física neste instante */
@@ -177,8 +213,11 @@ export class Partida {
   }
 
   entrar(id: string, x: number, y: number, lado: 1 | -1): void {
-    this.base = comAtalho(sala(id), this.atalhos.has(id.slice(0, 2)));
+    this.base = semRachadas(comAtalho(sala(id), this.atalhos.has(id.slice(0, 2))), this.quebradas.get(id) ?? []);
     this.relogio = 0;
+    this.raios = [];
+    this.ventoChefe = 0;
+    this.entrada = { x, y, naEscada: false };
     this.sala = noRelogio(this.base, 0);
     this.faixas = ventos(this.base);
     this.portas = portas(id);
@@ -200,13 +239,15 @@ export class Partida {
       const tipo = this.sala.enemies[n++]!;
       const ex = (m.col + 0.5) * T;
       const ey = (m.lin + 1) * T;
-      if (tipo === 'transformador' || tipo === 'matriarca' || tipo === 'firewall') {
+      if (tipo === 'transformador' || tipo === 'matriarca' || tipo === 'firewall' || tipo === 'gaviao') {
         if (this.vencidos.has(id)) continue;
-        const bx = tipo === 'transformador' ? ex + 48 : tipo === 'firewall' ? MURO.inicio : BOCAS[1]!;
+        const bx = tipo === 'transformador' ? ex + 48 : tipo === 'firewall' ? MURO.inicio : tipo === 'gaviao' ? ex + 8 : BOCAS[1]!;
+        const by = tipo === 'firewall' ? (this.sala.height - 1) * T : tipo === 'gaviao' ? GAVIAO.alto : ey;
         this.chefe = {
-          tipo, x: bx, y: tipo === 'firewall' ? (this.sala.height - 1) * T : ey, lado: -1, hp: CHEFE_HP[tipo],
+          tipo, x: bx, y: by, lado: -1, hp: CHEFE_HP[tipo],
           estado: tipo === 'matriarca' ? 'toca' : 'parado', t: -40,
-          dor: 0, de: { x: ex, y: ey }, para: { x: ex, y: ey }, saltos: 0,
+          // o Gavião pousa na plataforma do meio (`de`)
+          dor: 0, de: { x: tipo === 'gaviao' ? ex + 8 : ex, y: ey }, para: { x: ex, y: ey }, saltos: 0,
         };
       } else this.inimigos.push(this.criar(n, tipo, ex, ey));
     }
@@ -217,7 +258,8 @@ export class Partida {
   }
 
   private criar(id: number, tipo: Inimigo['tipo'], x: number, y: number): Inimigo {
-    return { id, tipo, x, y, x0: x, y0: y, vy: 0, lado: -1, hp: tipo === 'drone' || tipo === 'rato' || tipo === 'bobina' ? 2 : 1, t: 0, dor: 0 };
+    const hp = tipo === 'gaivota' ? 3 : tipo === 'drone' || tipo === 'rato' || tipo === 'bobina' || tipo === 'pararaios' ? 2 : 1;
+    return { id, tipo, x, y, x0: x, y0: y, vy: 0, lado: -1, hp, t: 0, dor: 0 };
   }
 
   /** As portas da arena ficam fechadas enquanto o chefe está de pé. */
@@ -247,8 +289,10 @@ export class Partida {
     const fase = faseRelogio(++this.relogio);
     if (fase !== faseRelogio(this.relogio - 1)) this.sala = noRelogio(this.base, fase);
     this.passoHeroina(c);
+    soprarVento(this.sala, this.corpo, this.relogio, this.ventoChefe);
     this.passoInimigos();
     this.passoChefe();
+    this.passoRaios();
     this.passoProjeteis();
     this.passoContatos();
     return this.eventos;
@@ -258,7 +302,7 @@ export class Partida {
     const corpo = this.corpo;
     if (this.invencivel > 0) this.invencivel--;
     const parada = this.recuo > 0;
-    let e: Entrada = c;
+    let e: Entrada = { ...c, impulso: c.impulsoApertado };
     if (parada) {
       this.recuo--;
       e = SEM_ENTRADA;
@@ -290,7 +334,19 @@ export class Partida {
     if (preso) e = { ...SEM_ENTRADA };
     const lado = corpo.lado;
     // atacando no ar não lança o cabo
-    const r = passoCorpo(this.sala, corpo, e, { gancho: this.temGancho && this.golpe < 0, repique: this.temRepique });
+    const r = passoCorpo(this.sala, corpo, e, {
+      gancho: this.temGancho && this.golpe < 0, repique: this.temRepique, impulso: this.temImpulso && this.golpe < 0,
+    });
+    if (r.impulsou) this.eventos.push({ tipo: 'impulso' });
+    if (r.rachadas.length) {
+      // o Impulso quebra a parede rachada de vez
+      const lista = this.quebradas.get(this.base.id) ?? [];
+      lista.push(...r.rachadas);
+      this.quebradas.set(this.base.id, lista);
+      this.base = semRachadas(this.base, lista);
+      this.sala = noRelogio(this.base, faseRelogio(this.relogio));
+      this.eventos.push({ tipo: 'rachou' });
+    }
     soprar(this.sala, this.faixas, corpo);
     if (r.agarrou) this.eventos.push({ tipo: 'gancho', x: corpo.x, y: corpo.y });
     if (this.golpe >= 0) corpo.lado = lado;
@@ -339,6 +395,11 @@ export class Partida {
         if (noChao && i.t % 100 === 60 && firme(Math.floor((i.x + i.lado * 34) / T))) i.vy = -175;
         i.vy += GRAVIDADE * DT;
         if (moverY(this.sala, i, i.vy * DT, false, 12) !== null) i.vy = 0;
+      } else if (i.tipo === 'gaivota') {
+        this.passoGaivota(i);
+      } else if (i.tipo === 'pararaios') {
+        // fixo: a cada ciclo marca a coluna dele, e o raio cai ali
+        if (i.t % PARARAIOS.ciclo === PARARAIOS.marca) this.chamarRaio(i.x, i.y - 30);
       } else if (i.tipo === 'bobina') {
         // vira para a heroína só antes do aviso, para o disparo ser previsível
         if (i.t % BOBINA.ciclo < BOBINA.aviso) i.lado = this.corpo.x < i.x ? -1 : 1;
@@ -404,6 +465,148 @@ export class Partida {
     this.lancando = 18;
     this.pulsos.push({ ...boca, vx, vy });
     this.eventos.push({ tipo: 'pulso', x: corpo.x, y: corpo.y });
+  }
+
+  /** Gaivota: patrulha no alto; vendo a heroína embaixo, grita e mergulha na diagonal até onde ela estava. */
+  private passoGaivota(i: Inimigo): void {
+    const eu = this.corpo;
+    i.fase ??= 'voo';
+    if (i.fase === 'voo') {
+      const frente = i.x + i.lado * 12;
+      if (Math.abs(frente - i.x0) > 64 || solido(this.sala, Math.floor(frente / T), Math.floor((i.y - 6) / T))) i.lado = i.lado > 0 ? -1 : 1;
+      i.x += i.lado * GAIVOTA.voo * DT;
+      i.y = i.y0 + Math.sin(i.t / 20) * 4;
+      if (i.t > 60 && this.morta === 0 && eu.y - 10 > i.y + 8 && Math.abs(eu.x - i.x) < GAIVOTA.alcance) {
+        i.fase = 'aviso';
+        i.t = 0;
+        i.lado = eu.x < i.x ? -1 : 1;
+        this.eventos.push({ tipo: 'grito' });
+      }
+    } else if (i.fase === 'aviso') {
+      i.lado = eu.x < i.x ? -1 : 1;
+      if (i.t >= GAIVOTA.aviso) {
+        const dx = eu.x - i.x;
+        const dy = eu.y - 6 - i.y;
+        const d = Math.hypot(dx, dy) || 1;
+        i.vx = (dx / d) * GAIVOTA.mergulho;
+        i.vy = (dy / d) * GAIVOTA.mergulho;
+        i.fase = 'mergulho';
+        i.t = 0;
+      }
+    } else if (i.fase === 'mergulho') {
+      i.x += (i.vx ?? 0) * DT;
+      i.y += i.vy * DT;
+      const bateu = solido(this.sala, Math.floor(i.x / T), Math.floor((i.y - 1) / T));
+      if (bateu || i.t > 75) {
+        if (bateu) i.y = Math.floor((i.y - 1) / T) * T;
+        i.fase = 'volta';
+        i.t = 0;
+      }
+    } else {
+      const dx = i.x0 - i.x;
+      const dy = i.y0 - i.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 3) {
+        i.fase = 'voo';
+        i.t = 0;
+      } else {
+        i.x += (dx / d) * GAIVOTA.volta * DT;
+        i.y += (dy / d) * GAIVOTA.volta * DT;
+        i.lado = dx < 0 ? -1 : 1;
+      }
+    }
+  }
+
+  /** Marca uma coluna de raio em x, do teto até o primeiro chão firme abaixo de `de` (atravessa plataformas vazadas). */
+  private chamarRaio(x: number, de = T): void {
+    const col = Math.floor(x / T);
+    let lin = Math.max(1, Math.floor(de / T));
+    while (lin < this.sala.height && !solido(this.sala, col, lin)) lin++;
+    this.raios.push({ x, y0: T, y1: lin * T, t: 0 });
+  }
+
+  private passoRaios(): void {
+    for (const r of this.raios) {
+      r.t++;
+      if (r.t === RAIO.aviso) this.eventos.push({ tipo: 'raio' });
+    }
+    this.raios = this.raios.filter((r) => r.t < RAIO.aviso + RAIO.descarga);
+  }
+
+  /** Gavião-Trovão: escolhe o vento, mergulha contra ele; depois de 3 mergulhos pousa no meio e fica exposto. */
+  private passoGaviao(b: Chefe): void {
+    const furioso = b.hp <= CHEFE_HP.gaviao / 2;
+    const largura = this.sala.width * T;
+    const chao = (this.sala.height - 1) * T;
+    const trocar = (estado: EstadoChefe) => {
+      b.estado = estado;
+      b.t = 0;
+    };
+    const voar = (x: number, y: number, vel: number): boolean => {
+      const dx = x - b.x;
+      const dy = y - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= vel * DT) {
+        b.x = x;
+        b.y = y;
+        return true;
+      }
+      b.x += (dx / d) * vel * DT;
+      b.y += (dy / d) * vel * DT;
+      if (Math.abs(dx) > 2) b.lado = dx < 0 ? -1 : 1;
+      return false;
+    };
+    // furioso: raios caem em colunas marcadas (uma em cima da heroína) enquanto ele voa
+    if (furioso && b.estado !== 'aberto' && b.t > 0 && b.t % GAVIAO.raios === 0) {
+      this.chamarRaio(this.corpo.x);
+      this.chamarRaio(7 * T + this.aleatorio() * (largura - 9 * T));
+    }
+    if (b.estado === 'parado') {
+      voar(b.de.x, GAVIAO.alto, 90);
+      if (b.t > (furioso ? 30 : 50)) {
+        // o vento sopra para um lado; ele mergulha contra o vento, saindo do lado de onde o vento vai
+        const lado: -1 | 1 = this.aleatorio() < 0.5 ? -1 : 1;
+        this.ventoChefe = lado;
+        b.para = { x: lado > 0 ? largura - 56 : 7 * T, y: GAVIAO.alto };
+        this.eventos.push({ tipo: 'grito' });
+        trocar('aviso');
+      }
+    } else if (b.estado === 'aviso') {
+      voar(b.para.x, b.para.y, 260);
+      b.lado = this.corpo.x < b.x ? -1 : 1;
+      if (b.t >= GAVIAO.aviso) {
+        const dx = this.corpo.x - b.x;
+        const dy = this.corpo.y - 10 - b.y;
+        const d = Math.hypot(dx, dy) || 1;
+        b.para = { x: (dx / d) * GAVIAO.mergulho, y: (dy / d) * GAVIAO.mergulho };
+        trocar('salto');
+      }
+    } else if (b.estado === 'salto') {
+      b.x = Math.max(7 * T, Math.min(largura - 2 * T, b.x + b.para.x * DT));
+      b.y += b.para.y * DT;
+      if (b.para.x !== 0) b.lado = b.para.x < 0 ? -1 : 1;
+      if (b.y >= chao || b.t > 90) {
+        b.y = Math.min(b.y, chao);
+        b.saltos++;
+        this.eventos.push({ tipo: 'chefe-pouso', x: b.x, y: b.y });
+        trocar('toca');
+      }
+    } else if (b.estado === 'toca') {
+      if (voar(b.x, GAVIAO.alto, GAVIAO.subida)) {
+        if (b.saltos >= GAVIAO.mergulhos) {
+          b.saltos = 0;
+          this.ventoChefe = 0;
+          trocar('pouso');
+        } else trocar('parado');
+      }
+    } else if (b.estado === 'pouso') {
+      if (voar(b.de.x, b.de.y, 120)) {
+        this.eventos.push({ tipo: 'chefe-pouso', x: b.x, y: b.y });
+        trocar('aberto');
+      }
+    } else if (b.estado === 'aberto') {
+      if (b.t > GAVIAO.pousado) trocar('parado');
+    }
   }
 
   /** O arco da bobina passa na altura do balanço: quem está no chão fica por baixo. */
@@ -479,6 +682,10 @@ export class Partida {
       this.passoMuro(b);
       return;
     }
+    if (b.tipo === 'gaviao') {
+      this.passoGaviao(b);
+      return;
+    }
     const furioso = b.hp <= CHEFE_HP.transformador / 2;
     const trocar = (estado: EstadoChefe) => {
       b.estado = estado;
@@ -540,6 +747,8 @@ export class Partida {
       b.estado = 'morto';
       b.t = 0;
       this.faiscas = [];
+      this.raios = [];
+      this.ventoChefe = 0;
       this.vencidos.add(this.sala.id);
       this.pontos += 2000;
       this.eventos.push({ tipo: 'chefe-morto', x: b.x, y: b.y });
@@ -583,6 +792,8 @@ export class Partida {
   private caixaInimigo(i: Inimigo): Retangulo {
     if (i.tipo === 'drone') return caixa(i.x, i.y, 18, 10);
     if (i.tipo === 'rato') return caixa(i.x, i.y, 20, 13);
+    if (i.tipo === 'gaivota') return caixa(i.x, i.y, 20, 14);
+    if (i.tipo === 'pararaios') return caixa(i.x, i.y, 10, 30);
     if (i.tipo === 'bobina') return caixa(i.x, i.y, 18, 18);
     if (i.tipo === 'pacotinho') return caixa(i.x, i.y, 9, 11);
     if (i.tipo === 'cooler') return caixa(i.x, i.y, 18, 26);
@@ -595,6 +806,7 @@ export class Partida {
     if (!b || b.estado === 'morto') return null;
     if (b.tipo === 'matriarca') return b.estado === 'aberto' ? caixa(b.x, b.y, 44, 34) : null;
     if (b.tipo === 'firewall') return caixa(NUCLEO.x, NUCLEO.y, 30, 34);
+    if (b.tipo === 'gaviao') return caixa(b.x, b.y, b.estado === 'aberto' ? 40 : 34, b.estado === 'aberto' ? 22 : 28);
     return caixa(b.x, b.y, 34, b.estado === 'aberto' ? 34 : 46);
   }
 
@@ -642,6 +854,7 @@ export class Partida {
     }
 
     const eu = this.caixaHeroina();
+    const dano = danoDa(this.sala.id);
     // pisão: caindo em cima de um inimigo pequeno, ele leva dano e ela quica (sem se machucar)
     const corpo = this.corpo;
     if (corpo.vy > 0 && !corpo.noChao && !corpo.cabo && !corpo.naEscada) {
@@ -660,9 +873,10 @@ export class Partida {
       }
     }
     for (const i of this.inimigos) {
-      if (i.dor === 0 && i.tipo !== 'cooler' && cruza(eu, this.caixaInimigo(i))) this.ferir(1, i.x);
+      // o para-raios só machuca pelo raio
+      if (i.dor === 0 && i.tipo !== 'cooler' && i.tipo !== 'pararaios' && cruza(eu, this.caixaInimigo(i))) this.ferir(dano, i.x);
       const arco = this.caixaArco(i);
-      if (arco && cruza(eu, arco)) this.ferir(1, i.x);
+      if (arco && cruza(eu, arco)) this.ferir(dano, i.x);
     }
     const b = this.chefe;
     const corpoChefe = this.caixaChefe();
@@ -676,12 +890,27 @@ export class Partida {
     for (const f of this.faiscas) {
       if (f.espera === 0 && cruza(eu, caixa(f.x, f.y, 16, 7))) this.ferir(1, f.x - f.vx);
     }
+    // o Gavião machuca no mergulho
+    if (b?.tipo === 'gaviao' && b.estado === 'salto' && corpoChefe && cruza(eu, corpoChefe)) this.ferir(2, b.x);
+    for (const r of this.raios) {
+      if (r.t >= RAIO.aviso && cruza(eu, { x0: r.x - 7, x1: r.x + 7, y0: r.y0, y1: r.y1 })) this.ferir(2, r.x, true);
+    }
 
     const col = Math.floor(this.corpo.x / T);
     const lin = Math.floor((this.corpo.y - 1) / T);
     if (this.sala.tiles[lin]?.[col] === '^') {
       this.ferir(1, this.corpo.x, true);
       if (this.hp > 0) Object.assign(this.corpo, { x: this.chao.x, y: this.chao.y, vx: 0, vy: 0, impulso: 0, cabo: null });
+    }
+    // abismo: 2 de vida (mesmo piscando) e volta para onde entrou na sala
+    if (this.sala.tiles[lin]?.[col] === '_' && this.morta === 0) {
+      this.invencivel = 0;
+      this.ferir(2, this.corpo.x, true);
+      this.eventos.push({ tipo: 'abismo' });
+      if (this.hp > 0) {
+        Object.assign(this.corpo, { x: this.entrada.x, y: this.entrada.y, vx: 0, vy: 0, impulso: 0, cabo: null, dash: 0, noChao: true });
+        this.recuo = 0;
+      }
     }
 
     for (const it of [...this.itens]) {
@@ -711,6 +940,16 @@ export class Partida {
       }
     }
 
+    for (const k of marcas(this.sala, 'K')) {
+      const chave = `${this.sala.id}:${k.col}:${k.lin}`;
+      if (this.antenas.has(chave)) continue;
+      if (Math.abs(this.corpo.x - (k.col + 0.5) * T) < 12 && Math.abs(this.corpo.y - (k.lin + 1) * T) < 6) {
+        this.antenas.add(chave);
+        this.pontos += 300;
+        this.eventos.push({ tipo: 'antena' });
+      }
+    }
+
     const trecho = this.base.id.slice(0, 2);
     const l = this.atalhos.has(trecho) ? undefined : marcas(this.base, 'L')[0];
     if (l && Math.abs(this.corpo.x - (l.col + 0.5) * T) < 10 && Math.abs(this.corpo.y - (l.lin + 1) * T) < 4) {
@@ -723,7 +962,10 @@ export class Partida {
     if (this.morta > 0) return;
     const porta = this.portas.find((p) => naPorta(this.sala, this.corpo, p));
     if (!porta) this.portaLivre = true;
-    else if (this.portaLivre && !this.portasFechadas()) {
+    else if (this.portaLivre && porta.destino === 'F4-6' && this.antenas.size < ANTENAS) {
+      this.portaLivre = false;
+      this.eventos.push({ tipo: 'antenas' });
+    } else if (this.portaLivre && !this.portasFechadas()) {
       if (ROOMS.some((s) => s.id === porta.destino)) {
         const novaFase = porta.destino > this.sala.id && porta.destino.slice(0, 2) !== this.sala.id.slice(0, 2);
         const destino = sala(porta.destino);
