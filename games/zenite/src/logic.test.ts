@@ -706,6 +706,23 @@ describe('fase 4', () => {
     expect(j.corpo.x).toBeLessThan(x - 20);
   });
 
+  it('o vento não joga a heroína de volta pela porta por onde ela entrou', () => {
+    const j = new Partida('F4-4');
+    j.inimigos = [];
+    const p = portas('F4-4').find((q) => q.destino === 'F4-5')!;
+    j.corpo.x = (p.col + 2.5) * T;
+    j.corpo.y = (p.lin + 1) * T;
+    j.corpo.noChao = true;
+    for (let i = 0; i < 120 && j.sala.id !== 'F4-5'; i++) j.passo({ ...PARADO, esq: true });
+    expect(j.sala.id).toBe('F4-5');
+    // a sala começa com 3 s de rajada para a esquerda, na direção da porta de entrada
+    for (let i = 0; i < 300; i++) {
+      j.invencivel = 99;
+      j.passo(PARADO);
+    }
+    expect(j.sala.id).toBe('F4-5');
+  });
+
   it('cair no abismo tira 2 de vida e volta para a entrada da sala', () => {
     const j = new Partida('F4-5');
     j.inimigos = [];
