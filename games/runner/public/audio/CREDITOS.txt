@@ -1,0 +1,19 @@
+Áudio do Network Runner
+
+Arcade — Arcade Loop, de Colorosse. Creative Commons Zero 1.0 (CC0).
+https://www.colorosse.com/assets/audio/music/arcade-music-loop
+Arranjo local a partir das quatro faixas separadas de baixo, bateria, acordes
+e melodia. Nove versões da mesma frase musical, de 128 a 160 BPM.
+
+Sci-Fi Sounds, de Kenney. Creative Commons Zero 1.0 (CC0).
+https://kenney.nl/assets/sci-fi-sounds
+Fontes: laserSmall_001, thrusterFire_000, spaceEngineSmall_001, forceField_001,
+explosionCrunch_002 e explosionCrunch_000. Edição, loop e mixagem local.
+
+50 RPG sound effects, de Kenney Vleugels. Creative Commons Zero 1.0 (CC0).
+https://opengameart.org/content/50-rpg-sound-effects
+Fontes: footstep00, footstep03, footstep05 e cloth2.
+
+Salto e bônus: sinais sintetizados para esta versão do jogo.
+
+Termos dos pacotes externos: https://creativecommons.org/publicdomain/zero/1.0/

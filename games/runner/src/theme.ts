@@ -27,42 +27,48 @@ export const PLAYER_X = 250;
 export const SPRITE_SCALE = 0.343; // 0.49 (versão anterior) -30%
 /** Posição horizontal do tronco em cada sprite (0 = esquerda, 1 = direita), para o personagem não "andar" entre quadros. */
 export const SPRITE_ANCHOR: Record<string, number> = {
-  run_0: 0.513, run_1: 0.513, run_2: 0.513, run_3: 0.513, jump: 0.503, fall: 0.551, fly_0: 0.513, fly_1: 0.54, jumpg_0: 0.524, jumpg_1: 0.489, jumpg_2: 0.522, jumpg_3: 0.532,
+  run_0: 0.513, run_1: 0.513, run_2: 0.513, run_3: 0.513, jump: 0.503, fall: 0.551, flyg_0: 0.54, flyg_1: 0.54, fly_0: 0.513, fly_1: 0.54, jumpg_0: 0.524, jumpg_1: 0.489, jumpg_2: 0.522, jumpg_3: 0.532,
 };
 
 
 /** Ponte sobre o rio da cidade B (`ponte.png`, 1360x382): o piso fica na linha do chão, então a personagem corre por cima da água. */
 export const BRIDGE = { x: 130, deckTop: 51 };
 
-/**
- * Cenários de fundo (1620x540 cada), na ordem em que aparecem; cada um se repete `SCENE_REPEAT` vezes seguidas, com uma torre 5G
- * em cada emenda (cenário 1, torre, cenário 1, torre..., portal, cenário 2...), e a lista volta ao início.
- * `bridge`: tem rio no chão, então a ponte vai por cima da água.
- */
+/** A primeira viagem percorre o catálogo nesta ordem. */
 export const SCENES = [
-  { key: 'cen_comercial', file: 'cenarios/comercial.jpg', bridge: false }, // cidade Flix, comércio e galpão
-  { key: 'cen_resende', file: 'cenarios/resende.jpg', bridge: true }, // Resende, rio e ponte
-  { key: 'cen_mg', file: 'cenarios/mg.jpg', bridge: false }, // cidade histórica de Minas
-  { key: 'cen_rj', file: 'cenarios/rj.jpg', bridge: false }, // orla carioca
-  { key: 'cen_es', file: 'cenarios/es.jpg', bridge: false }, // Vitória e Vila Velha
-  { key: 'cen_sp', file: 'cenarios/sp.jpg', bridge: false }, // São Paulo
-  { key: 'cen_pe', file: 'cenarios/pe.jpg', bridge: false }, // Recife e Olinda
-  { key: 'cen_pi', file: 'cenarios/pi.jpg', bridge: false }, // Serra da Capivara
-  { key: 'cen_rr', file: 'cenarios/rr.jpg', bridge: false }, // Monte Roraima
-  { key: 'cen_sc', file: 'cenarios/sc.jpg', bridge: false }, // Serra Catarinense
-  { key: 'cen_am', file: 'cenarios/am.jpg', bridge: false }, // Amazonas, fauna e flora
-  { key: 'cen_ba', file: 'cenarios/ba.jpg', bridge: false }, // Salvador
-  { key: 'cen_ce', file: 'cenarios/ce.jpg', bridge: false }, // Falésias e jangadas do Ceará
-  { key: 'cen_df', file: 'cenarios/df.jpg', bridge: false }, // Brasília
-  { key: 'cen_go', file: 'cenarios/go.jpg', bridge: false }, // Pirenópolis e cerrado
-  { key: 'cen_ma', file: 'cenarios/ma.jpg', bridge: false }, // Lençóis Maranhenses
-  { key: 'cen_rn', file: 'cenarios/rn.jpg', bridge: false }, // Forte dos Reis Magos
-  { key: 'cen_rs', file: 'cenarios/rs.jpg', bridge: false }, // Estação no pampa gaúcho
+  // Abertura
+  { key: 'cen_comercial', letreiro: 'comercial', file: 'cenarios/camadas/comercial.webp', bridge: false }, // cidade Flix, comércio e galpão
+  // Sul
+  { key: 'cen_rs', letreiro: 'rs', file: 'cenarios/camadas/rs.webp', bridge: false }, // Estação no pampa gaúcho
+  { key: 'cen_sc', letreiro: 'sc', file: 'cenarios/camadas/sc.webp', bridge: false }, // Serra Catarinense
+  { key: 'cen_pr', letreiro: 'pr', file: 'cenarios/camadas/pr.webp', bridge: false },
+  // Sudeste
+  { key: 'cen_sp', letreiro: 'sp', file: 'cenarios/camadas/sp.webp', bridge: false }, // São Paulo
+  { key: 'cen_mg', letreiro: 'mg', file: 'cenarios/camadas/mg.webp', bridge: false }, // cidade histórica de Minas
+  { key: 'cen_resende', letreiro: 'rj', file: 'cenarios/camadas/resende.webp', bridge: true }, // Resende, rio e ponte
+  { key: 'cen_rj', letreiro: 'rj', file: 'cenarios/camadas/rj.webp', bridge: false }, // orla carioca
+  { key: 'cen_es', letreiro: 'es', file: 'cenarios/camadas/es.webp', bridge: false }, // Vitória e Vila Velha
+  // Centro-Oeste
+  { key: 'cen_go', letreiro: 'go', file: 'cenarios/camadas/go.webp', bridge: false }, // Pirenópolis e cerrado
+  { key: 'cen_df', letreiro: 'df', file: 'cenarios/camadas/df.webp', bridge: false }, // Brasília
+  // Nordeste
+  { key: 'cen_ba', letreiro: 'ba', file: 'cenarios/camadas/ba.webp', bridge: false }, // Salvador
+  { key: 'cen_pe', letreiro: 'pe', file: 'cenarios/camadas/pe.webp', bridge: false }, // Recife e Olinda
+  { key: 'cen_rn', letreiro: 'rn', file: 'cenarios/camadas/rn.webp', bridge: false }, // Forte dos Reis Magos
+  { key: 'cen_ce', letreiro: 'ce', file: 'cenarios/camadas/ce.webp', bridge: false }, // Falésias e jangadas do Ceará
+  { key: 'cen_pi', letreiro: 'pi', file: 'cenarios/camadas/pi.webp', bridge: false }, // Serra da Capivara
+  { key: 'cen_ma', letreiro: 'ma', file: 'cenarios/camadas/ma.webp', bridge: false }, // Lençóis Maranhenses
+  // Norte
+  { key: 'cen_pa', letreiro: 'pa', file: 'cenarios/camadas/pa.webp', bridge: false },
+  { key: 'cen_am', letreiro: 'am', file: 'cenarios/camadas/am.webp', bridge: false }, // Amazonas, fauna e flora
+  { key: 'cen_rr', letreiro: 'rr', file: 'cenarios/camadas/rr.webp', bridge: false }, // Monte Roraima
 ] as const;
 export const SCENE_REPEAT = 4; // 4 trechos por estado (~21 s): o portal ocupa o fim de cada um
 /** Deslocamento inicial do cenário na partida (a torre da primeira emenda começa fora da tela); o menu usa o mesmo. */
 export const START_OFFSET = 250;
 export const SCENE_W = 1620;
+export const SKY_SCROLL = 0.24;
+export const SKY_H = 210;
 
 export const COLORS = {
   background: 0x4aa3ff,
@@ -82,12 +88,22 @@ export const FONT_TEXT = "'Segoe UI', 'Trebuchet MS', Arial, sans-serif";
  * altura de pular (VIRUS_LOW); os outros flutuam na altura de abaixar (VIRUS_HIGH). A colisão é a mesma de antes.
  * `virar` = espelhar na horizontal (todos vêm da direita e devem olhar para a esquerda, para a personagem).
  */
-export const ENEMIES = [
-  { key: 'en_rompe_fibra', file: 'inimigos/rompe_fibra.png', fps: 6.7, chao: true, virar: false }, // Rompe Fibra: corta o cabo
-  { key: 'en_pacote_corrompido', file: 'inimigos/pacote_corrompido.png', fps: 6.7, chao: true, virar: false }, // Pacote Corrompido
-  { key: 'en_curto_circuito', file: 'inimigos/curto_circuito.png', fps: 8.3, chao: false, virar: false }, // Curto Circuito
-  { key: 'en_lagao', file: 'inimigos/lagao.png', fps: 5.5, chao: false, virar: true }, // Lagão (o lag): espelhado para olhar para a personagem
-] as const;
+type EnemyArt = { key: string; nome: string; file: string; fps: number; virar: boolean };
+export const TERRESTRES: readonly EnemyArt[] = [
+  { key: 'en_rompe_fibra', nome: 'Rompe-Fibra', file: 'inimigos/rompe_fibra.png', fps: 6.7, virar: false },
+  { key: 'en_pacote_corrompido', nome: 'Pacote Corrompido', file: 'inimigos/pacote_corrompido.png', fps: 6.7, virar: false },
+  { key: 'en_fibra_fera', nome: 'Fibra-Fera', file: 'inimigos/fibra_fera.png', fps: 6, virar: false },
+  { key: 'en_ladrao_de_dados', nome: 'Ladrão de Dados', file: 'inimigos/ladrao_de_dados.png', fps: 7.7, virar: false },
+  { key: 'en_virus_invasor', nome: 'Vírus Invasor', file: 'inimigos/virus_invasor.png', fps: 6.7, virar: false },
+  { key: 'en_escorpiao_sabotador', nome: 'Escorpião Sabotador', file: 'inimigos/escorpiao_sabotador.png', fps: 5.9, virar: false },
+];
+export const AEREOS: readonly EnemyArt[] = [
+  { key: 'en_curto_circuito', nome: 'Curto-Circuito', file: 'inimigos/curto_circuito.png', fps: 8.3, virar: false },
+  { key: 'en_lagao', nome: 'Lagão', file: 'inimigos/lagao.png', fps: 5.5, virar: true },
+  { key: 'en_sombra_do_sinal', nome: 'Sombra do Sinal', file: 'inimigos/sombra_do_sinal.png', fps: 5, virar: false },
+  { key: 'en_enxame_de_spam', nome: 'Enxame de Spam', file: 'inimigos/enxame_de_spam.png', fps: 7.1, virar: false },
+];
+export const ENEMIES = [...TERRESTRES, ...AEREOS];
 export const ENEMY_FRAME = 192;
 
 /**
@@ -96,8 +112,8 @@ export const ENEMY_FRAME = 192;
  * último quadro (saída). Tudo em pixels da folha (metade disso no mundo do jogo).
  */
 export const PORTAL = {
-  entrada: { key: 'portal_entrada', file: 'portal/portal_entrada.png', w: 343, h: 267, portalX: 255, base: 265, juliaX: 47, quadros: 12, fps: 8 },
-  saida: { key: 'portal_saida', file: 'portal/portal_saida.png', w: 403, h: 267, portalX: 86, base: 265, juliaX: 347, quadros: 19, fps: 10 },
+  entrada: { key: 'portal_entrada', file: 'portal/portal_entrada.png', w: 375, h: 267, portalX: 271, base: 265, juliaX: 63, quadros: 12, fps: 8 },
+  saida: { key: 'portal_saida', file: 'portal/portal_saida.png', w: 435, h: 267, portalX: 102, base: 265, juliaX: 363, quadros: 19, fps: 10 },
   // o portal sozinho: abre (aparece aos poucos), gira em loop e fecha
   girando: { key: 'portal_girando', file: 'portal/portal_girando.png', w: 176, h: 266, portalX: 88, base: 266, abrir: [0, 8], girar: [9, 40], fps: 10 },
 } as const;
@@ -107,13 +123,10 @@ export const ENEMY_SCALE = 0.46; // ~88 px na tela, perto do tamanho do vírus a
 export const IMAGES: ReadonlyArray<readonly [string, string]> = [
   ['menu_logo', 'menu/logo.png'], // logo Flix Runner em blocos pixel, sem fundo (780x336, desenhado em 2x; original em assets/jogos/flix-runner/menu)
   ['menu_personagem', 'menu/personagem.png'], // personagem com a arma de wifi (571x680, desenhada em 2x)
-  ...SCENES.map((s) => [s.key, s.file] as const), // cenários de fundo (1620x540)
-  ['torre', 'torre.png'], // torre 5G sem fundo (321x800): separa uma cidade da outra
-  ['ponte', 'ponte.png'],
   ['arma', 'itens/arma.png'], // arma de wifi (bônus), 100x104
   ['bateria', 'itens/bateria.png'], // sinal de energia (bônus x3), 78x143
   // personagem de lado (recortado da folha do gestor): corrida (run_2 e run_3 têm as pernas trocadas), agachada, salto, queda e jetpack
-  ...(['run_0', 'run_1', 'run_2', 'run_3', 'jump', 'fall', 'fly_0', 'fly_1'] as const).map((n) => [`pl_${n}`, `personagem/${n}.png`] as const),
+  ...(['run_0', 'run_1', 'run_2', 'run_3', 'jump', 'fall', 'fly_0', 'fly_1', 'flyg_0', 'flyg_1'] as const).map((n) => [`pl_${n}`, `personagem/${n}.png`] as const),
   // salto com arma (4 quadros do gestor): agachar, subir, topo e descer
   ...[0, 1, 2, 3].map((i) => [`pl_jumpg_${i}`, `personagem/jumpg_${i}.png`] as const),
   // GIFs do gestor (quadros 258x246, pés na borda de baixo, personagem centrada): correndo com arma e deslizar (sem e com arma)

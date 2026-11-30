@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import type { HubToGame } from '@flix/game-sdk';
 import { makeItemTextures } from '../art';
+import { ORDEM_CHEFES, ACOES } from '../progressaoChefes';
+import { preloadAudio } from '../audio';
+import { carregarOrla, estadoPanoramico } from '../orla';
+import { carregarFilmes, temFilme } from '../cenarioEmVideo';
 import { hudText } from '@flix/game-kit/src/phaserHud';
 import { ajustarCamera } from '../camera';
-import { ENEMIES, ENEMY_FRAME, GAME_H, GAME_W, IMAGES, PORTAL } from '../theme';
+import { prepararPortalVitoria } from '../portalVitoria';
+import { ENEMIES, ENEMY_FRAME, GAME_H, GAME_W, IMAGES, PORTAL, SCENES } from '../theme';
 
 const INIT_TIMEOUT_MS = 1500;
 
@@ -38,20 +43,49 @@ export class BootScene extends Phaser.Scene {
     };
     desenhar(0);
     this.load.on('progress', desenhar);
+    preloadAudio(this);
     for (const [key, file] of IMAGES) this.load.image(key, `img/${file}`);
-    for (const e of ENEMIES) this.load.spritesheet(e.key, `img/${e.file}`, { frameWidth: ENEMY_FRAME, frameHeight: ENEMY_FRAME });
-    for (const p of Object.values(PORTAL)) this.load.spritesheet(p.key, `img/${p.file}`, { frameWidth: p.w, frameHeight: p.h });
+    const estaticos = SCENES.filter(s => !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
+    for (const s of estaticos) {
+      this.load.image(s.key, 'img/' + s.file);
+      this.load.image(s.key + '_ceu', 'img/' + s.file.replace('.webp', '-ceu.webp'));
+    }
+    if (estaticos.length) {
+      this.load.image('torre', 'img/torre.png');
+      this.load.image('ponte', 'img/ponte.png');
+    }
+    for (const e of ENEMIES) {
+      this.load.spritesheet(e.key, `img/${e.file}`, { frameWidth: ENEMY_FRAME, frameHeight: ENEMY_FRAME });
+    }
+    for (const chefe of ORDEM_CHEFES) {
+      this.load.image('pose_' + chefe, 'img/chefes/' + chefe + '.webp');
+      for (const acao of ACOES) {
+        const key = chefe + '-' + acao;
+        this.load.atlas(key, 'img/chefes/' + key + '.webp', 'img/chefes/' + key + '.json');
+      }
+    }
+    const ring = PORTAL.girando;
+    this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });
+    this.load.spritesheet('pl_soco', 'img/personagem/soco.png', { frameWidth: 288, frameHeight: 256 });
+    this.load.spritesheet('pl_duelo', 'img/personagem/duelo.png', { frameWidth: 200, frameHeight: 256 });
+    this.load.spritesheet('tchau', 'img/portal/tchau.png', { frameWidth: 202, frameHeight: 202 });
+    const poses = new URL('../../../../assets/jogos/flix-runner/portal/poses_julia.png', import.meta.url);
+    this.load.spritesheet('poses_portal', poses.href, { frameWidth: 202, frameHeight: 202 });
+    for (const nome of new Set(SCENES.map(cenario => cenario.letreiro))) {
+      this.load.image('letreiro_' + nome, 'img/letreiros/' + nome + '.png');
+    }
+    carregarOrla(this);
+    carregarFilmes(this);
   }
 
   create(): void {
     makeItemTextures(this);
-    // Portal: Julia entrando (sem o tchauzinho), Julia saindo, e o portal sozinho abrindo e girando
+    prepararPortalVitoria(this);
+    // Abertura e movimento contínuo do aro.
     const P = PORTAL;
     const anim = (key: string, sheet: string, de: number, ate: number, fps: number, repeat = 0) => {
       if (!this.anims.exists(key)) this.anims.create({ key, frames: this.anims.generateFrameNumbers(sheet, { start: de, end: ate }), frameRate: fps, repeat });
     };
-    anim('portal_entra', P.entrada.key, 0, P.entrada.quadros - 1, P.entrada.fps);
-    anim('portal_sai', P.saida.key, 0, P.saida.quadros - 1, P.saida.fps);
     anim('portal_abre', P.girando.key, P.girando.abrir[0], P.girando.abrir[1], P.girando.fps);
     anim('portal_gira', P.girando.key, P.girando.girar[0], P.girando.girar[1], P.girando.fps, -1);
     // Animação de cada inimigo (4 quadros em loop, no ritmo do GIF original)
@@ -63,21 +97,17 @@ export class BootScene extends Phaser.Scene {
 
     const existing = this.registry.get('hubInit') as Extract<HubToGame, { type: 'init' }> | undefined;
     if (existing) {
-      this.finish(existing.muted);
+      this.scene.start('Menu');
       return;
     }
     let done = false;
-    const complete = (muted: boolean) => {
+    const complete = () => {
       if (done) return;
       done = true;
-      this.finish(muted);
+      this.scene.start('Menu');
     };
-    this.game.events.once('hub-init', (m: Extract<HubToGame, { type: 'init' }>) => complete(m.muted));
-    this.time.delayedCall(INIT_TIMEOUT_MS, () => complete(false));
+    this.game.events.once('hub-init', complete);
+    this.time.delayedCall(INIT_TIMEOUT_MS, complete);
   }
 
-  private finish(muted: boolean): void {
-    this.game.sound.mute = muted;
-    this.scene.start('Menu');
-  }
 }

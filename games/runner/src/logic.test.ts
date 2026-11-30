@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENERGY_MS, GUN_SHOTS, useShot, addKill, distanceM, scoreOf, SPEED_BASE, circlesOverlap, createRun, giveEnergy, giveGun, multiplier, pickPickupKind, tickRun,
-  VIRUS_GAP_MAX, VIRUS_GAP_MIN, VIRUS_HIGH, VIRUS_LOW, nextVirusGap, nextVirusHeight, virusDensityAt,
+  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, VIRUS_HIT_R,
+  criarMelhorias, melhorarItem, danoArma, danoSoco,
+  VIRUS_GAP_MAX, VIRUS_GAP_MIN, VIRUS_ALTITUDE, VIRUS_HIGH, VIRUS_LOW, nextVirusGap, nextVirusHeight, virusDensityAt,
   JETPACK_CEILING, JETPACK_MS, PICKUP_GAP_MAX, PICKUP_GAP_MIN, SPEED_MAX, circleHitsBox, createPlayer, giveJetpack, hitbox,
   mulberry32, nextPickupGap, nextPickupHeight, onGround, speedAt, stepPlayer, type Controls,
 } from './logic';
@@ -153,6 +155,14 @@ describe('pontuação e bônus', () => {
     tickRun(r, 10, 100);
     expect(scoreOf(r)).toBe(80); // 40 m x 2
   });
+  it('aplica o multiplicador apenas à fração do quadro em que a energia estava ativa', () => {
+    const r = createRun();
+    r.energyMs = 25;
+    tickRun(r, .05, 100);
+    expect(r.distance).toBeCloseTo(.2);
+    expect(r.energyMs).toBe(0);
+  });
+
   it('energia triplica a distância por 15 s e depois acaba', () => {
     const r = createRun();
     giveEnergy(r);
@@ -189,8 +199,132 @@ describe('pontuação e bônus', () => {
       const g = nextVirusGap(rng);
       expect(g).toBeGreaterThanOrEqual(VIRUS_GAP_MIN);
       expect(g).toBeLessThanOrEqual(VIRUS_GAP_MAX);
-      expect([VIRUS_LOW, VIRUS_HIGH]).toContain(nextVirusHeight(rng));
+      expect([VIRUS_LOW, VIRUS_HIGH, VIRUS_ALTITUDE]).toContain(nextVirusHeight(rng));
     }
     expect(seen.size).toBe(3);
+  });
+});
+
+
+describe('grupos de inimigos na corrida', () => {
+  const padroes = new Map<string, readonly number[]>();
+  const rng = mulberry32(170);
+  for (let i = 0; i < 80; i++) {
+    const encontros = encontrosDaFase(6000, 11000, rng);
+    expect(encontros).toHaveLength(2);
+    expect(encontros[0]!.inicio).toBeGreaterThan(7000);
+    expect(encontros[1]!.inicio - encontros[0]!.inicio).toBeGreaterThan(1200);
+    for (const e of encontros) padroes.set(e.alturas.join('-'), e.alturas);
+  }
+
+  function atravessar(alturas: readonly number[], speed: number, dt: number, desviar: boolean, ajuste: number) {
+    const jogador = createPlayer();
+    const velocidade = speed + VIRUS_EXTRA_SPEED;
+    const grupo = integrantesDoGrupo(alturas, speed).map(mob => ({
+      ...mob, chegada: 1 + mob.deslocamento / velocidade,
+    }));
+    let segurouPulo = false;
+    const fim = grupo[grupo.length - 1]!.chegada + .45;
+    for (let t = dt; t < fim; t += dt) {
+      // Um salto cobre a dupla terrestre; segurar abaixar cobre a dupla aérea.
+      const pulo = desviar && grupo.some((m, i) => m.h === VIRUS_LOW && grupo[i - 1]?.h !== VIRUS_LOW
+        && t >= m.chegada - .24 + ajuste && t < m.chegada + .30 + ajuste);
+      const abaixar = desviar && grupo.some(m => m.h === VIRUS_HIGH
+        && t >= m.chegada - .15 + ajuste && t < m.chegada + .15 + ajuste);
+      stepPlayer(jogador, { jumpHeld: pulo, jumpPressed: pulo && !segurouPulo, duckHeld: abaixar }, dt);
+      segurouPulo = pulo;
+      if (grupo.some(m => circleHitsBox((m.chegada - t) * velocidade, m.h, VIRUS_HIT_R, hitbox(jogador, 0)))) return false;
+    }
+    return true;
+  }
+
+  it('permite os oito padrões sem itens, com margem de comando nas duas velocidades', () => {
+    expect(padroes.size).toBe(8);
+    for (const alturas of padroes.values()) {
+      for (const speed of [SPEED_BASE, SPEED_MAX]) {
+        for (const dt of [1 / 20, 1 / 30, 1 / 60, 1 / 120]) {
+          for (const ajuste of [-.035, 0, .035]) {
+            expect(atravessar(alturas, speed, dt, true, ajuste), alturas.join(',')).toBe(true);
+          }
+          expect(atravessar(alturas, speed, dt, false, 0)).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('melhoria escolhida depois de cada chefe', () => {
+  it('acumula dano e munição apenas para a pistola escolhida', () => {
+    const niveis = criarMelhorias();
+    const p = createPlayer();
+    const r = createRun();
+    giveJetpack(p);
+    giveEnergy(r);
+    giveGun(r);
+    expect(r.gunAmmo).toBe(8);
+    expect(danoArma(niveis.gun)).toBe(1);
+    useShot(r);
+    melhorarItem(niveis, 'gun', p, r);
+    melhorarItem(niveis, 'gun', p, r);
+    expect(niveis).toEqual({ router: 0, energy: 0, gun: 2, vida: 0, soco: 0 });
+    expect(danoArma(niveis.gun)).toBe(3);
+    expect(r.gunAmmo).toBe(11);
+    expect([p.jetMs, r.energyMs]).toEqual([7000, 15000]);
+    giveGun(r, niveis.gun);
+    expect(r.gunAmmo).toBe(12);
+  });
+
+  it('guarda a escolha para a próxima coleta quando o item está vazio', () => {
+    const niveis = criarMelhorias();
+    const p = createPlayer();
+    const r = createRun();
+    for (const item of ['router', 'energy', 'gun'] as const) melhorarItem(niveis, item, p, r);
+    expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([0, 0, 0]);
+    giveJetpack(p, niveis.router);
+    giveEnergy(r, niveis.energy);
+    giveGun(r, niveis.gun);
+    expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([9000, 18000, 10]);
+    expect(criarMelhorias()).toEqual({ router: 0, energy: 0, gun: 0, vida: 0, soco: 0 });
+  });
+
+  it('acumula vidas e aumenta o dano do soco em um por escolha', () => {
+    const niveis = criarMelhorias(), player = createPlayer(), run = createRun();
+    for (let i = 1; i <= 3; i++) {
+      melhorarItem(niveis, 'vida', player, run);
+      expect(niveis.vida).toBe(i);
+      expect(danoSoco(niveis.soco)).toBe(i);
+      melhorarItem(niveis, 'soco', player, run);
+      expect(danoSoco(niveis.soco)).toBe(i + 1);
+    }
+    expect(run.gunAmmo).toBe(0);
+  });
+
+  it('acrescenta a diferença de duração somente ao bônus selecionado', () => {
+    const niveis = criarMelhorias();
+    const p = createPlayer();
+    const r = createRun();
+    p.jetMs = 700;
+    r.energyMs = 1200;
+    r.gunAmmo = 3;
+    melhorarItem(niveis, 'energy', p, r);
+    expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([700, 4200, 3]);
+    melhorarItem(niveis, 'router', p, r);
+    expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([2700, 4200, 3]);
+    expect(danoArma(niveis.gun)).toBe(1);
+  });
+});
+
+describe('altura do salto em diferentes taxas de quadros', () => {
+  it('mantém o ápice do salto a até quatro pixels da referência de 60 FPS', () => {
+    const altura = (fps: number) => {
+      const p = createPlayer();
+      let apice = 0;
+      for (let i = 0; i < fps; i++) {
+        stepPlayer(p, {jumpPressed: i === 0, jumpHeld: true, duckHeld: false}, 1 / fps);
+        apice = Math.max(apice, p.y);
+      }
+      return apice;
+    };
+    for (const fps of [20, 30, 60, 120]) expect(Math.abs(altura(fps) - altura(60))).toBeLessThan(4);
   });
 });

@@ -1,21 +1,32 @@
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
+import { RunnerAudio } from '../audio';
+import { apoiarDerrota } from '../pisoDerrota';
+import { CenarioPanoramico, DetalhesDaRota, estadoPanoramico } from '../orla';
+import { CenarioEmVideo, temFilme } from '../cenarioEmVideo';
+import { Rota } from '../rota';
+import { criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
+import { abrirPainelMelhoria } from '../painelMelhoria';
+import { DueloChefe } from '../chefe';
+import { posicaoJulyaNaArena } from '../progressaoChefes';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import {
-  ENERGY_MS, FIRE_COOLDOWN, GUN_SHOTS, JETPACK_MS, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
+  criarMelhorias, melhorarItem, danoArma, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
   addKill, distanceM, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
   nextPickupGap, nextPickupHeight, nextVirusGap, nextVirusHeight, virusDensityAt, onGround, pickPickupKind, speedAt, stepPlayer, tickRun,
-  type Controls, type PickupKind,
+  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, type Controls, type Melhoria, type PickupKind,
 } from '../logic';
 import {
-  BRIDGE, COLORS, ENEMIES, ENEMY_SCALE, FONT, FONT_TEXT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENES, SCENE_REPEAT, SCENE_W, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
+  BRIDGE, COLORS, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, FONT_TEXT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
 } from '../theme';
 
 // Portal na troca de estado: quando o centro do portal chega aqui, a animação da Julia entrando começa exatamente
 // onde a personagem está (PLAYER_X). Metade das medidas da folha: a arte é desenhada em 2x.
 const PORTAL_GATILHO = PLAYER_X + (PORTAL.entrada.portalX - PORTAL.entrada.juliaX) / 2;
 // Na saída, o portal fica à esquerda e a Julia termina a animação em PLAYER_X.
-const PORTAL_SAIDA_X = PLAYER_X - (PORTAL.saida.juliaX - PORTAL.saida.portalX) / 2;
+const PORTAL_SAIDA_X = PLAYER_X - 190;
+const GESTOS_TCHAU = [0, 1, 2, 3, 4, 3, 4, 3] as const;
+const POUSO_SAIDA = .56; // fração da travessia em que as mãos tocam o chão, já fora do aro
 const PORTAL_CHAO = 4; // a base do portal um pouco abaixo da linha dos pés, como a sombra
 const PORTAL_SEM_INIMIGOS = 340; // sem inimigos nem bônus novos atrás do portal: só para quando ele está a menos disto da borda direita
 
@@ -27,8 +38,6 @@ const ARRASTO = 16; // quanto o dedo precisa andar (unidades do jogo) para valer
 const SLIDE_STEP = 0.06; // segundos por quadro ao entrar no deslize
 const GETUP_S = 0.14; // tempo do quadro de levantar ao soltar o botão de abaixar
 const PICKUP_R = 32; // raio de colisão dos bônus
-// velocidade própria do vírus (além do cenário): na largada ele cruza a tela a 490 px/s, 30% mais que os 377 de antes
-const VIRUS_EXTRA_SPEED = 254;
 const TOWER_H = 520; // altura da torre 5G na tela (o jogo tem 540); a base fica na borda inferior
 const WAVE_INTERVAL = 0.11; // segundos entre ondas de wifi com o jetpack subindo
 
@@ -49,7 +58,7 @@ interface Wave {
 }
 interface Pickup { kind: PickupKind; x: number; h: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }
 /** Inimigo (o nome interno continua "vírus": a regra é a mesma; só o desenho mudou). `chao`: anda no chão, sem flutuar. */
-interface Virus { x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
+interface Virus { vida: number; x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
 /**
  * Quanto cada inimigo de chão desce no desenho para as patas pisarem na linha do chão, em cima da sombra (medido na
  * arte: o Pacote Corrompido tem mais espaço vazio embaixo). A colisão continua no mesmo lugar.
@@ -60,7 +69,7 @@ interface Shot { x: number; y: number; img: Phaser.GameObjects.Image }
 const PICKUP_LOOK: Record<PickupKind, { tex: string; scale: number; glow: number; toast: string }> = {
   router: { tex: 'router', scale: 3, glow: 0x66b8ff, toast: 'WI-FI JETPACK!' },
   energy: { tex: 'bateria', scale: 0.42, glow: 0x66ff99, toast: 'ENERGIA! DISTÂNCIA x3' },
-  gun: { tex: 'arma', scale: 0.55, glow: 0x66ddff, toast: 'ARMA WI-FI! 10 TIROS (ESPAÇO)' },
+  gun: { tex: 'arma', scale: 0.55, glow: 0x66ddff, toast: 'ARMA WI-FI! 8 TIROS (ESPAÇO)' },
 };
 
 type BarId = 'jet' | 'energy' | 'gun';
@@ -70,7 +79,7 @@ const BARS: Array<{ id: BarId; nome: string; tex: string; color: number }> = [
   { id: 'gun', nome: 'ARMA WI-FI', tex: 'arma', color: 0x35d0ff },
   { id: 'jet', nome: 'WI-FI JETPACK', tex: 'router', color: 0xffc83a },
 ];
-const GOMOS = GUN_SHOTS; // 10 quadrados em todas as barras: na arma, 1 quadrado = 1 tiro
+const GOMOS = 10;
 let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direita)
 const GOMO_W = 11;
 const GOMO_GAP = 3;
@@ -81,23 +90,38 @@ const LINHA_H = 26;
 /** Corrida lateral infinita (G01): correr, saltar, abaixar, pegar bônus (jetpack, energia x3, arma de wifi) e fugir ou abater vírus. */
 export class PlayScene extends Phaser.Scene {
   private bridge!: HubBridge;
+  private audio!: RunnerAudio;
+  private duelo?: DueloChefe;
+  private portais = 0;
+  private chefes = 0;
+  private jetReservado = 0;
+  private protecaoRestante = 0;
+  private hudVidas!: Phaser.GameObjects.Text;
+  private toqueSoco = false;
   private runId = '';
-  private state: 'playing' | 'portal' | 'dead' = 'playing';
+  private state: 'playing' | 'portal' | 'dead' | 'vitoria' | 'melhoria' = 'playing';
+  private melhorias = criarMelhorias();
+  private portalPremio?: Phaser.GameObjects.Container;
+  private painelMelhoria?: Phaser.GameObjects.Container;
   /** Portal vindo pela direita (fim do estado) e o que fica para trás depois da saída. */
+  private ladoPortal: 'inicio' | 'fim' = 'fim';
   private portalVindo: Phaser.GameObjects.Sprite | null = null;
-  private portalIndo: Phaser.GameObjects.Sprite | null = null;
+  private portalIndo: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container | null = null;
   private overShown = false;
 
   /** Cenário em 3 posições que se revezam (cidade, torre 5G na emenda e ponte); `bgX` é a distância total percorrida. */
   private cities: Phaser.GameObjects.Image[] = [];
   private towers: Phaser.GameObjects.Image[] = [];
   private bridges: Phaser.GameObjects.Image[] = [];
+  private rota!: Rota;
+  private detalhesDaRota!: DetalhesDaRota;
   private bgX = 0;
+  private orla: CenarioPanoramico | CenarioEmVideo | null = null;
 
   private player = createPlayer();
   private run = createRun();
   private sprite!: Phaser.GameObjects.Image;
-  private gunImg!: Phaser.GameObjects.Image;
+  private skies: Phaser.GameObjects.Image[] = [];
   private shadow!: Phaser.GameObjects.Ellipse;
 
   private rng = mulberry32(Date.now() & 0xffff);
@@ -106,12 +130,16 @@ export class PlayScene extends Phaser.Scene {
   private shots: Shot[] = [];
   private nextPickupIn = 0;
   private nextVirusIn = 0;
+  private encontros: ReturnType<typeof encontrosDaFase> = [];
+  private dicasCorrida: Phaser.GameObjects.BitmapText[] = [];
   private fireTimer = 0;
   private wasAir = false;
   private landT = 0; // agachada de aterrissagem do salto com arma
   private slideT = 0; // tempo deslizando (0 = de pé)
   private getupT = 0; // levantando depois do deslize
   private helpOpen = false;
+  private letreiro!: Phaser.GameObjects.Image;
+  private animacaoLetreiro?: Phaser.Tweens.TweenChain;
   private helpPanel!: Phaser.GameObjects.Container;
   private firePressed = false;
   private fireBtn!: Phaser.GameObjects.Container;
@@ -126,6 +154,8 @@ export class PlayScene extends Phaser.Scene {
   private jumpBuffer = 0;
 
   private keys!: Record<'help' | 'esc' | 'space' | 'up' | 'w' | 'down' | 's' | 'enter', Phaser.Input.Keyboard.Key>;
+  private readonly teclasDoQuadro = new Set<Phaser.Input.Keyboard.Key>();
+  private agachouNoToque = false;
   private jumpPointers = new Set<number>();
   private duckPointers = new Set<number>();
   /** Dedos na tela (fora do botão de tiro): ponto de referência do arrasto e o gesto atual. */
@@ -147,17 +177,22 @@ export class PlayScene extends Phaser.Scene {
     BAR_X = GAME_W / 2 - 84;
     this.bridge = this.registry.get('bridge') as HubBridge;
     this.state = 'playing';
+    this.audio = new RunnerAudio(this);
     this.portalVindo = this.portalIndo = null;
+    this.orla = null;
     this.helpOpen = false;
     this.overShown = false;
     this.player = createPlayer();
     this.run = createRun();
+    this.portais = this.chefes = this.jetReservado = 0;
+    this.protecaoRestante = 0;
+    this.melhorias = criarMelhorias();
+    this.portalPremio = this.painelMelhoria = undefined;
+    this.duelo = undefined;
+    this.toqueSoco = this.firePressed = false;
     this.seconds = this.stride = this.animT = this.jumpBuffer = this.waveTimer = this.fireTimer = 0;
-    // começa no cenário mostrado no menu (ou num sorteado, se o hub reiniciou direto) e com a primeira torre fora da tela
-    const picked = this.registry.get('startScene') as number | undefined;
-    this.registry.remove('startScene');
-    const startIdx = picked ?? Math.floor(Math.random() * SCENES.length);
-    this.bgX = startIdx * SCENE_REPEAT * SCENE_W + START_OFFSET;
+    this.rota = new Rota();
+    this.bgX = START_OFFSET;
     this.waves = [];
     this.wavePool = [];
     this.pickups = [];
@@ -168,10 +203,19 @@ export class PlayScene extends Phaser.Scene {
     this.duckPointers.clear();
     this.nextPickupIn = 500; // o primeiro bônus aparece cedo
     this.nextVirusIn = 900;
+    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
 
-    this.buildScenery();
+    this.cities = [];
+    this.towers = [];
+    this.bridges = [];
+    this.skies = [];
+    this.detalhesDaRota = new DetalhesDaRota(this);
+    this.positionScenery();
     this.buildPlayer();
     this.buildHud();
+    this.letreiro = this.add.image(GAME_W / 2, 145, 'letreiro_' + this.rota.cenario(0).letreiro)
+      .setDepth(DEPTH.hud - 1).setVisible(false);
+    this.animacaoLetreiro = undefined;
     this.buildHelp();
     this.bindInput();
 
@@ -189,12 +233,14 @@ export class PlayScene extends Phaser.Scene {
    * Cenário infinito: a lista `SCENES` com cada cenário repetido `SCENE_REPEAT` vezes e uma torre 5G sobre cada emenda, que esconde o
    * corte entre as imagens (sem fade). Só três posições existem; elas trocam de imagem conforme o cenário rola.
    */
-  private buildScenery(): void {
+  private criarCamadasEstaticas(key: string): void {
+    this.skies = [0, 1].map(() => this.add.image(0, 0, key + '_ceu')
+      .setOrigin(0, 0).setDepth(DEPTH.city - 1).setDisplaySize(SCENE_W, SKY_H));
     this.cities = [];
     this.towers = [];
     this.bridges = [];
     for (let i = 0; i < 3; i++) {
-      this.cities.push(this.add.image(0, 0, SCENES[0].key).setOrigin(0, 0).setDepth(DEPTH.city));
+      this.cities.push(this.add.image(0, 0, key).setOrigin(0, 0).setDepth(DEPTH.city));
       // a torre é o plano da frente: a personagem passa por trás dela
       const t = this.add.image(0, GAME_H, 'torre').setOrigin(0.5, 1).setDepth(DEPTH.tower);
       t.setScale(TOWER_H / t.height);
@@ -202,14 +248,12 @@ export class PlayScene extends Phaser.Scene {
       // cenário com rio: a ponte fica por cima da água, com o piso na linha do chão, e a personagem corre sobre ela
       this.bridges.push(this.add.image(0, GROUND_Y - BRIDGE.deckTop, 'ponte').setOrigin(0, 0).setDepth(DEPTH.bridge));
     }
-    this.positionScenery();
   }
 
   private buildPlayer(): void {
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 2, 56, 10, 0x000000, 0.32).setDepth(DEPTH.shadow);
     this.sprite = this.add.image(PLAYER_X, GROUND_Y, 'pl_run_0').setOrigin(SPRITE_ANCHOR.run_0, 1).setScale(SPRITE_SCALE).setDepth(DEPTH.player);
-    // arma pequena nas mãos quando ela não está na pose de corrida armada (salto, voo, agachada)
-    this.gunImg = this.add.image(0, 0, 'arma').setScale(0.21).setAngle(25).setDepth(DEPTH.shot).setVisible(false);
+
   }
 
   private buildHud(): void {
@@ -218,6 +262,9 @@ export class PlayScene extends Phaser.Scene {
     hudText(this, MARGEM_X, 6, 'PONTOS', 2).setDepth(DEPTH.hud);
     this.hudScore = hudText(this, MARGEM_X - 2, 22, '0000', 3.5).setDepth(DEPTH.hud);
     this.hudDist = hudText(this, MARGEM_X, 60, '0 m', 2).setDepth(DEPTH.hud);
+    this.hudVidas = this.add.text(MARGEM_X, 84, '', {
+      fontFamily: FONT_TEXT, fontSize: '24px', fontStyle: 'bold', color: '#ff829b', stroke: '#221224', strokeThickness: 4,
+    }).setDepth(DEPTH.hud).setVisible(false);
     this.hudMult = hudText(this, 0, 28, 'x3', 2).setTint(0x5cff9a).setDepth(DEPTH.hud).setVisible(false);
     hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
     this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
@@ -240,13 +287,14 @@ export class PlayScene extends Phaser.Scene {
 
     // controles sempre à vista, nos cantos de baixo
     const toque = this.sys.game.device.input.touch;
+    this.dicasCorrida = [];
     if (toque) {
       // celular: pular e abaixar arrastando o dedo em qualquer lugar da tela
-      hudText(this, MARGEM_X, GAME_H - 40, '▲ ARRASTE PARA CIMA: PULAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud);
-      hudText(this, MARGEM_X, GAME_H - 18, '▼ ARRASTE PARA BAIXO: ABAIXAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud);
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 40, '▲ ARRASTE PARA CIMA: PULAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud));
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 18, '▼ ARRASTE PARA BAIXO: ABAIXAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud));
     } else {
-      hudText(this, MARGEM_X, GAME_H - 20, '▼ ABAIXAR', 2.5).setOrigin(0, 0.5).setDepth(DEPTH.hud);
-      hudText(this, GAME_W - MARGEM_X, GAME_H - 20, '▲ PULAR', 2.5).setOrigin(1, 0.5).setDepth(DEPTH.hud);
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 20, '▼ ABAIXAR', 2.5).setOrigin(0, 0.5).setDepth(DEPTH.hud));
+      this.dicasCorrida.push(hudText(this, GAME_W - MARGEM_X, GAME_H - 20, '▲ PULAR', 2.5).setOrigin(1, 0.5).setDepth(DEPTH.hud));
     }
     // botão ATIRAR enquanto houver munição: no toque é um botão próprio; no teclado, a dica do espaço
     const fb = this.add.graphics();
@@ -268,9 +316,10 @@ export class PlayScene extends Phaser.Scene {
       ['ABAIXAR', '↓ ou S, ou arraste o dedo para baixo (segurar)'],
       ['ATIRAR', 'ESPAÇO, ou botão ATIRAR no toque (só com a arma de wifi)'],
       ['ROTEADOR', 'vira jetpack: segure PULAR para subir. Só gasta no ar'],
-      ['ARMA WI-FI', '10 disparos: mire na altura do inimigo e atire'],
-      ['ENERGIA', 'a distância vale x3 por 15 segundos'],
+      ['ARMA WI-FI', 'Começa com 8 tiros de 1 de dano. Mire na altura do inimigo.'],
+      ['ENERGIA', 'Multiplica a distância por 3. Começa com 15 segundos.'],
       ['INIMIGOS', 'encostar = fim de jogo. Pule, abaixe ou atire neles'],
+      ['CHEFE', 'A cada 5 ataques, soque com Espaço ou toque.'],
       ['PONTOS', 'distância percorrida (m) x inimigos abatidos'],
     ];
     const objs: Phaser.GameObjects.GameObject[] = [
@@ -279,7 +328,7 @@ export class PlayScene extends Phaser.Scene {
       this.add.text(GAME_W / 2, 92, 'COMO JOGAR', { fontFamily: FONT, fontSize: '36px', color: '#FFFFFF' }).setOrigin(0.5),
     ];
     lines.forEach(([k, v], i) => {
-      const y = 142 + i * 42;
+      const y = 134 + i * 37;
       objs.push(this.add.text(120, y, k, { fontFamily: FONT, fontSize: '20px', color: '#66DDFF' }).setOrigin(0, 0.5));
       objs.push(this.add.text(290, y, v, { fontFamily: FONT_TEXT, fontSize: '18px', color: '#FFFFFF' }).setOrigin(0, 0.5));
     });
@@ -292,9 +341,31 @@ export class PlayScene extends Phaser.Scene {
     return this.cameras.main.getWorldPoint(p.x, p.y);
   }
 
+  private anunciarCenario(): void {
+    const index = Math.floor(this.bgX / (SCENE_W * SCENE_REPEAT));
+    this.animacaoLetreiro?.stop();
+    const placa = this.letreiro.setTexture('letreiro_' + this.rota.cenario(index).letreiro).setVisible(true);
+    const escala = Math.min(66 / placa.height, GAME_W * .45 / placa.width);
+    const centro = GAME_W / 2;
+    placa.setPosition(centro - 65, 145).setScale(escala * .78, escala * .86).setAlpha(0);
+    this.animacaoLetreiro = this.tweens.chain({
+      targets: placa,
+      tweens: [
+        { x: centro + 5, scaleX: escala * 1.045, scaleY: escala, alpha: 1, duration: 190, ease: 'Cubic.easeOut' },
+        { x: centro, scaleX: escala, duration: 110, ease: 'Sine.easeOut' },
+        { x: centro + 54, scaleX: escala * 1.06, scaleY: escala * .12, alpha: 0, delay: 1350, duration: 220, ease: 'Quad.easeIn' },
+      ],
+      onComplete: () => placa.setVisible(false),
+    });
+  }
+
   private toggleHelp(open: boolean): void {
     if (this.helpOpen === open) return;
     this.helpOpen = open;
+    if (open) this.animacaoLetreiro?.pause();
+    else this.animacaoLetreiro?.resume();
+    if (open) this.audio.pause();
+    if (open) this.orla?.pausar();
     this.helpPanel.setVisible(open);
     if (open) {
       this.gestos.clear();
@@ -309,6 +380,25 @@ export class PlayScene extends Phaser.Scene {
     this.keys = {
       help: kb.addKey(K.H), esc: kb.addKey(K.ESC), space: kb.addKey(K.SPACE), up: kb.addKey(K.UP), w: kb.addKey(K.W), down: kb.addKey(K.DOWN), s: kb.addKey(K.S), enter: kb.addKey(K.ENTER),
     };
+    // Soltar uma tecla entre quadros apaga JustDown no Phaser. Preserve a borda até a simulação consumir o quadro.
+    const limpar = () => {
+      this.teclasDoQuadro.clear();
+      this.agachouNoToque = false;
+    };
+    limpar();
+    for (const key of [this.keys.up, this.keys.w, this.keys.down, this.keys.s, this.keys.space]) {
+      key.on('down', () => {
+        if (this.state === 'playing' && !this.helpOpen && !this.game.isPaused) this.teclasDoQuadro.add(key);
+      });
+    }
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, limpar);
+    this.game.events.on(Phaser.Core.Events.BLUR, limpar);
+    this.game.events.on(Phaser.Core.Events.PAUSE, limpar);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, limpar);
+      this.game.events.off(Phaser.Core.Events.BLUR, limpar);
+      this.game.events.off(Phaser.Core.Events.PAUSE, limpar);
+    });
     kb.addCapture([K.SPACE, K.UP, K.DOWN]);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.state !== 'playing') return;
@@ -316,7 +406,8 @@ export class PlayScene extends Phaser.Scene {
       // posição no mundo de 960x540 (p.x/p.y vêm na tela desenhada em 2x, RENDER, e erravam os botões)
       const { x, y } = this.noMundo(p);
       // botão ATIRAR: só ele dispara; nunca vira pulo nem abaixar
-      if (this.run.gunAmmo > 0 && Math.abs(x - FIRE_BTN.x) < FIRE_BTN.w / 2 + 8 && Math.abs(y - FIRE_BTN.y) < FIRE_BTN.h / 2 + 8) {
+      if (this.duelo?.fase === 'vulneravel') { this.toqueSoco = true; return; }
+      if (!this.duelo && this.run.gunAmmo > 0 && Math.abs(x - FIRE_BTN.x) < FIRE_BTN.w / 2 + 8 && Math.abs(y - FIRE_BTN.y) < FIRE_BTN.h / 2 + 8) {
         this.firePressed = true;
         return;
       }
@@ -342,6 +433,7 @@ export class PlayScene extends Phaser.Scene {
         g.ref = y;
         this.jumpPointers.delete(p.id);
         this.duckPointers.add(p.id);
+        this.agachouNoToque = true;
       }
     });
     const up = (p: Phaser.Input.Pointer) => {
@@ -371,36 +463,67 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.keys.help)) this.toggleHelp(!this.helpOpen);
+    if (Phaser.Input.Keyboard.JustDown(this.keys.help) && this.state === 'playing') this.toggleHelp(!this.helpOpen);
     if (this.helpOpen && Phaser.Input.Keyboard.JustDown(this.keys.esc)) this.toggleHelp(false);
     if (this.helpOpen) return; // jogo parado enquanto a ajuda está aberta
-    if (this.state === 'portal') return; // a passagem pelo portal é uma animação: o mundo para e nada acontece
+    if (this.state === 'playing' && this.protecaoRestante > 0) {
+      this.protecaoRestante = Math.max(0, this.protecaoRestante - dt);
+      if (this.protecaoRestante === 0) this.sprite.clearTint();
+    }
+    this.audio.music(speedAt(this.seconds));
+    if (this.state === 'vitoria' || this.state === 'melhoria') {
+      this.orla?.animarPortal(this.ladoPortal, dt);
+      if (this.state === 'vitoria') this.correrAoPortal(dt);
+      return;
+    }
+    if (this.state === 'portal') {
+      this.audio.jet(false, dt);
+      this.orla?.animarPortal(this.ladoPortal, dt);
+      return;
+    }
 
+    if (this.duelo) {
+      this.orla?.animarPortal(this.ladoPortal, dt);
+      this.atualizarDuelo(dt);
+      return;
+    }
     this.seconds += dt;
     const speed = speedAt(this.seconds);
 
     // controles
     const k = this.keys;
-    if ((!this.run.gunAmmo && Phaser.Input.Keyboard.JustDown(k.space)) || Phaser.Input.Keyboard.JustDown(k.up) || Phaser.Input.Keyboard.JustDown(k.w)) {
+    if ((!this.run.gunAmmo && this.teclasDoQuadro.has(k.space)) || this.teclasDoQuadro.has(k.up) || this.teclasDoQuadro.has(k.w)) {
       this.jumpBuffer = 0.12;
     }
     // com munição, o espaço atira (pular fica em ↑/W/toque); sem munição, o espaço volta a pular
     const gunArmed = this.run.gunAmmo > 0;
     const spaceJump = !gunArmed && k.space.isDown;
-    const fire = gunArmed && (Phaser.Input.Keyboard.JustDown(k.space) || this.firePressed);
+    const fire = gunArmed && (this.teclasDoQuadro.has(k.space) || this.firePressed);
     this.firePressed = false;
-    const jumpHeld = spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
-    const duckHeld = k.down.isDown || k.s.isDown || this.duckPointers.size > 0;
+    const jumpHeld = (this.jumpBuffer > 0 && onGround(this.player)) || spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
+    const duckHeld = this.abaixando();
     const ctl: Controls = { jumpHeld, duckHeld, jumpPressed: this.jumpBuffer > 0 && onGround(this.player) };
     if (ctl.jumpPressed) this.jumpBuffer = 0;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
+    const groundedBefore = onGround(this.player);
+    const duckBefore = this.player.ducking;
+    const previousStep = Math.floor(this.stride / (4 * STRIDE_PX));
     stepPlayer(this.player, ctl, dt);
     tickRun(this.run, dt, speed);
     this.stride += speed * dt;
+    const grounded = onGround(this.player);
+    this.audio.jet(this.player.thrusting && this.player.jetMs > 0, dt);
+    if (groundedBefore && !grounded && !this.player.thrusting) this.audio.play('salto');
+    if (grounded && !groundedBefore) this.audio.play('pouso');
+    else if (grounded && this.player.ducking && !duckBefore) this.audio.play('deslize');
+    else if (grounded && !this.player.ducking && this.player.jetMs <= 0 && this.getupT <= 0) {
+      const step = Math.floor(this.stride / (4 * STRIDE_PX));
+      if (step !== previousStep) this.audio.play(step % 2 ? 'passo-a' : 'passo-b');
+    }
 
     this.scrollScenery(speed * dt);
-    this.updatePortal(speed * dt);
+    this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
     this.updateGun(dt, fire);
@@ -419,10 +542,17 @@ export class PlayScene extends Phaser.Scene {
     return (Math.floor(Math.floor(this.bgX / SCENE_W) / SCENE_REPEAT) + 1) * SCENE_REPEAT;
   }
 
-  /** Posição do portal no mundo: antes da emenda, para o próximo estado não aparecer antes da hora. */
-  private portalX(): number {
-    const emenda = this.proximoEstado() * SCENE_W - this.bgX;
-    return emenda - (GAME_W - PORTAL_GATILHO) - 80;
+  private fimDoPercurso(): number {
+    return this.proximoEstado() * SCENE_W - GAME_W - 80;
+  }
+
+  /** O pedestal fica no mesmo ponto do piso durante toda a aproximação e a saída. */
+  private portalX(lado: 'entrada' | 'saida' = 'entrada'): number {
+    const entrada = lado === 'entrada';
+    const ancora = entrada ? PORTAL_GATILHO : PORTAL_SAIDA_X;
+    if (this.orla) return ancora + this.orla.deslocamentoDoPiso(entrada ? 1 : 0);
+    const referencia = entrada ? this.fimDoPercurso() : (this.proximoEstado() - SCENE_REPEAT) * SCENE_W + START_OFFSET;
+    return ancora + referencia - Math.floor(this.bgX);
   }
 
   private portalSozinho(x: number, depth: number): Phaser.GameObjects.Sprite {
@@ -431,9 +561,9 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** O portal surge na direita, vem com o cenário e, ao chegar na personagem, ela entra nele. */
-  private updatePortal(dx: number): void {
+  private updatePortal(): void {
     if (this.portalIndo) {
-      this.portalIndo.x -= dx;
+      this.portalIndo.x = this.portalX('saida');
       if (this.portalIndo.x < -150) {
         this.portalIndo.destroy();
         this.portalIndo = null;
@@ -451,10 +581,10 @@ export class PlayScene extends Phaser.Scene {
    * abre no escuro e ela sai dele correndo. Nada a acerta durante a passagem; pontos e velocidade continuam de onde estavam.
    */
   private entrarNoPortal(): void {
-    const P = PORTAL;
     this.state = 'portal';
-    this.portalVindo?.destroy();
-    this.portalVindo = null;
+    this.audio.play('portal', .87);
+    this.ladoPortal = 'fim';
+    this.orla?.animarPortal(this.ladoPortal, 0);
     for (const v of this.viruses) { v.img.destroy(); v.sombra.destroy(); }
     this.viruses = [];
     for (let i = this.pickups.length - 1; i >= 0; i--) this.destroyPickup(i);
@@ -462,45 +592,249 @@ export class PlayScene extends Phaser.Scene {
     this.jumpPointers.clear();
     this.duckPointers.clear();
     Object.assign(this.player, { y: 0, vy: 0, ducking: false });
-    for (const o of [this.sprite, this.shadow, this.gunImg]) o.setVisible(false);
+    this.sprite.setVisible(false);
 
-    const fim = Phaser.Animations.Events.ANIMATION_COMPLETE;
-    const entra = this.add.sprite(PORTAL_GATILHO, GROUND_Y + PORTAL_CHAO, P.entrada.key)
-      .setOrigin(P.entrada.portalX / P.entrada.w, P.entrada.base / P.entrada.h).setScale(0.5).setDepth(DEPTH.player);
-    entra.play('portal_entra').once(fim, () => {
-      // tela escura (o placar continua por cima)
-      const preto = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000000, 1).setDepth(DEPTH.tower + 1).setAlpha(0);
-      this.tweens.add({
-        targets: preto, alpha: 1, duration: 300,
-        onComplete: () => {
-          entra.destroy();
-          this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET; // próximo estado, com a torre da emenda fora da tela
-          this.positionScenery();
-          // portal abrindo no escuro, no lugar de onde ela vai sair
-          const abre = this.portalSozinho(PORTAL_SAIDA_X, DEPTH.tower + 2).play('portal_abre');
-          abre.once(fim, () => {
-            abre.destroy();
-            this.tweens.add({ targets: preto, alpha: 0, duration: 350, onComplete: () => preto.destroy() });
-            const sai = this.add.sprite(PORTAL_SAIDA_X, GROUND_Y + PORTAL_CHAO, P.saida.key)
-              .setOrigin(P.saida.portalX / P.saida.w, P.saida.base / P.saida.h).setScale(0.5).setDepth(DEPTH.player);
-            sai.play('portal_sai').once(fim, () => {
-              sai.destroy();
-              // o portal fica para trás e sai da tela com o cenário; a personagem volta a correr de onde a animação parou
-              this.portalIndo = this.portalSozinho(PORTAL_SAIDA_X, DEPTH.item).play('portal_gira');
-              this.sprite.setVisible(true);
-              this.shadow.setVisible(true);
-              this.nextVirusIn = Math.max(this.nextVirusIn, 250); // primeiro inimigo ~1 s depois de sair do portal
-              this.nextPickupIn = Math.max(this.nextPickupIn, 400);
-              this.state = 'playing';
-            });
-          });
-        },
-      });
+    this.atravessarPortal(PORTAL_GATILHO, true, () => this.trocarPeloPortal(false));
+  }
+
+  private trocarPeloPortal(vitoria: boolean): void {
+    const arena = !vitoria && (this.portais + 1) % 5 === 0;
+    this.state = 'portal';
+    const cortina = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H,
+      vitoria ? 0x251242 : 0x000000).setDepth(DEPTH.tower + 5).setAlpha(0);
+    this.tweens.add({ targets: cortina, alpha: 1, duration: 180, onComplete: () => {
+      this.portalVindo?.destroy();
+      this.portalVindo = null;
+      this.portalIndo?.destroy();
+      this.portalIndo = null;
+      this.portalPremio?.destroy();
+      this.portalPremio = undefined;
+      if (!arena) {
+        this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET;
+        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+        this.ladoPortal = 'inicio';
+        this.positionScenery();
+      }
+      this.orla?.animarPortal(this.ladoPortal, 0);
+      this.tweens.add({ targets: cortina, alpha: 0, duration: 240, onComplete: () => cortina.destroy() });
+      if (vitoria) {
+        const roxo = criarPortalVitoria(this, PORTAL_SAIDA_X, GROUND_Y + PORTAL_CHAO, DEPTH.item);
+        this.portalIndo = roxo;
+        this.time.delayedCall(500, () => this.sairDoPortal(false, true));
+      } else {
+        const xPortal = arena ? Math.min(PORTAL_SAIDA_X, posicaoJulyaNaArena(GAME_W) - 80) : PORTAL_SAIDA_X;
+        const abre = this.portalSozinho(xPortal, DEPTH.tower + 2).play('portal_abre').chain('portal_gira');
+        this.portalIndo = abre;
+        abre.anims.timeScale = 1.6;
+        abre.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+          abre.anims.timeScale = 1;
+          this.sairDoPortal(arena, false);
+        });
+      }
+    }});
+  }
+
+  private sairDoPortal(arena: boolean, vitoria: boolean): void {
+    this.audio.play('portal', vitoria ? 1.27 : 1.16);
+    if (!arena) this.anunciarCenario();
+    const destinoX = arena ? posicaoJulyaNaArena(GAME_W) : PLAYER_X;
+    this.atravessarPortal(this.portalIndo!.x, false, () => {
+      this.sprite.setX(destinoX).setFlipX(false).setVisible(true).setAlpha(1).setCrop();
+      this.shadow.setX(destinoX).setVisible(true);
+      this.nextVirusIn = Math.max(this.nextVirusIn, 250);
+      this.nextPickupIn = Math.max(this.nextPickupIn, 400);
+      this.state = 'playing';
+      if (!vitoria) this.portais++;
+      if (arena) {
+        this.portalIndo?.destroy();
+        this.portalIndo = null;
+        this.comecarDuelo();
+      } else {
+        this.updatePlayerSprite(0);
+        this.portalIndo?.setDepth(DEPTH.item);
+        this.dicasCorrida.forEach(dica => dica.setVisible(true));
+      }
+      this.updateHud();
+    }, vitoria, destinoX);
+  }
+
+  /** A parte da silhueta que cruza o centro do anel passa para o outro lado. */
+  private atravessarPortal(portalX: number, entrando: boolean, terminou: () => void, roxo = false, destinoX = PLAYER_X): void {
+    const julia = this.add.image(PLAYER_X, GROUND_Y, this.sprite.texture.key)
+      .setDepth(DEPTH.tower + 3);
+    const luz = this.add.image(PLAYER_X, GROUND_Y, this.sprite.texture.key)
+      .setDepth(julia.depth + 1).setTintFill(roxo ? 0xe6baff : 0xff9082).setAlpha(.64);
+    const origemY = this.sprite.y;
+    const pausaX = portalX - 31; // deixa a mão e o rosto do lado visível do aro
+    const pintar = (t: number) => {
+      let x = Phaser.Math.Linear(portalX - 54, destinoX, t);
+      if (entrando) {
+        if (t < .34) x = Phaser.Math.Linear(PLAYER_X, pausaX, t / .34);
+        else if (t < .76) x = pausaX;
+        else x = Phaser.Math.Linear(pausaX, portalX + 54, (t - .76) / .24);
+      }
+      let y = GROUND_Y;
+      if (!entrando) {
+        const voo = Math.min(t / POUSO_SAIDA, 1);
+        y -= 4 * 39 * voo * (1 - voo);
+        // Mergulha de braços à frente, vira no ar e completa a cambalhota no piso.
+        const rolar = Math.max(0, (t - POUSO_SAIDA) / (1 - POUSO_SAIDA));
+        if (destinoX !== PLAYER_X) {
+          const pousoX = portalX + 50;
+          x = voo < 1 ? Phaser.Math.Linear(portalX - 54, pousoX, voo) : Phaser.Math.Linear(pousoX, destinoX, rolar);
+        }
+        const pose = voo < 1 ? (voo < .5 ? 3 : 4) : 5 + Math.min(4, Math.floor(5 * rolar));
+        julia.setTexture('poses_portal', pose).setOrigin(.5, 191 / 202).setScale(.5);
+      } else {
+        const chegada = Phaser.Math.Clamp(t / .34, 0, 1);
+        const proximidade = Phaser.Math.Clamp(1 - Math.abs(portalX - x) / 67, 0, 1);
+        const passoNoAro = Phaser.Math.SmoothStep(t, .76, .88);
+        const alturaDaBorda = 19 * passoNoAro * proximidade * proximidade * (3 - 2 * proximidade);
+        y = Phaser.Math.Linear(origemY, GROUND_Y, chegada * chegada * (3 - 2 * chegada)) - alturaDaBorda;
+        if (t < .045) {
+          julia.setTexture(this.sprite.texture.key).setOrigin(this.sprite.originX, 1).setScale(SPRITE_SCALE);
+        } else if (t < .34) {
+          const passo = Math.floor(this.stride / STRIDE_PX + t * 21) % 4;
+          const key = 'run_' + passo;
+          julia.setTexture('pl_' + key).setOrigin(SPRITE_ANCHOR[key] ?? .5, 1).setScale(SPRITE_SCALE);
+        } else {
+          // Ela vira para o jogador, levanta a mão e acena duas vezes antes de atravessar.
+          const pose = t < .76
+            ? GESTOS_TCHAU[Math.floor((t - .34) / .42 * GESTOS_TCHAU.length)]!
+            : 5 + Math.min(2, Math.floor((t - .76) / .24 * 3));
+          julia.setTexture('tchau', pose).setOrigin(.5, 191 / 202).setScale(.5);
+        }
+      }
+      julia.setPosition(x, y);
+      const w = julia.frame.realWidth;
+      const corte = Phaser.Math.Clamp(Math.round((portalX - x) / julia.scaleX + julia.displayOriginX), 0, w);
+      const largura = entrando ? corte : w - corte;
+      julia.setVisible(largura > 0).setCrop(entrando ? 0 : corte, 0, largura, julia.frame.realHeight);
+      luz.setVisible(corte > 0 && corte < w);
+      if (luz.visible) {
+        const borda = Math.min(Math.ceil(1.5 / julia.scaleX), largura);
+        luz.setTexture(julia.texture.key, julia.frame.name).setOrigin(julia.originX, julia.originY)
+          .setPosition(x, y).setScale(julia.scaleX).setCrop(entrando ? corte - borda : corte, 0, borda, julia.frame.realHeight);
+      }
+      const visivel = largura / w;
+      this.shadow.setPosition(entrando ? Math.min(x, portalX) : Math.max(x, portalX), GROUND_Y + 2)
+        .setVisible(visivel > 0).setScale(visivel).setAlpha(.28 * visivel);
+    };
+    pintar(0);
+    this.tweens.addCounter({
+      from: 0, to: 1, duration: entrando ? 2000 : 1100,
+      onUpdate: tween => pintar(tween.getValue() ?? 0),
+      onComplete: () => { luz.destroy(); julia.destroy(); terminou(); },
     });
   }
 
+  private comecarDuelo(): void {
+    this.jetReservado = this.player.jetMs;
+    this.player.jetMs = 0;
+    this.audio.jet(false, 1);
+    for (const s of this.shots) s.img.destroy();
+    this.shots = [];
+    for (const w of this.waves) { w.img.setVisible(false); this.wavePool.push(w.img); }
+    this.waves = [];
+    this.jumpBuffer = 0;
+    this.firePressed = this.toqueSoco = false;
+    this.dicasCorrida.forEach(dica => dica.setVisible(false));
+    this.duelo = new DueloChefe(this, this.chefes + 1, this.rng, danoSoco(this.melhorias.soco));
+    this.slideT = this.getupT = 0;
+    this.duelo.pintarJulya(0, this.player, this.sprite, this.shadow);
+    this.updateHud();
+  }
+
+  emCorrida(): boolean {
+    return this.state === 'playing' && !this.duelo && !this.helpOpen;
+  }
+
+  private abaixando(): boolean {
+    const { down, s } = this.keys;
+    return down.isDown || s.isDown || this.teclasDoQuadro.has(down) || this.teclasDoQuadro.has(s)
+      || this.duckPointers.size > 0 || this.agachouNoToque;
+  }
+
+  private atualizarDuelo(dt: number): void {
+    const duelo = this.duelo!;
+    const k = this.keys;
+    const espaco = this.teclasDoQuadro.has(k.space);
+    const socar = espaco || this.toqueSoco;
+    this.toqueSoco = false;
+    let levantando = false;
+    if (duelo.fase !== 'soco') {
+      if (this.teclasDoQuadro.has(k.up) || this.teclasDoQuadro.has(k.w) ||
+          (espaco && duelo.fase !== 'vulneravel')) this.jumpBuffer = .12;
+      const noChao = onGround(this.player);
+      const pulou = noChao && this.jumpBuffer > 0;
+      this.jumpBuffer = pulou ? 0 : Math.max(0, this.jumpBuffer - dt);
+      stepPlayer(this.player, {
+        jumpPressed: pulou, jumpHeld: pulou || k.up.isDown || k.w.isDown || k.space.isDown || this.jumpPointers.size > 0,
+        duckHeld: this.abaixando(),
+      }, dt);
+      if (noChao && !onGround(this.player)) this.audio.play('salto');
+      levantando = duelo.pintarJulya(dt, this.player, this.sprite, this.shadow);
+    }
+    const resultado = duelo.atualizar(dt, this.player, this.sprite, this.shadow, socar,
+      impacto => this.audio.play(impacto ? 'abate' : 'laser', impacto ? .8 : .68), levantando, this.absorverImpacto);
+    if (resultado === 'continua') return;
+    this.duelo = undefined;
+    if (resultado === 'derrota') {
+      this.die(duelo.nivel.chefe);
+      // Deixa o golpe visível durante a reação da Julya, antes da tela de derrota.
+      this.time.delayedCall(180, () => duelo.destroy());
+      return;
+    }
+    duelo.destroy();
+    this.chefes++;
+    addKill(this.run);
+    this.player.jetMs = this.jetReservado;
+    this.jetReservado = 0;
+    Object.assign(this.player, { y: 0, vy: 0, ducking: false, thrusting: false });
+    this.state = 'vitoria';
+    const x = GAME_W - MARGEM_PORTAL_VITORIA;
+    this.portalPremio = criarPortalVitoria(this, x, GROUND_Y + PORTAL_CHAO, DEPTH.item);
+    this.gestos.clear();
+    this.jumpPointers.clear();
+    this.duckPointers.clear();
+    this.jumpBuffer = 0;
+    this.firePressed = this.toqueSoco = false;
+    this.updateHud();
+  }
+
+  private correrAoPortal(dt: number): void {
+    const portal = this.portalPremio!;
+    const dx = 218 * dt;
+    this.stride += dx;
+    const pose = 'run_' + Math.floor(this.stride / STRIDE_PX) % 4;
+    const x = this.sprite.x + dx;
+    this.sprite.setTexture('pl_' + pose).setOrigin(SPRITE_ANCHOR[pose] ?? .5, 1)
+      .setPosition(x, GROUND_Y).setFlipX(false).setScale(SPRITE_SCALE);
+    const frame = this.sprite.frame;
+    const largura = Phaser.Math.Clamp(Math.ceil((portal.x - x) / SPRITE_SCALE + this.sprite.displayOriginX), 0, frame.realWidth);
+    this.sprite.setCrop(0, 0, largura, frame.realHeight);
+    const visivel = largura / frame.realWidth;
+    this.shadow.setX(Math.min(x, portal.x)).setScale(visivel).setAlpha(.32 * visivel);
+    if (largura > 0) return;
+    this.sprite.setVisible(false).setCrop();
+    this.shadow.setVisible(false);
+    this.audio.play('portal', 1.27);
+    this.state = 'melhoria';
+    this.painelMelhoria = abrirPainelMelhoria(this, this.melhorias, kind => this.escolherMelhoria(kind));
+  }
+
+  private escolherMelhoria(kind: Melhoria): void {
+    if (this.state !== 'melhoria') return;
+    melhorarItem(this.melhorias, kind, this.player, this.run);
+    if (this.painelMelhoria?.active) this.painelMelhoria.destroy();
+    this.painelMelhoria = undefined;
+    this.audio.play('bonus');
+    this.trocarPeloPortal(true);
+    this.updateHud();
+  }
+
   private scrollScenery(dx: number): void {
-    this.bgX += dx;
+    this.bgX = Math.min(this.bgX + dx, this.fimDoPercurso());
     this.positionScenery();
   }
 
@@ -508,10 +842,43 @@ export class PlayScene extends Phaser.Scene {
   private positionScenery(): void {
     const off = Math.floor(this.bgX);
     const first = Math.floor(off / SCENE_W);
+    const estado = Math.floor(first / SCENE_REPEAT);
+    const key = this.rota.cenario(estado).key;
+    const id = key.slice(4);
+    const uf = temFilme(id) ? id : estadoPanoramico(key);
+    if (this.orla && this.orla.estado !== uf) {
+      this.orla.destroy();
+      this.orla = null;
+    }
+    this.detalhesDaRota.preparar(estado, key, this.rota.cenario(estado + 1).key);
+    if (uf) {
+      if (!this.orla) {
+        for (const layer of [...this.skies, ...this.cities, ...this.towers, ...this.bridges]) layer.setVisible(false);
+        this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf) : new CenarioPanoramico(this, DEPTH.tower, uf);
+      }
+      const extensao = SCENE_REPEAT * SCENE_W - START_OFFSET - GAME_W - 80;
+      const deslocamento = this.bgX - estado * SCENE_REPEAT * SCENE_W - START_OFFSET;
+      this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), speedAt(this.seconds) / extensao, this.state === 'playing');
+      return;
+    }
+    if (!this.cities.length) this.criarCamadasEstaticas(key);
+    for (const layer of this.skies) layer.setVisible(true);
+    const skyKey = key + '_ceu';
+    const skyOffset = Math.floor(this.bgX * SKY_SCROLL) % SCENE_W;
+    this.skies.forEach((layer, i) => {
+      if (layer.texture.key !== skyKey) layer.setTexture(skyKey).setDisplaySize(SCENE_W, SKY_H);
+      layer.x = i * SCENE_W - skyOffset;
+    });
     for (let j = 0; j < 3; j++) {
       const k = first + j; // índice do trecho no cenário infinito
-      const scene = SCENES[Math.floor(k / SCENE_REPEAT) % SCENES.length]!;
+      const scene = this.rota.cenario(Math.floor(k / SCENE_REPEAT));
       const x = k * SCENE_W - off;
+      if (!this.textures.exists(scene.key)) {
+        this.cities[j]!.setVisible(false);
+        this.towers[j]!.setVisible(false);
+        this.bridges[j]!.setVisible(false);
+        continue;
+      }
       this.cities[j]!.setTexture(scene.key).setPosition(x, 0).setVisible(x < GAME_W && x + SCENE_W > 0);
       const t = this.towers[j]!;
       t.setPosition(x, GAME_H).setVisible(Math.abs(x - GAME_W / 2) < GAME_W / 2 + t.displayWidth / 2);
@@ -525,6 +892,10 @@ export class PlayScene extends Phaser.Scene {
   /** Ponta da arma de wifi na tela (de onde sai o tiro). */
   private muzzle(): { x: number; y: number } {
     const p = this.player;
+    if (p.jetMs > 0 && !p.ducking) {
+      // A boca da arma está em (252, 113) nos dois quadros de voo armado, de 266 × 232.
+      return { x: PLAYER_X + (252 - 266 * .54) * SPRITE_SCALE, y: GROUND_Y - p.y - (232 - 113) * SPRITE_SCALE };
+    }
     return { x: PLAYER_X + 27, y: GROUND_Y - p.y - (p.ducking ? 25 : 43) };
   }
 
@@ -532,7 +903,7 @@ export class PlayScene extends Phaser.Scene {
     const p = this.player;
     const jet = p.jetMs > 0;
     const grounded = onGround(p);
-    const gun = this.run.gunAmmo > 0;
+    const gun = !this.duelo && this.run.gunAmmo > 0;
     this.animT += dt;
 
     const pre = gun ? 'slideg' : 'slide';
@@ -556,23 +927,20 @@ export class PlayScene extends Phaser.Scene {
     } else if (this.getupT > 0 && grounded && !jet) {
       this.getupT -= dt; // levanta: quadros 4 e 5 do GIF
       name = `${pre}_${this.getupT > GETUP_S / 2 ? 4 : 5}`;
-    } else if (jet) name = `fly_${Math.floor(this.animT * (p.thrusting ? 4 : 2.5)) % 2}`; // troca lenta, para não piscar
+    } else if (jet) name = `${gun ? 'flyg' : 'fly'}_${Math.floor(this.animT * (p.thrusting ? 4 : 2.5)) % 2}`; // troca lenta, para não piscar
     else if (!grounded && gun) name = p.vy > 500 ? 'jumpg_1' : p.vy > -150 ? 'jumpg_2' : 'jumpg_3'; // subindo, topo, descendo
     else if (!grounded) name = p.vy > 0 ? 'jump' : 'fall';
     else if (gun && this.landT > 0) name = 'jumpg_0'; // aterrissando agachada
     else if (gun) name = `rung_${Math.floor(this.stride / STRIDE_PX) % 4}`;
     else name = `run_${Math.floor(this.stride / STRIDE_PX) % 4}`;
-    this.sprite.setTexture(`pl_${name}`).setOrigin(SPRITE_ANCHOR[name] ?? 0.5, 1);
+    const textura = `pl_${name}`;
+    if (this.sprite.texture.key !== textura) this.sprite.setTexture(textura).setOrigin(SPRITE_ANCHOR[name] ?? 0.5, 1);
     this.sprite.setScale(SPRITE_SCALE);
 
     const feetY = GROUND_Y - p.y;
     this.sprite.y = feetY;
     const sh = Math.max(0.35, 1 - p.y / 420);
     this.shadow.setScale(sh, sh).setAlpha(0.32 * sh);
-
-    // arma pequena quando o sprite não é o da pose armada
-    const m = this.muzzle();
-    this.gunImg.setVisible(gun && !/^(rung|slideg|jumpg)_/.test(name)).setPosition(m.x - 10, m.y);
 
     // pisca nos últimos segundos do jetpack
     const warn = jet && p.jetMs < JETPACK_WARN_MS;
@@ -616,7 +984,12 @@ export class PlayScene extends Phaser.Scene {
       // o "vapor" do jetpack mata os vírus que encosta (conta como abate, igual ao tiro)
       if (this.state !== 'dead') {
         const hit = this.viruses.findIndex((v) => circlesOverlap(w.img.x, w.img.y, WAVE_HIT_R * esc, v.x, GROUND_Y - v.h, VIRUS_R));
-        if (hit >= 0) this.killVirus(hit);
+        if (hit >= 0) {
+          this.atingirInimigo(hit);
+          w.img.setVisible(false);
+          this.wavePool.push(w.img);
+          this.waves.splice(i, 1);
+        }
       }
     }
   }
@@ -634,6 +1007,25 @@ export class PlayScene extends Phaser.Scene {
     const livre = this.portalX() >= GAME_W + PORTAL_SEM_INIMIGOS;
     this.nextPickupIn -= speed * dt;
     this.nextVirusIn -= speed * dt;
+    const encontro = this.encontros[0];
+    if (encontro && encontro.inicio - this.bgX <= speed * .85) {
+      if (this.bgX < encontro.inicio) return;
+      const velocidadeInimigo = speed + VIRUS_EXTRA_SPEED;
+      const frente = GAME_W + 60;
+      // Um item que anda mais devagar ainda pode estar cruzando o caminho do grupo.
+      const chegada = (frente - PLAYER_X) / velocidadeInimigo;
+      if (this.pickups.some(item => (item.x - PLAYER_X) / speed > chegada - .45)) return;
+      if (this.viruses.some(v => v.x > frente - velocidadeInimigo * .65)) return;
+      const grupo = integrantesDoGrupo(encontro.alturas, speed);
+      const comprimento = grupo[grupo.length - 1]!.deslocamento;
+      this.encontros.shift();
+      if ((this.fimDoPercurso() - this.bgX) / speed < chegada + comprimento / velocidadeInimigo + .4) return;
+      for (const { h, deslocamento } of grupo) this.spawnVirus(h, frente + deslocamento);
+      const respiro = speed * (comprimento / velocidadeInimigo + .85);
+      this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds)) * .5;
+      this.nextPickupIn = Math.max(this.nextPickupIn, respiro);
+      return;
+    }
     if (!livre) return;
     if (this.nextPickupIn <= 0) {
       if (this.clearAtSpawn()) {
@@ -690,16 +1082,17 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private collect(kind: PickupKind): void {
+    this.audio.play('bonus', kind === 'energy' ? 1.12 : 1);
     this.showToast(BARS.find((b) => b.id === (kind === 'router' ? 'jet' : kind))!.nome);
     if (kind === 'router') {
-      giveJetpack(this.player);
+      giveJetpack(this.player, this.melhorias.router);
       // Só a onda de wifi em volta da personagem. Sem pulinho automático: ele jogava a personagem em cima de um
       // inimigo voando e ela morria sem ter apertado nada. Quem decide subir é o jogador (segurar PULAR).
       for (let i = 0; i < 3; i++) this.time.delayedCall(i * 80, () => this.emitWave(this.sprite.x - 14, this.sprite.y - 63));
     } else if (kind === 'energy') {
-      giveEnergy(this.run);
+      giveEnergy(this.run, this.melhorias.energy);
     } else {
-      giveGun(this.run);
+      giveGun(this.run, this.melhorias.gun);
       this.fireTimer = 0;
     }
   }
@@ -722,6 +1115,7 @@ export class PlayScene extends Phaser.Scene {
   private updateGun(dt: number, fire: boolean): void {
     this.fireTimer = Math.max(0, this.fireTimer - dt);
     if (!fire || this.fireTimer > 0 || !useShot(this.run)) return;
+    this.audio.play('laser');
     this.fireTimer = FIRE_COOLDOWN;
     const m = this.muzzle();
     const img = this.add.image(m.x, m.y, 'wifi_wave').setAngle(-90).setScale(0.45).setDepth(DEPTH.shot).setBlendMode(Phaser.BlendModes.ADD);
@@ -735,7 +1129,7 @@ export class PlayScene extends Phaser.Scene {
       s.img.setPosition(s.x, s.y).setScale(0.45 + (s.x - PLAYER_X) / 2400);
       const hit = this.viruses.findIndex((v) => circlesOverlap(s.x, s.y, SHOT_R, v.x, GROUND_Y - v.h, VIRUS_R));
       if (hit >= 0) {
-        this.killVirus(hit);
+        this.atingirInimigo(hit, danoArma(this.melhorias.gun));
         s.img.destroy();
         this.shots.splice(i, 1);
       } else if (s.x > GAME_W + 60) {
@@ -747,18 +1141,16 @@ export class PlayScene extends Phaser.Scene {
 
   // ---- vírus ----------------------------------------------------------------------------------------------------------
 
-  private spawnVirus(): void {
-    const h = nextVirusHeight(this.rng);
-    const x = GAME_W + 60;
+  private spawnVirus(h = nextVirusHeight(this.rng), x = GAME_W + 60): void {
     // Na altura de pular vem um inimigo de chão; na de abaixar, um que flutua
     const chao = h === VIRUS_LOW;
-    const opcoes = ENEMIES.filter((e) => e.chao === chao);
+    const opcoes = chao ? TERRESTRES : AEREOS;
     const e = opcoes[Math.floor(this.rng() * opcoes.length)]!;
     const img = this.add.sprite(x, GROUND_Y - h, e.key).setScale(ENEMY_SCALE).setDepth(DEPTH.virus).setFlipX(e.virar);
     img.play({ key: e.key, startFrame: Math.floor(this.rng() * 4) });
     // sombra no chão, como a da personagem: sem ela o inimigo parece flutuar (a do que voa é menor e mais fraca)
     const sombra = this.add.ellipse(x, GROUND_Y + 3, chao ? 72 : 46, chao ? 14 : 9, 0x000000, chao ? 0.42 : 0.2).setDepth(DEPTH.shadow);
-    this.viruses.push({ x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
+    this.viruses.push({ vida: 1 + this.chefes, x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
   }
 
   private updateViruses(speed: number, dt: number): void {
@@ -773,8 +1165,10 @@ export class PlayScene extends Phaser.Scene {
       if (v.chao) v.img.setPosition(v.x, GROUND_Y - v.h + v.pisar); // no chão: só anda (a animação do GIF já mexe as patas)
       else v.img.setPosition(v.x, GROUND_Y - v.h + Math.sin(this.seconds * 5 + v.phase) * 3).setAngle(Math.sin(this.seconds * 3 + v.phase) * 6);
       if (circleHitsBox(v.x, v.h, VIRUS_HIT_R, box)) {
-        this.die();
-        return;
+        if (!this.absorverImpacto()) {
+          this.die(v.img.texture.key);
+          return;
+        }
       }
       if (v.x < -100) {
         v.img.destroy();
@@ -784,8 +1178,15 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private killVirus(i: number): void {
+  private atingirInimigo(i: number, dano = 1): void {
     const v = this.viruses[i]!;
+    v.vida -= dano;
+    if (v.vida > 0) {
+      v.img.setTintFill(0xffd49b);
+      this.time.delayedCall(85, () => { if (v.img.active) v.img.clearTint(); });
+      return;
+    }
+    this.audio.play('abate');
     const pts = addKill(this.run);
     this.viruses.splice(i, 1);
     v.img.stop();
@@ -805,15 +1206,37 @@ export class PlayScene extends Phaser.Scene {
     return scoreOf(this.run);
   }
 
-  private die(): void {
+  private readonly absorverImpacto = (): boolean => {
+    if (this.protecaoRestante > 0) return true;
+    if ((this.duelo ? this.jetReservado : this.player.jetMs) > 0) {
+      this.jetReservado = this.player.jetMs = 0;
+      this.player.thrusting = false;
+      this.audio.jet(false, 1);
+    } else if (this.melhorias.vida > 0) {
+      this.melhorias.vida--;
+    } else {
+      return false;
+    }
+    this.protecaoRestante = .85;
+    this.sprite.setTint(0xffa6b8);
+    this.cameras.main.shake(100, .003);
+    this.updateHud();
+    return true;
+  };
+
+  private die(inimigo: string): void {
     if (this.state === 'dead') return;
     this.state = 'dead';
+    this.animacaoLetreiro?.stop();
+    this.letreiro.setVisible(false);
+    this.orla?.pausar();
+    this.audio.pause();
+    this.audio.play('derrota');
     this.toggleHelp(false);
     this.gestos.clear();
     this.jumpPointers.clear();
     this.duckPointers.clear();
     this.sprite.setTint(0xff5a5a).setAlpha(1);
-    this.gunImg.setVisible(false);
     this.cameras.main.shake(250, 0.012);
     this.updateHud();
     this.bridge.sendGameOver({
@@ -822,14 +1245,25 @@ export class PlayScene extends Phaser.Scene {
       durationMs: Math.round(this.seconds * 1000),
       meta: { kills: this.run.kills, distanceM: distanceM(this.run) },
     });
-    this.time.delayedCall(600, () => this.showGameOver());
+    const arte = 'derrota_' + inimigo;
+    if (!this.textures.exists(arte)) {
+      this.load.image(arte, 'img/derrotas/' + inimigo + '.webp');
+      if (!this.load.isLoading()) this.load.start();
+    }
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.textures.exists(arte)) this.textures.remove(arte);
+    });
+    this.time.delayedCall(600, () => this.showGameOver(inimigo));
   }
 
-  private showGameOver(): void {
+  private showGameOver(inimigo: string): void {
     this.overShown = true;
     // Tela padrão dos jogos Flix (fliperama). O botão de recomeçar é sempre o do jogo; a mensagem `restart` do hub continua valendo.
     const k = this.run.kills;
+    const arte = 'derrota_' + inimigo;
+    const ilustracao = this.textures.exists(arte) ? this.add.image(0, 0, arte) : this.add.image(0, 0, this.textures.exists('pose_' + inimigo) ? 'pose_' + inimigo : inimigo);
     telaFimDeJogo(this, {
+      ilustracaoDireita: ilustracao,
       largura: GAME_W,
       altura: GAME_H,
       pontos: this.score,
@@ -838,6 +1272,19 @@ export class PlayScene extends Phaser.Scene {
       depth: DEPTH.over,
       onReiniciar: () => this.goMenu(),
     });
+    if (this.textures.exists(arte)) {
+      apoiarDerrota(this, ilustracao, inimigo);
+    } else {
+      // Em rede lenta, o placar e o reinício ficam disponíveis enquanto a arte chega.
+      const evento = 'filecomplete-image-' + arte;
+      const aplicar = () => {
+        ilustracao.setTexture(arte);
+        ilustracao.setScale(Math.min(GAME_W * .44 / ilustracao.width, GAME_H * .76 / ilustracao.height));
+        apoiarDerrota(this, ilustracao, inimigo);
+      };
+      this.load.once(evento, aplicar);
+      ilustracao.once(Phaser.GameObjects.Events.DESTROY, () => this.load.off(evento, aplicar));
+    }
   }
 
   // ---- HUD ----------------------------------------------------------------------------------------------------------
@@ -847,13 +1294,15 @@ export class PlayScene extends Phaser.Scene {
     this.hudScore.setText(String(this.score).padStart(4, '0')); // o x3 da energia aparece na barra dela
     this.hudMult.setVisible(false); // o x3 agora aparece na barra da energia
     this.hudKills.setText(String(r.kills));
+    const vidas = this.melhorias.vida;
+    this.hudVidas.setVisible(vidas > 0).setText(vidas <= 3 ? '♥'.repeat(vidas) : '♥ ×' + vidas);
     this.hudDist.setText(`${distanceM(r)} m`);
-    this.fireBtn.setVisible(r.gunAmmo > 0);
+    this.fireBtn.setVisible(this.state === 'playing' && !this.duelo && r.gunAmmo > 0);
 
     const left: Record<BarId, { ms: number; max: number }> = {
-      jet: { ms: this.player.jetMs, max: JETPACK_MS },
-      energy: { ms: r.energyMs, max: ENERGY_MS },
-      gun: { ms: r.gunAmmo, max: GUN_SHOTS },
+      jet: { ms: this.duelo ? this.jetReservado : this.player.jetMs, max: cargaJet(this.melhorias.router) },
+      energy: { ms: r.energyMs, max: cargaEnergia(this.melhorias.energy) },
+      gun: { ms: r.gunAmmo, max: cargaArma(this.melhorias.gun) },
     };
     let row = 0;
     for (const b of this.bars) {
@@ -866,21 +1315,27 @@ export class PlayScene extends Phaser.Scene {
       const segundos = Math.ceil(info.ms / 1000);
       b.icon.setY(y);
       b.label.setY(y).setText(b.id === 'gun' ? `${info.ms} ${info.ms === 1 ? 'TIRO' : 'TIROS'}` : b.id === 'energy' ? `x3 · ${segundos}s` : `${segundos}s`);
-      const cheios = Math.ceil((info.ms / info.max) * GOMOS);
+      if (b.id === 'jet' && this.duelo) b.label.setText('PROTEÇÃO');
+      const total = b.id === 'gun' ? info.max : GOMOS;
+      const cheios = b.id === 'gun' ? info.ms : Math.ceil(info.ms / info.max * total);
       const warn = info.ms < (b.id === 'jet' ? JETPACK_WARN_MS : b.id === 'gun' ? 3 : 2000) && Math.floor(this.animT * 8) % 2 === 0;
-      const desenho = `${y}|${cheios}|${warn}`;
+      const desenho = `${y}|${cheios}|${total}|${warn}`;
       if (desenho === b.desenho) continue; // só redesenha quando muda
       b.desenho = desenho;
       const cor = warn ? 0xff4a5a : BARS.find((x) => x.id === b.id)!.color;
       const g = b.g.clear();
       g.fillStyle(0x0b1530, 1).fillRect(BAR_X - 3, y - 9, BAR_W + 6, 18); // contorno
-      for (let i = 0; i < GOMOS; i++) {
-        const x = BAR_X + i * (GOMO_W + GOMO_GAP);
-        if (i < cheios) {
-          g.fillStyle(cor, 1).fillRect(x, y - 6, GOMO_W, 12);
-          g.fillStyle(0xffffff, 0.35).fillRect(x, y - 6, GOMO_W, 3); // brilho em cima do gomo
-        } else {
-          g.fillStyle(0x2a3550, 1).fillRect(x, y - 6, GOMO_W, 12);
+      if (total > BAR_W / 3) {
+        // Em partidas longas o contador numérico continua exato, mesmo sem espaço para uma divisão por tiro.
+        g.fillStyle(0x2a3550).fillRect(BAR_X, y - 6, BAR_W, 12);
+        g.fillStyle(cor).fillRect(BAR_X, y - 6, BAR_W * cheios / total, 12);
+      } else {
+        const passo = (BAR_W + GOMO_GAP) / total;
+        const gap = Math.min(GOMO_GAP, passo / 3);
+        for (let i = 0; i < total; i++) {
+          const x = BAR_X + i * passo;
+          g.fillStyle(i < cheios ? cor : 0x2a3550).fillRect(x, y - 6, passo - gap, 12);
+          if (i < cheios) g.fillStyle(0xffffff, .35).fillRect(x, y - 6, passo - gap, 3);
         }
       }
     }

@@ -26,6 +26,8 @@ export interface Entrada {
   pulo: boolean;
   /** true só no passo em que o botão foi apertado */
   puloApertado: boolean;
+  /** botão do Impulso apertado neste passo */
+  impulso?: boolean;
 }
 
 export const SEM_ENTRADA: Entrada = { esq: false, dir: false, cima: false, baixo: false, pulo: false, puloApertado: false };
@@ -43,17 +45,21 @@ export interface Corpo {
   buffer: number;
   pulando: boolean;
   /** preso no cabo: âncora, comprimento (atual e desejado), ângulo a partir da vertical e velocidade angular */
-  cabo: { ax: number; ay: number; l: number; alvo: number; ang: number; w: number } | null;
+  cabo: { ax: number; ay: number; l: number; alvo: number; ang: number; w: number; primeiro: boolean } | null;
   /** velocidade horizontal herdada do balanço, até pousar */
   impulso: number;
   /** passos até poder agarrar de novo */
   folga: number;
   /** já usou o pulo extra desde a última vez no chão */
   repicou: boolean;
+  /** passos que faltam do Impulso (avanço reto, sem gravidade) */
+  dash: number;
+  /** já usou o Impulso desde a última vez no chão */
+  dashou: boolean;
 }
 
 export function novoCorpo(x: number, y: number): Corpo {
-  return { x, y, vx: 0, vy: 0, lado: 1, noChao: false, naEscada: false, coyote: 0, buffer: 0, pulando: false, cabo: null, impulso: 0, folga: 0, repicou: false };
+  return { x, y, vx: 0, vy: 0, lado: 1, noChao: false, naEscada: false, coyote: 0, buffer: 0, pulando: false, cabo: null, impulso: 0, folga: 0, repicou: false, dash: 0, dashou: false };
 }
 
 export function sala(id: string): RoomDef {
@@ -74,23 +80,40 @@ const vazada = (s: RoomDef, col: number, lin: number): boolean =>
 
 const colunas = (x: number, w: number): [number, number] => [Math.floor((x - w / 2) / T), Math.floor((x + w / 2 - 0.001) / T)];
 
-export function cabe(s: RoomDef, x: number, y: number, w = LARGURA, h = ALTURA): boolean {
+export function cabe(s: RoomDef, x: number, y: number, w = LARGURA, h = ALTURA, quebra = false): boolean {
   const [c0, c1] = colunas(x, w);
   for (let l = Math.floor((y - h) / T); l <= Math.floor((y - 0.001) / T); l++)
-    for (let c = c0; c <= c1; c++) if (solido(s, c, l)) return false;
+    for (let c = c0; c <= c1; c++) if (solido(s, c, l) && !(quebra && letra(s, c, l) === 'X')) return false;
   return true;
 }
 
+/** Tiles de parede rachada que o corpo está ocupando. */
+export function rachadasNoCorpo(s: RoomDef, c: { x: number; y: number }): [number, number][] {
+  const [c0, c1] = colunas(c.x, LARGURA);
+  const out: [number, number][] = [];
+  for (let l = Math.floor((c.y - ALTURA) / T); l <= Math.floor((c.y - 0.001) / T); l++)
+    for (let col = c0; col <= c1; col++) if (letra(s, col, l) === 'X') out.push([col, l]);
+  return out;
+}
+
+/** A sala sem as paredes rachadas que já foram quebradas. */
+export function semRachadas(s: RoomDef, quebradas: [number, number][]): RoomDef {
+  if (!quebradas.length) return s;
+  const tiles = s.tiles.map((linha, lin) =>
+    [...linha].map((c, col) => (c === 'X' && quebradas.some(([qc, ql]) => qc === col && ql === lin) ? ' ' : c)).join(''));
+  return { ...s, tiles };
+}
+
 /** Move na horizontal, encostando na parede. Devolve true se bateu. */
-export function moverX(s: RoomDef, c: { x: number; y: number }, dx: number, w = LARGURA, h = ALTURA): boolean {
+export function moverX(s: RoomDef, c: { x: number; y: number }, dx: number, w = LARGURA, h = ALTURA, quebra = false): boolean {
   if (dx === 0) return false;
   const nx = c.x + dx;
-  if (cabe(s, nx, c.y, w, h)) {
+  if (cabe(s, nx, c.y, w, h, quebra)) {
     c.x = nx;
     return false;
   }
   const borda = dx > 0 ? Math.floor((nx + w / 2) / T) * T - w / 2 : Math.ceil((nx - w / 2) / T) * T + w / 2;
-  if (cabe(s, borda, c.y, w, h)) c.x = borda;
+  if (cabe(s, borda, c.y, w, h, quebra)) c.x = borda;
   return true;
 }
 
@@ -143,13 +166,22 @@ export interface Passo {
   pulou: boolean;
   pousou: boolean;
   agarrou: boolean;
+  impulsou: boolean;
+  /** paredes rachadas atravessadas pelo Impulso neste passo (a partida tira da sala) */
+  rachadas: [number, number][];
 }
 
 export interface Habilidades {
   gancho: boolean;
   /** pulo extra no ar */
   repique?: boolean;
+  /** avanço rápido de 4 tiles, que quebra parede rachada */
+  impulso?: boolean;
 }
+
+/** Impulso: 4 tiles em 12 passos (0,2 s), reto e sem gravidade */
+export const DASH_PASSOS = 12;
+export const DASH_VEL = (4 * 16) / (DASH_PASSOS / 60);
 
 /** passos de cada metade do relógio (1,5 s) e do aviso antes da troca (0,5 s) */
 export const RELOGIO = 90;
@@ -179,6 +211,38 @@ export function ventos(s: RoomDef): { x0: number; x1: number; y0: number; y1: nu
     });
 }
 
+/** px/s de empurrão por ponto de força do vento da sala */
+export const VENTO_FORCA = 22;
+/** as bandeirolas avisam 1 s antes da rajada */
+export const AVISO_VENTO = 60;
+
+/** Vento da sala neste passo: lado do sopro agora e lado da próxima rajada, se ela começa em menos de 1 s. */
+export function ventoAgora(s: RoomDef, passos: number, ladoChefe: -1 | 0 | 1 = 0): { lado: -1 | 0 | 1; aviso: -1 | 0 | 1; forca: number } {
+  const v = s.vento;
+  if (!v) return { lado: 0, aviso: 0, forca: 0 };
+  if (v.chefe) return { lado: ladoChefe, aviso: 0, forca: v.forca };
+  const total = v.trechos.reduce((a, [, seg]) => a + Math.round(seg * 60), 0);
+  let t = passos % total;
+  for (let i = 0; i < v.trechos.length; i++) {
+    const [lado, seg] = v.trechos[i]!;
+    const n = Math.round(seg * 60);
+    if (t < n) {
+      const prox = v.trechos[(i + 1) % v.trechos.length]![0];
+      const aviso = prox !== 0 && prox !== lado && n - t <= AVISO_VENTO ? prox : 0;
+      return { lado, aviso, forca: v.forca };
+    }
+    t -= n;
+  }
+  return { lado: 0, aviso: 0, forca: v.forca };
+}
+
+/** Empurra a heroína com o vento da sala (no cabo, na escada e durante o Impulso ela não sai do lugar). */
+export function soprarVento(s: RoomDef, c: Corpo, passos: number, ladoChefe: -1 | 0 | 1 = 0): void {
+  if (c.naEscada || c.cabo || c.dash > 0) return;
+  const v = ventoAgora(s, passos, ladoChefe);
+  if (v.lado) moverX(s, c, v.lado * v.forca * VENTO_FORCA * DT);
+}
+
 export function soprar(s: RoomDef, faixas: ReturnType<typeof ventos>, c: Corpo): void {
   if (c.naEscada || c.cabo) return;
   if (faixas.some((f) => c.x > f.x0 && c.x < f.x1 && c.y > f.y0 && c.y - ALTURA / 2 < f.y1)) moverX(s, c, -VENTO * DT);
@@ -190,6 +254,14 @@ export const ALCANCE_GANCHO = 92;
 const PEITO = 14;
 /** amplitude mínima do balanço: garante que dá para atravessar sem pegar embalo */
 const AMPLITUDE = 1.0;
+/** Depois do primeiro embalo o balanço perde força e volta para baixo da âncora (por segundo). */
+export const ATRITO_CABO = 3;
+/** Atrito menor enquanto a jogadora balança com as setas: assim o balanço cresce. */
+export const ATRITO_BALANCANDO = 0.6;
+/** Aceleração das setas no balanço (rad/s²), só a favor do movimento. */
+export const BALANCO = 5;
+/** Velocidade no cabo que conta como força máxima ao soltar (px/s). */
+export const FORCA_MAX = 250;
 
 /** Âncora mais próxima que dá para agarrar daqui (acima do corpo e dentro do alcance). */
 export function ganchoAoAlcance(s: RoomDef, c: { x: number; y: number }): { ax: number; ay: number } | null {
@@ -219,8 +291,10 @@ function agarrar(s: RoomDef, c: Corpo, a: { ax: number; ay: number }): void {
   const ang = Math.atan2(dx, dy);
   const falta = Math.cos(Math.min(Math.abs(ang), AMPLITUDE)) - Math.cos(AMPLITUDE);
   const minimo = Math.sqrt(Math.max(0, ((2 * GRAVIDADE) / alvo) * falta));
-  c.cabo = { ...a, l, alvo, ang, w: c.lado * Math.max(minimo, 1) };
+  c.cabo = { ...a, l, alvo, ang, w: c.lado * Math.max(minimo, 1), primeiro: true };
   c.repicou = false;
+  c.dashou = false;
+  c.dash = 0;
   c.vx = c.vy = 0;
   c.pulando = false;
   c.buffer = c.coyote = c.impulso = 0;
@@ -229,11 +303,11 @@ function agarrar(s: RoomDef, c: Corpo, a: { ax: number; ay: number }): void {
 function soltar(c: Corpo): void {
   const k = c.cabo!;
   const dir = Math.abs(k.w) > 0.6 ? Math.sign(k.w) : c.lado;
-  const vx = k.l * k.w * Math.cos(k.ang);
   const vy = -k.l * k.w * Math.sin(k.ang);
-  // soltar dá um embalo extra (uns 2 tiles a mais)
-  c.impulso = dir * Math.max(120, Math.min(190, Math.abs(vx)));
-  c.vy = Math.max(-290, Math.min(0, vy) - 180);
+  // quanto mais força acumulada no balanço, mais longe vai o salto; parada embaixo da âncora, é só um pulinho
+  const forca = Math.min(1, Math.abs(k.l * k.w) / FORCA_MAX);
+  c.impulso = dir * (60 + 200 * forca);
+  c.vy = Math.max(-290, Math.min(0, vy) - (80 + 140 * forca));
   c.lado = dir > 0 ? 1 : -1;
   c.cabo = null;
   c.folga = 14;
@@ -246,12 +320,19 @@ function balancar(s: RoomDef, c: Corpo, e: Entrada, eixo: number): void {
     return;
   }
   k.l += Math.max(-90 * DT, Math.min(90 * DT, k.alvo - k.l));
-  k.w += (-(GRAVIDADE / k.l) * Math.sin(k.ang) + eixo * 3) * DT;
+  // as setas só empurram a favor do movimento (ou para começar, quando está quase parada)
+  const balancando = eixo !== 0 && (Math.abs(k.w) < 0.4 || Math.sign(eixo) === Math.sign(k.w));
+  const antes = k.w;
+  k.w += (-(GRAVIDADE / k.l) * Math.sin(k.ang) + (balancando ? eixo * BALANCO : 0)) * DT;
+  // o primeiro embalo leva ao outro lado sem perder força; depois o balanço morre, a não ser que se balance
+  if (!k.primeiro) k.w -= k.w * (balancando ? ATRITO_BALANCANDO : ATRITO_CABO) * DT;
+  else if (antes * k.w <= 0) k.primeiro = false;
   k.w = Math.max(-6, Math.min(6, k.w));
   let ang = k.ang + k.w * DT;
   if (Math.abs(ang) > 1.3) {
     ang = Math.sign(ang) * 1.3;
     k.w = 0;
+    k.primeiro = false;
   }
   const x = k.ax + k.l * Math.sin(ang);
   const y = k.ay + k.l * Math.cos(ang) + PEITO;
@@ -265,13 +346,30 @@ function balancar(s: RoomDef, c: Corpo, e: Entrada, eixo: number): void {
 
 /** Um passo (1/60 s) do corpo da heroína. */
 export function passoCorpo(s: RoomDef, c: Corpo, e: Entrada, hab: Habilidades = { gancho: false }): Passo {
-  const r: Passo = { pulou: false, pousou: false, agarrou: false };
+  const r: Passo = { pulou: false, pousou: false, agarrou: false, impulsou: false, rachadas: [] };
   const eixo = (e.dir ? 1 : 0) - (e.esq ? 1 : 0);
   if (c.cabo) {
     balancar(s, c, e, eixo);
     return r;
   }
-  if (eixo !== 0) c.lado = eixo > 0 ? 1 : -1;
+  if (eixo !== 0 && c.dash === 0) c.lado = eixo > 0 ? 1 : -1;
+  // Impulso: uma vez por pulo (no chão, de novo a cada pouso); vai reto para o lado em que ela olha
+  if (hab.impulso && e.impulso && c.dash === 0 && !c.naEscada && !c.dashou) {
+    c.dash = DASH_PASSOS;
+    c.dashou = true;
+    c.impulso = 0;
+    c.pulando = false;
+    r.impulsou = true;
+  }
+  if (c.dash > 0) {
+    c.dash--;
+    c.vy = 0;
+    c.noChao = false;
+    c.coyote = 0;
+    if (moverX(s, c, c.lado * DASH_VEL * DT, LARGURA, ALTURA, true)) c.dash = 0;
+    r.rachadas = rachadasNoCorpo(s, c);
+    return r;
+  }
   c.buffer = e.puloApertado ? BUFFER : Math.max(0, c.buffer - 1);
   if (c.folga > 0) c.folga--;
   // no ar, apertar o pulo perto de uma âncora lança o cabo (segurar para ficar pendurada)
@@ -301,6 +399,7 @@ export function passoCorpo(s: RoomDef, c: Corpo, e: Entrada, hab: Habilidades = 
       c.vx = c.vy = 0;
       c.pulando = false;
       c.repicou = false;
+      c.dashou = false;
     }
   }
 
@@ -378,6 +477,7 @@ export function passoCorpo(s: RoomDef, c: Corpo, e: Entrada, hab: Habilidades = 
     c.vy = 0;
     c.impulso = 0;
     c.repicou = false;
+    c.dashou = false;
     c.coyote = COYOTE;
   } else {
     if (bateu === 'teto') c.vy = 0;
