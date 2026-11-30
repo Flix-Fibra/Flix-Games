@@ -18,6 +18,10 @@ body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit;color:inherit}
+/* Campos com letra de 16 px ou mais: o Safari do iPhone amplia a página ao tocar num campo com letra menor e não
+   desfaz o zoom quando o teclado fecha (a pessoa precisa tocar na tela). Vale para todo campo novo; quem definir
+   outro tamanho num campo de texto não deve ficar abaixo de 16 px. */
+input,select,textarea{font-size:16px}
 button{cursor:pointer}
 svg{width:20px;height:20px;fill:currentColor;flex:none}
 :focus-visible{outline:3px solid rgba(var(--red-rgb),.45);outline-offset:2px}
@@ -350,7 +354,7 @@ main{position:relative;z-index:2;max-width:1550px;margin:0 auto;padding:4px 16px
 .gx-grupo-linha{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 16px;font-size:15px;color:var(--ink)}
 .gx-grupo-linha+.gx-grupo-linha::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--line)}
 .gx-grupo-linha>span:first-child{flex:none;width:92px}
-.gx-grupo-linha input{flex:1;min-width:0;height:44px;padding:0;border:0;background:none;font-size:15px;color:var(--ink);outline:none}
+.gx-grupo-linha input{flex:1;min-width:0;height:44px;padding:0;border:0;background:none;font-size:16px;color:var(--ink);outline:none}
 .gx-grupo-linha input::placeholder{color:var(--muted);opacity:.75}
 .gx-grupo-linha:focus-within{box-shadow:inset 3px 0 0 var(--red)} /* linha em edição marcada à esquerda */
 .gx-grupo-nota{margin:8px 16px 0;font-size:12.5px;line-height:1.4;color:var(--muted);text-wrap:pretty}
@@ -445,7 +449,13 @@ main{padding-bottom:16px}
 .gx-av{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 .gx-av .gx-jogo-barra{background:transparent;color:var(--ink)}
 .gx-av .gx-jogo-btn{background:var(--hover);color:var(--ink)}
-.gx-av-corpo{flex:1;overflow-y:auto;display:grid;align-content:start;gap:12px;padding:0 16px 16px}
+/* minmax(0,1fr): a coluna do celular tem a largura da tela. Sem isso, a grade cresce até o conteúdo mais largo
+   (fileira de abas, grade de visuais) e a tela toda fica mais larga que o aparelho, com o boneco fora do centro. */
+.gx-av-corpo{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);
+  align-content:start;gap:12px;padding:0 16px 16px}
+.gx-av-painel{min-width:0}
+/* abas de ponta a ponta no celular, rolando de lado; a margem é a do editor (16 px), não a da página (--pad) */
+.gx-av .gx-filtro-jogos{margin-inline:-16px;padding-inline:16px}
 .gx-av-palco{position:relative;display:grid;justify-items:center;align-content:start;align-self:start;gap:10px;padding:14px 0 6px;border-radius:24px;
   background:radial-gradient(70% 70% at 50% 40%,rgba(var(--red-rgb),.18),transparent 70%)}
 .gx-av-previa{display:block}
@@ -463,6 +473,7 @@ main{padding-bottom:16px}
 @media (min-width:900px){
   .gx-av-corpo{grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:28px;padding:0 32px 24px;max-width:1100px;margin:0 auto;width:100%}
   .gx-av-palco{position:sticky;top:0}
+  .gx-av .gx-filtro-jogos{margin-inline:0;padding-inline:0}
   .gx-av-rodape{grid-template-columns:auto auto;justify-content:end}
 }
 
@@ -734,7 +745,7 @@ header{padding-bottom:1px} /* a linha de 1 px (transparente no topo, visível ao
 
 /* Campos de formulário como no site: brancos, borda #E5E5EA, cantos de 12 px, 15 px */
 :root:not([data-theme=dark]) .perfil-form input:not([type=checkbox]),
-:root:not([data-theme=dark]) .gx-quem-novo input:not([type=checkbox]){background:#FFFFFF;border:1px solid #E5E5EA;border-radius:12px;font-size:15px;color:#1D1D1F}
+:root:not([data-theme=dark]) .gx-quem-novo input:not([type=checkbox]){background:#FFFFFF;border:1px solid #E5E5EA;border-radius:12px;font-size:16px;color:#1D1D1F}
 
 /* Texto de apoio na cor secundária do site (em vez de transparência) */
 :root:not([data-theme=dark]) .gx-hero-desc,
@@ -954,14 +965,14 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
 .pf-acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(320px,100%)}
 .pf-acoes .btn{min-height:42px;border-radius:12px}
 .pf-acoes .pf-larga{grid-column:1/-1}
-.pf-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;max-width:560px}
+.pf-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;max-width:560px} /* 3 por linha a partir de 320 px */
 .pf-op{display:grid;justify-items:center;gap:6px;padding:10px 8px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;transition:border-color .2s,box-shadow .2s}
 .pf-op img,.pf-mini-vazio{display:block;width:72px;height:72px;image-rendering:pixelated;border-radius:12px;background:rgba(127,127,127,.12)}
 .pf-op.ativo{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 /* Opção "sem avatar": o mesmo ícone de pessoa do Início, na miniatura e na prévia grande */
 .pf-mini-sem{display:grid;place-items:center;color:var(--muted)}
 .pf-mini-sem svg{width:44%;height:44%}
-.pf-sem{display:grid;place-items:center;width:220px;max-width:100%;aspect-ratio:1;border-radius:32px;background:rgba(127,127,127,.12);color:var(--muted)}
+.pf-sem{display:grid;place-items:center;width:clamp(140px,26svh,220px);max-width:100%;aspect-ratio:1;border-radius:32px;background:rgba(127,127,127,.12);color:var(--muted)}
 .pf-sem svg{width:42%;height:42%}
 .pf-op:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 /* Tom de pele: bolinhas de 44px (toque confortável no celular); o nome fica para leitor de tela e no title */
@@ -1065,7 +1076,7 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
   border-radius:18px;border:1px solid var(--line);background:#FFFFFF;box-shadow:0 18px 48px rgba(0,0,0,.18)}
 :root[data-theme=dark] .gx-seletor-painel{background:#25272B;box-shadow:0 18px 48px rgba(0,0,0,.5)}
 .gx-busca.gx-seletor-busca{max-width:none;height:40px;margin:0 0 6px;padding:0 14px;background:var(--bg)}
-.gx-seletor-busca input{font-size:15px}
+.gx-seletor-busca input{font-size:16px} /* 16 px: sem zoom no iPhone */
 .gx-seletor-lista{list-style:none;margin:0;padding:0;max-height:min(340px,55vh);overflow-y:auto;overscroll-behavior:contain;outline:none}
 .gx-seletor-opcao{display:grid;grid-template-columns:36px minmax(0,1fr) 18px;align-items:center;gap:10px;padding:6px 8px;border-radius:12px;cursor:pointer}
 .gx-seletor-opcao.destaque{background:var(--hover)}
@@ -1080,7 +1091,7 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
 
 .gx-temporada{display:inline-flex;align-items:center;gap:10px;margin-bottom:var(--s3);font-size:14px;color:var(--muted)}
 .gx-temporada select{min-height:40px;padding:0 36px 0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);
-  font-weight:600;font-size:14px;cursor:pointer;appearance:none;-webkit-appearance:none;
+  font-weight:600;font-size:16px; /* 16 px: sem zoom no iPhone */cursor:pointer;appearance:none;-webkit-appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
 

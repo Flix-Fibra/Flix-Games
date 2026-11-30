@@ -12,8 +12,11 @@ import { Segredo } from '../Segredo';
 
 const sortear = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)]!;
 
-/** Personagem desenhado num canvas ampliado sem borrar (1 pixel da arte = vários pixels da tela). */
-export function PreviaPersonagem({ personagem, altura = 340 }: { personagem: PersonagemFlix; altura?: number }) {
+/**
+ * Personagem desenhado num canvas ampliado sem borrar (1 pixel da arte = vários pixels da tela).
+ * `altura`: em px, ou uma medida de CSS (ex.: clamp(...)) para acompanhar a tela; a largura segue a proporção da arte.
+ */
+export function PreviaPersonagem({ personagem, altura = 340 }: { personagem: PersonagemFlix; altura?: number | string }) {
   const tela = useRef<HTMLCanvasElement>(null);
   const [cat, setCat] = useState<Catalogo | null>(null);
   useEffect(() => { void carregarCatalogo().then(setCat).catch(() => {}); }, []);
@@ -28,7 +31,7 @@ export function PreviaPersonagem({ personagem, altura = 340 }: { personagem: Per
   if (foto) return <img className="pf-foto" src={foto} alt="Seu personagem" style={{ height: altura }} draggable={false} />;
   const [w, h] = cat.tamanho;
   return <canvas ref={tela} width={w} height={h} className="pf-previa" role="img" aria-label="Seu personagem"
-    style={{ height: altura, width: (altura * w) / h }} />;
+    style={{ height: altura, width: typeof altura === 'number' ? (altura * w) / h : 'auto' }} />;
 }
 
 /** Miniatura do rosto de um personagem, para os botões de escolha. */
@@ -44,6 +47,9 @@ function Mini({ p }: { p: PersonagemFlix }) {
 }
 
 interface Props { perfil: Perfil; onSalvo: (p: Perfil) => void; onFechar: () => void }
+
+/** Boneco do editor: até 340 px, menor em tela baixa (celular pequeno), para sobrar espaço para as opções. */
+const ALTURA_PREVIA = 'clamp(170px, 36svh, 340px)';
 
 export function EditorPersonagem({ perfil, onSalvo, onFechar }: Props) {
   const avisar = useAviso();
@@ -131,7 +137,7 @@ export function EditorPersonagem({ perfil, onSalvo, onFechar }: Props) {
         <div className="gx-av-palco pf-palco">
           {sem
             ? <div className="pf-sem" role="img" aria-label="Sem avatar"><Pessoa /></div>
-            : p ? <PreviaPersonagem personagem={p} /> : <p className="perfil-dica">Carregando…</p>}
+            : p ? <PreviaPersonagem personagem={p} altura={ALTURA_PREVIA} /> : <p className="perfil-dica">Carregando…</p>}
           <div className="pf-acoes">
             <button type="button" className="btn light" onClick={aleatorio} disabled={!p}>🎲 Aleatório</button>
             <button type="button" className="btn light" onClick={exportar} disabled={!p || sem}>Baixar imagem</button>
