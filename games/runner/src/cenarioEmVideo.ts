@@ -55,7 +55,7 @@ export class CenarioEmVideo {
       const textura = this.filme.videoTexture;
       if (textura && scene.textures.exists(textura.key)) scene.textures.remove(textura.key);
     });
-    this.filme.loadURL('img/cenarios/' + filmes[estado][0], true);
+    this.filme.loadURL('img/cenarios/' + filmes[estado][0], true, 'anonymous');
   }
 
   posicionar(progresso: number, velocidade: number, percorrer: boolean): void {
@@ -117,7 +117,7 @@ export class CenarioEmVideo {
       const key = clip.videoTexture?.key;
       if (key && textures.exists(key)) textures.remove(key);
     });
-    clip.loadURL('img/cenarios/' + pasta + '/portal-' + lado + '.mp4', true).play(true);
+    clip.loadURL('img/cenarios/' + pasta + '/portal-' + lado + '.mp4', true, 'anonymous').play(true);
   }
 
   private fecharPortal(): void {

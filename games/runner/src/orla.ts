@@ -177,7 +177,7 @@ export class CenarioPanoramico {
       const key = this.filme.videoTexture?.key;
       if (key && scene.textures.exists(key)) scene.textures.remove(key);
     });
-    this.filme.loadURL('img/cenarios/' + diretorios[estado] + '/' + formato.arquivo, true);
+    this.filme.loadURL('img/cenarios/' + diretorios[estado] + '/' + formato.arquivo, true, 'anonymous');
     this.filme.setLoop(true);
     if (this.filme.video) this.filme.video.autoplay = false;
     this.pausar();
