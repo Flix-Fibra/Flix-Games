@@ -197,6 +197,13 @@ def test_pontuacao_fora_da_faixa_e_rejeitada(app_ativo):
     assert r == {"aceita": False, "motivo": "pontuação fora da faixa do jogo"}
 
 
+def test_runner_aceita_mais_de_um_milhao(app_ativo):
+    # G01: pontos = distância x vírus abatidos; o teto antigo de 1.000.000 recusava partidas boas (migração 012)
+    c, _ = com_perfil(app_ativo, "Corredora")
+    r = _jogar(c, "g01", pontos=1_500_000, duracao_ms=3500, espera=1.6)
+    assert r["aceita"] is True and r["melhor"] == 1_500_000
+
+
 def test_duracao_maior_que_o_tempo_real_e_rejeitada(app_ativo):
     c, _ = com_perfil(app_ativo, "Apressado")
     r = _jogar(c, "g02", pontos=10, duracao_ms=60_000)  # diz 60 s, mas passou menos de 1 s
