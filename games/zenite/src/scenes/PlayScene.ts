@@ -384,6 +384,7 @@ export class PlayScene extends Phaser.Scene {
       this.montarSala();
     } else if (e.tipo === 'impulso') this.efeito('fx-pulso', this.jogo.corpo.x - this.jogo.corpo.lado * 10, this.jogo.corpo.y - 14, 0.5);
     else if (e.tipo === 'abismo') this.cameras.main.shake(220, 0.008);
+    else if (e.tipo === 'esquiva') this.efeito('fx-poeira', e.x, e.y, 0.5);
     else if (e.tipo === 'antena') {
       this.mostrarAviso(`ANTENA REALINHADA ${this.jogo.antenas.size}/${ANTENAS}`, 2000);
       this.efeito('fx-pulso', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.8);

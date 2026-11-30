@@ -102,6 +102,12 @@ export interface Inimigo {
   /** gaivota: o que está fazendo e para onde mergulha */
   fase?: 'voo' | 'aviso' | 'mergulho' | 'volta';
   vx?: number;
+  /** desvia de parte dos disparos do pulso (a Gaivota da Base da Treliça) */
+  esquiva?: boolean;
+  /** passos que faltam do desvio e para onde ele vai (px por passo) */
+  desvio?: { n: number; dx: number; dy: number };
+  /** desvios seguidos (passado o limite ela não escapa) */
+  seguidos?: number;
 }
 
 /** Coluna de raio: marcada no aviso, machuca na descarga. */
@@ -131,13 +137,24 @@ export interface Faisca {
   /** some ao passar de `ate` px do ponto `origem` */
   limite: { origem: number; ate: number };
 }
-export interface Pulso { x: number; y: number; vx: number; vy: number }
+export interface Pulso {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** inimigos que já decidiram se desviam deste disparo, e os que desviaram (o disparo passa por eles) */
+  vistos?: number[];
+  ignora?: number[];
+}
+/** Gaivota que desvia: chance de desviar de cada disparo, desvios seguidos no máximo, distância e duração do desvio */
+export const ESQUIVA = { chance: 0.7, seguidos: 5, perto: 56, px: 28, passos: 10 };
 /** quem está na mira: id do inimigo, ou CHEFE */
 export const CHEFE = -1;
 export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 
 export type Evento =
   | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' }
+  | { tipo: 'esquiva'; x: number; y: number }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
   | { tipo: 'item'; x: number; y: number; item: TipoItem };
@@ -249,7 +266,12 @@ export class Partida {
           // o Gavião pousa na plataforma do meio (`de`)
           dor: 0, de: { x: tipo === 'gaviao' ? ex + 8 : ex, y: ey }, para: { x: ex, y: ey }, saltos: 0,
         };
-      } else this.inimigos.push(this.criar(n, tipo, ex, ey));
+      } else {
+        const novo = this.criar(n, tipo, ex, ey);
+        // a Gaivota da Base da Treliça é a que ensina a mirar: desvia de boa parte dos disparos e aguenta mais
+        if (tipo === 'gaivota' && id === 'F4-1') Object.assign(novo, { hp: 6, esquiva: true });
+        this.inimigos.push(novo);
+      }
     }
     this.itens = marcas(this.sala, 'I')
       .map((m, i) => ({ chave: `${id}:${i}`, tipo: ITENS[id]?.[i] ?? 'lampada', x: (m.col + 0.5) * T, y: (m.lin + 1) * T }))
@@ -471,6 +493,14 @@ export class Partida {
   private passoGaivota(i: Inimigo): void {
     const eu = this.corpo;
     i.fase ??= 'voo';
+    if (i.desvio && i.desvio.n > 0) {
+      // desvio rápido, de lado em relação ao disparo
+      i.desvio.n--;
+      i.x += i.desvio.dx;
+      i.y += i.desvio.dy;
+      if (i.fase === 'voo') i.y0 = i.y;
+      return;
+    }
     if (i.fase === 'voo') {
       const frente = i.x + i.lado * 12;
       if (Math.abs(frente - i.x0) > 64 || solido(this.sala, Math.floor(frente / T), Math.floor((i.y - 6) / T))) i.lado = i.lado > 0 ? -1 : 1;
@@ -514,6 +544,44 @@ export class Partida {
         i.y += (dy / d) * GAIVOTA.volta * DT;
         i.lado = dx < 0 ? -1 : 1;
       }
+    }
+  }
+
+  /**
+   * A Gaivota que desvia sorteia, uma vez por disparo que vem na direção dela, se escapa (70%, nunca mais que 5
+   * seguidos: no fim ela leva cerca de 1 em cada 3). Mergulhando ela não desvia.
+   */
+  private esquivar(p: Pulso): void {
+    for (const i of this.inimigos) {
+      if (!i.esquiva || i.fase === 'mergulho' || p.vistos?.includes(i.id)) continue;
+      const r = this.caixaInimigo(i);
+      const cx = (r.x0 + r.x1) / 2;
+      const cy = (r.y0 + r.y1) / 2;
+      const dx = cx - p.x;
+      const dy = cy - p.y;
+      if (Math.hypot(dx, dy) > ESQUIVA.perto || dx * p.vx + dy * p.vy <= 0) continue;
+      (p.vistos ??= []).push(i.id);
+      const seguidos = i.seguidos ?? 0;
+      if (seguidos >= ESQUIVA.seguidos || this.aleatorio() >= ESQUIVA.chance) {
+        i.seguidos = 0;
+        continue;
+      }
+      i.seguidos = seguidos + 1;
+      (p.ignora ??= []).push(i.id);
+      // sai de lado em relação ao disparo; prefere subir (ou ir para o lado de cima da linha do tiro)
+      const v = Math.hypot(p.vx, p.vy) || 1;
+      let nx = -p.vy / v;
+      let ny = p.vx / v;
+      if (ny > 0 || (ny === 0 && nx * dx < 0)) {
+        nx = -nx;
+        ny = -ny;
+      }
+      if (cy + ny * ESQUIVA.px < 2 * T + 14) {
+        nx = -nx;
+        ny = -ny;
+      }
+      i.desvio = { n: ESQUIVA.passos, dx: (nx * ESQUIVA.px) / ESQUIVA.passos, dy: (ny * ESQUIVA.px) / ESQUIVA.passos };
+      this.eventos.push({ tipo: 'esquiva', x: cx, y: cy });
     }
   }
 
@@ -815,7 +883,8 @@ export class Partida {
       p.x += p.vx * DT;
       p.y += p.vy * DT;
       const r = { x0: p.x - 5, y0: p.y - 5, x1: p.x + 5, y1: p.y + 5 };
-      const alvo = this.inimigos.find((i) => i.dor === 0 && cruza(r, this.caixaInimigo(i)));
+      this.esquivar(p);
+      const alvo = this.inimigos.find((i) => i.dor === 0 && !p.ignora?.includes(i.id) && cruza(r, this.caixaInimigo(i)));
       const chefe = this.caixaChefe();
       const noChefe = !!chefe && cruza(r, chefe);
       if (alvo) this.ferirInimigo(alvo, 2);

@@ -765,7 +765,7 @@ describe('fase 4', () => {
     }
     expect(gritou).toBe(true);
     expect(mergulhou).toBe(true);
-    expect(g.hp).toBe(3);
+    expect(g.hp).toBe(6); // a da Base da Treliça aguenta mais
   });
 
   it('o Para-raios marca a coluna e o raio machuca quem fica nela', () => {
@@ -836,5 +836,42 @@ describe('fase 4', () => {
     expect(maior).toBe(2);
     expect(GAVIAO.mergulhos).toBe(3);
     expect(RAIO.aviso).toBeGreaterThanOrEqual(45);
+  });
+
+  it('a Gaivota da Base da Treliça leva cerca de 1 em cada 3 disparos e aguenta 6', () => {
+    const j = new Partida('F4-1');
+    const g = j.inimigos.find((i) => i.tipo === 'gaivota')!;
+    expect(g.hp).toBe(6);
+    j.temPulso = true;
+    let acertos = 0;
+    let seguidos = 0;
+    let maxSeguidos = 0;
+    const tiros = 90;
+    for (let k = 0; k < tiros; k++) {
+      j.energia = 10;
+      g.hp = 6;
+      // ela patrulhando no alto; a heroína no chão, um pouco de lado (mira na diagonal)
+      j.corpo.x = g.x + (k % 2 ? 70 : -70);
+      j.corpo.y = 11 * T;
+      j.corpo.noChao = true;
+      j.passo({ ...PARADO, pulsoApertado: true });
+      for (let n = 0; n < 120 && j.pulsos.length; n++) {
+        j.invencivel = 99;
+        g.t = 0; // não mergulha durante a medição
+        j.passo(PARADO);
+      }
+      for (let n = 0; n < 30; n++) {
+        g.t = 0;
+        j.passo(PARADO);
+      }
+      if (g.hp < 6) {
+        acertos++;
+        seguidos = 0;
+      } else maxSeguidos = Math.max(maxSeguidos, ++seguidos);
+    }
+    const taxa = acertos / tiros;
+    expect(taxa).toBeGreaterThan(0.22);
+    expect(taxa).toBeLessThan(0.45);
+    expect(maxSeguidos).toBeLessThanOrEqual(5);
   });
 });
