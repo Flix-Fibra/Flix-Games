@@ -26,6 +26,17 @@ export const infoPulso = (toque: boolean): ConteudoInfo => ({
   notas: ['DISPARO: -1 ENERGIA.', 'DERRUBAR UM INIMIGO COM QUALQUER', 'ARMA RESTAURA +1 ENERGIA.'],
 });
 
+/** Controles básicos (cubo de ajuda do começo do jogo). */
+export const infoControles = (toque: boolean): ConteudoInfo => ({
+  titulo: 'CONTROLES',
+  imagem: 'ajuda',
+  legenda: 'AJUDA',
+  teclas: toque
+    ? [['SETAS', 'ANDAR E ESCADA'], ['PULO', 'PULAR'], ['GOLPE', 'ATACAR']]
+    : [['SETAS', 'ANDAR E ESCADA'], ['ESPAÇO', 'PULAR'], ['X', 'ATACAR']],
+  notas: ['SEGURE O PULO PARA IR MAIS ALTO.', 'SETA ▼ DESCE DA PLATAFORMA.', toque ? 'PAUSA: BOTÃO DO HUB.' : 'P OU ESC: PAUSA.'],
+});
+
 /** Impulso (propulsor). */
 export const infoImpulso = (toque: boolean): ConteudoInfo => ({
   titulo: 'NOVA HABILIDADE · IMPULSO',

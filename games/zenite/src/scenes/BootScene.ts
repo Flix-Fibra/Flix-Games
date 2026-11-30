@@ -37,6 +37,22 @@ export class BootScene extends Phaser.Scene {
       for (let i = 0; i < 2; i++) escada.add(i, 0, 0, i * 32, 32, 32);
     }
 
+    // cubo de ajuda: bloco holográfico com '?' em pixel art (2 px de textura por pixel do mundo)
+    const g = this.make.graphics({ x: 0, y: 0 }, false);
+    g.fillStyle(0x0a1424, 1).fillRect(0, 0, 28, 28);
+    g.fillStyle(0x7ff6ff, 1).fillRect(1, 1, 26, 26);
+    g.fillStyle(0x12304a, 1).fillRect(3, 3, 22, 22);
+    g.fillStyle(0x24557a, 1).fillRect(3, 3, 22, 3);
+    g.fillStyle(0x081a2a, 1).fillRect(3, 22, 22, 3);
+    const interrogacao = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
+    interrogacao.forEach((linha, l) => [...linha].forEach((c, k) => {
+      if (c !== '#') return;
+      g.fillStyle(0x38e8ff, 1).fillRect(7 + k * 3, 4 + l * 3, 3, 3);
+      g.fillStyle(0xffffff, 1).fillRect(6 + k * 3, 3 + l * 3, 3, 3);
+    }));
+    g.generateTexture('ajuda', 28, 28);
+    g.destroy();
+
     const anima = (key: string, folha: keyof typeof art, taxa: number, repetir = -1, quadros?: number[]) => {
       this.anims.create({
         key,

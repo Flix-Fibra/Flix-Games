@@ -5,7 +5,8 @@
 // 'S' repetidora (salva e cura), '^' fio desencapado, 'X' parede rachada (precisa do Impulso), 'B' chefe,
 // 'G' ponto de gancho, 'L' alavanca de atalho, 'A' escotilha fechada,
 // 'O' e 'o' plataformas de relógio (alternam: quando uma existe a outra some),
-// '_' abismo (cair custa 2 de vida e volta à entrada da sala), 'K' painel de antena (objetivo da fase 4).
+// '_' abismo (cair custa 2 de vida e volta à entrada da sala), 'K' painel de antena (objetivo da fase 4),
+// '?' cubo de ajuda (passar por ele mostra os controles).
 
 export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'gaivota' | 'pararaios'
   | 'transformador' | 'matriarca' | 'firewall' | 'gaviao';
@@ -53,7 +54,7 @@ export const ROOMS: RoomDef[] = [
       '#                  I         #',
       '#                =====       #',
       '#                            #',
-      '#                            #',
+      '#     ?                      #',
       '# P         ###          E   D',
       '##############################',
     ],

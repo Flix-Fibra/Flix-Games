@@ -40,8 +40,8 @@ export const RAIO = { aviso: 50, descarga: 18 };
 export const ANTENAS = 3;
 /** a partir da fase 4 os golpes dos inimigos tiram 2 de vida */
 const danoDa = (id: string) => (id >= 'F4' ? 2 : 1);
-/** Firewall: começa fora da sala, avança 1 tile a cada 4 s (3 s furioso) e recua a cada 3 golpes no núcleo */
-export const MURO = { inicio: -24, limite: 21 * T, recuo: 6 * T, ciclo: 190, aviso: 45 };
+/** Firewall: começa fora da sala, avança 1 tile a cada 2 s (1,5 s furioso) e recua a cada 3 golpes no núcleo */
+export const MURO = { inicio: -24, limite: 21 * T, recuo: 6 * T, ciclo: 190, aviso: 45, passos: 120, passosFurioso: 90 };
 /** núcleo do Firewall, em cima do pilar da direita */
 export const NUCLEO = { x: 431, y: 96 };
 /** bobina: passos do ciclo, do começo do aviso e do disparo */
@@ -155,6 +155,7 @@ export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 export type Evento =
   | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' }
   | { tipo: 'esquiva'; x: number; y: number }
+  | { tipo: 'ajuda' }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
   | { tipo: 'item'; x: number; y: number; item: TipoItem };
@@ -209,6 +210,8 @@ export class Partida {
   private coletados = new Set<string>();
   private atingidos = new Set<number>();
   private portaLivre = false;
+  /** o cubo de ajuda abre de novo depois que ela sai de perto dele */
+  private ajudaLivre = true;
   private chao = { x: 0, y: 0 };
   private save: { sala: string; x: number; y: number };
   eventos: Evento[] = [];
@@ -723,7 +726,7 @@ export class Partida {
 
   private passoMuro(b: Chefe): void {
     const furioso = b.hp <= CHEFE_HP.firewall / 2;
-    b.x = Math.min(MURO.limite, b.x + (T / (furioso ? 180 : 240)));
+    b.x = Math.min(MURO.limite, b.x + (T / (furioso ? MURO.passosFurioso : MURO.passos)));
     const f = b.t % MURO.ciclo;
     b.estado = b.t > 0 && f >= MURO.ciclo - MURO.aviso ? 'aviso' : 'parado';
     if (b.t > 0 && f === 0) {
@@ -1007,6 +1010,15 @@ export class Partida {
         this.hp = this.hpMax;
         this.eventos.push({ tipo: 'salva', x, y });
       }
+    }
+
+    // cubo de ajuda: passar por ele mostra os controles (de novo só depois de sair de perto)
+    for (const m of marcas(this.sala, '?')) {
+      const perto = cruza(eu, caixa((m.col + 0.5) * T, (m.lin + 1) * T - 1, 14, 14));
+      if (perto && this.ajudaLivre) {
+        this.ajudaLivre = false;
+        this.eventos.push({ tipo: 'ajuda' });
+      } else if (!perto) this.ajudaLivre = true;
     }
 
     for (const k of marcas(this.sala, 'K')) {

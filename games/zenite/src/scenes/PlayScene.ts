@@ -6,7 +6,7 @@ import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, 
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoImpulso, infoPulso, type ConteudoInfo } from '../info';
+import { abrirInfo, infoControles, infoImpulso, infoPulso, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -45,6 +45,7 @@ export class PlayScene extends Phaser.Scene {
   private saves: Phaser.GameObjects.Image[] = [];
   private ganchos: Phaser.GameObjects.Image[] = [];
   private paineis: { img: Phaser.GameObjects.Image; chave: string }[] = [];
+  private ajudas: { img: Phaser.GameObjects.Image; brilho: Phaser.GameObjects.Ellipse; y: number }[] = [];
   private raiosImg: Phaser.GameObjects.Image[] = [];
   private textoAntenas!: Phaser.GameObjects.BitmapText;
   private relogios: { img: Phaser.GameObjects.Image; fase: 0 | 1 }[] = [];
@@ -236,6 +237,12 @@ export class PlayScene extends Phaser.Scene {
     for (const m of marcas(s, '_')) {
       add(this.add.rectangle(ox + m.col * T, oy + (m.lin - 1) * T, T, 2 * T + 40, 0x01020a, 0.92).setOrigin(0));
     }
+    this.ajudas = marcas(s, '?').map((m) => {
+      const x = ox + (m.col + 0.5) * T;
+      const y = oy + (m.lin + 0.5) * T;
+      const brilho = add(this.add.ellipse(x, y, 26, 26, 0x38e8ff, 0.18).setBlendMode(Phaser.BlendModes.ADD));
+      return { img: add(this.add.image(x, y, 'ajuda').setScale(0.5)), brilho, y };
+    });
     this.paineis = marcas(s, 'K').map((m) => ({
       chave: `${s.id}:${m.col}:${m.lin}`,
       img: add(this.add.image(ox + (m.col + 0.5) * T, oy + (m.lin + 1) * T, 'painel-k').setOrigin(0.5, 1).setScale(0.5)),
@@ -385,6 +392,7 @@ export class PlayScene extends Phaser.Scene {
     } else if (e.tipo === 'impulso') this.efeito('fx-pulso', this.jogo.corpo.x - this.jogo.corpo.lado * 10, this.jogo.corpo.y - 14, 0.5);
     else if (e.tipo === 'abismo') this.cameras.main.shake(220, 0.008);
     else if (e.tipo === 'esquiva') this.efeito('fx-poeira', e.x, e.y, 0.5);
+    else if (e.tipo === 'ajuda') this.abrirInfo(infoControles);
     else if (e.tipo === 'antena') {
       this.mostrarAviso(`ANTENA REALINHADA ${this.jogo.antenas.size}/${ANTENAS}`, 2000);
       this.efeito('fx-pulso', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.8);
@@ -516,6 +524,12 @@ export class PlayScene extends Phaser.Scene {
 
     for (const img of this.bolas.slice(bola)) img.setVisible(false);
 
+    // o cubo de ajuda flutua e pulsa
+    for (const a of this.ajudas) {
+      const sobe = Math.sin(j.passos / 22) * 2.5;
+      a.img.setY(a.y + sobe);
+      a.brilho.setY(a.y + sobe).setAlpha(0.12 + 0.1 * (1 + Math.sin(j.passos / 11)));
+    }
     for (const p of this.paineis) {
       if (j.antenas.has(p.chave)) p.img.setTint(0x9dffb0);
       else p.img.setTint(j.passos % 40 < 20 ? 0xff8a8a : 0xffffff);

@@ -182,7 +182,7 @@ describe('mapas das fases 1 a 3', () => {
       const rumo = { x: (p.col + 0.5) * T, y: (p.lin + 1) * T };
       expect(alcanca(id, e, (c) => naPorta(s, c, p), { rumo }), `porta para ${p.destino}`).toBe(true);
     }
-    for (const m of marcas(s, 'ISLK')) {
+    for (const m of marcas(s, 'ISLK?')) {
       if (depois(id, m.c)) continue;
       const x = (m.col + 0.5) * T;
       const y = (m.lin + 1) * T;
@@ -873,5 +873,18 @@ describe('fase 4', () => {
     expect(taxa).toBeGreaterThan(0.22);
     expect(taxa).toBeLessThan(0.45);
     expect(maxSeguidos).toBeLessThanOrEqual(5);
+  });
+
+  it('o cubo de ajuda da Portaria mostra os controles ao passar, e de novo só depois de sair de perto', () => {
+    const j = new Partida('F1-1');
+    j.inimigos = [];
+    const contar = (n: number, dir: boolean, esq = false) => {
+      let vezes = 0;
+      for (let i = 0; i < n; i++) vezes += j.passo({ ...PARADO, dir, esq }).filter((e) => e.tipo === 'ajuda').length;
+      return vezes;
+    };
+    expect(contar(40, true)).toBe(1);
+    expect(contar(30, false)).toBe(0); // parada perto ou depois dele: não abre de novo
+    expect(contar(60, false, true) + contar(60, true)).toBeGreaterThanOrEqual(1); // voltando e passando outra vez
   });
 });
