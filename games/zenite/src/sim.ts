@@ -4,7 +4,8 @@
  */
 import {
   ALTURA, DT, GRAVIDADE, LARGURA, SEM_ENTRADA, T, chegada, comAtalho, marcas, moverX, moverY, naPorta, novoCorpo,
-  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, soprarVento,
+  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, soprarVento, naPolaridade,
+  type Polaridade,
   type Corpo, type Entrada, type Porta,
 } from './logic';
 import { ROOMS, type EnemyType, type RoomDef } from './levels';
@@ -20,14 +21,20 @@ export const GOLPE_TOTAL = 27;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /** quique depois de pisar num inimigo (px/s para cima) */
 export const PISAO = 230;
-export type TipoChefe = 'transformador' | 'matriarca' | 'firewall' | 'gaviao';
-export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12, gaviao: 14 };
+export type TipoChefe = 'transformador' | 'matriarca' | 'firewall' | 'gaviao' | 'ruido';
+export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12, gaviao: 14, ruido: 15 };
 /** buracos de onde a Matriarca sai (o meio da arena é o fio) */
 export const BOCAS = [5.5 * T, 22.5 * T, 26 * T];
 /** os golpes de cada chefe somem a duas larguras do desenho dele, contadas do ponto de onde saíram */
 export const ALCANCE_FAISCA: Record<TipoChefe, number> = {
-  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 2 * 74, gaviao: 2 * 58,
+  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 2 * 74, gaviao: 2 * 58, ruido: 2 * 79,
 };
+/** O Ruído: passos de cada momento do ciclo, da pausa entre etapas e de quando o jogo termina depois que ele cai */
+export const RUIDO = { parado: 70, aviso: 40, ataque: 36, aberto: 120, pausa: 180, fim: 180 };
+/** etapa da luta pela vida que sobra: 1 relógio, 2 vento e gancho, 3 polaridade (5 de vida cada) */
+export const etapaRuido = (hp: number): 1 | 2 | 3 => (hp > 10 ? 1 : hp > 5 ? 2 : 3);
+/** Eco: atraso (passos) com que repete a heroína e velocidade máxima (px/s) */
+export const ECO = { atraso: 120, vel: 150 };
 /** Gavião-Trovão: altura de voo, aviso antes do mergulho, velocidades (px/s), tempo pousado e mergulhos antes de pousar */
 export const GAVIAO = { alto: 40, aviso: 45, mergulho: 230, subida: 110, pousado: 130, mergulhos: 3, raios: 90 };
 /** Gaivota: patrulha, grito antes do mergulho (passos), mergulho e volta (px/s), distância que a faz mergulhar */
@@ -47,7 +54,7 @@ export const NUCLEO = { x: 431, y: 96 };
 /** bobina: passos do ciclo, do começo do aviso e do disparo */
 export const BOBINA = { ciclo: 150, aviso: 90, tiro: 122, alcance: 96 };
 
-export type TipoItem = 'lampada' | 'cura' | 'pulso' | 'nucleo' | 'gancho' | 'repique' | 'fragmento' | 'impulso';
+export type TipoItem = 'lampada' | 'cura' | 'pulso' | 'nucleo' | 'gancho' | 'repique' | 'fragmento' | 'impulso' | 'alternador';
 /** O que cada 'I' de cada sala entrega, em ordem de leitura. */
 export const ITENS: Record<string, TipoItem[]> = {
   'F1-1': ['lampada'],
@@ -64,6 +71,8 @@ export const ITENS: Record<string, TipoItem[]> = {
   'F4-2': ['impulso'],
   'F4-3': ['cura'],
   'F4-4': ['cura'],
+  'F5-2': ['alternador'],
+  'F5-4': ['cura'],
 };
 
 export interface Controles extends Entrada {
@@ -76,9 +85,12 @@ export interface Controles extends Entrada {
   trocaApertada: boolean;
   /** botão do Impulso apertado neste passo */
   impulsoApertado: boolean;
+  /** botão do Alternador apertado neste passo (troca a polaridade) */
+  alternarApertado: boolean;
 }
 export const PARADO: Controles = {
   ...SEM_ENTRADA, golpeApertado: false, pulsoApertado: false, miraSegurada: false, trocaApertada: false, impulsoApertado: false,
+  alternarApertado: false,
 };
 
 export interface Retangulo { x0: number; y0: number; x1: number; y1: number }
@@ -108,6 +120,10 @@ export interface Inimigo {
   desvio?: { n: number; dx: number; dy: number };
   /** desvios seguidos (passado o limite ela não escapa) */
   seguidos?: number;
+  /** Polarizado: cor dele (só apanha de quem está na mesma cor) */
+  cor?: Polaridade;
+  /** Eco: andou neste passo (para a animação) */
+  andando?: boolean;
 }
 
 /** Coluna de raio: marcada no aviso, machuca na descarga. */
@@ -153,7 +169,7 @@ export const CHEFE = -1;
 export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 
 export type Evento =
-  | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' }
+  | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'polaridade' | 'etapa' }
   | { tipo: 'esquiva'; x: number; y: number }
   | { tipo: 'ajuda' }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
@@ -171,6 +187,10 @@ export class Partida {
   temGancho = false;
   temRepique = false;
   temImpulso = false;
+  temAlternador = false;
+  polaridade: Polaridade = 'R';
+  /** onde a heroína esteve nos últimos passos (o Eco repete com atraso) */
+  private rastro: { x: number; y: number }[] = [];
   /** paredes rachadas já quebradas, por sala */
   quebradas = new Map<string, [number, number][]>();
   /** painéis de antena já realinhados (sala:coluna:linha) */
@@ -237,8 +257,9 @@ export class Partida {
     this.relogio = 0;
     this.raios = [];
     this.ventoChefe = 0;
+    this.rastro = [];
     this.entrada = { x, y, naEscada: false };
-    this.sala = noRelogio(this.base, 0);
+    this.sala = this.vista();
     this.faixas = ventos(this.base);
     this.portas = portas(id);
     this.corpo = novoCorpo(x, y);
@@ -259,9 +280,9 @@ export class Partida {
       const tipo = this.sala.enemies[n++]!;
       const ex = (m.col + 0.5) * T;
       const ey = (m.lin + 1) * T;
-      if (tipo === 'transformador' || tipo === 'matriarca' || tipo === 'firewall' || tipo === 'gaviao') {
+      if (tipo === 'transformador' || tipo === 'matriarca' || tipo === 'firewall' || tipo === 'gaviao' || tipo === 'ruido') {
         if (this.vencidos.has(id)) continue;
-        const bx = tipo === 'transformador' ? ex + 48 : tipo === 'firewall' ? MURO.inicio : tipo === 'gaviao' ? ex + 8 : BOCAS[1]!;
+        const bx = tipo === 'transformador' ? ex + 48 : tipo === 'firewall' ? MURO.inicio : tipo === 'gaviao' ? ex + 8 : tipo === 'ruido' ? ex : BOCAS[1]!;
         const by = tipo === 'firewall' ? (this.sala.height - 1) * T : tipo === 'gaviao' ? GAVIAO.alto : ey;
         this.chefe = {
           tipo, x: bx, y: by, lado: -1, hp: CHEFE_HP[tipo],
@@ -273,6 +294,8 @@ export class Partida {
         const novo = this.criar(n, tipo, ex, ey);
         // a Gaivota da Base da Treliça é a que ensina a mirar: desvia de boa parte dos disparos e aguenta mais
         if (tipo === 'gaivota' && id === 'F4-1') Object.assign(novo, { hp: 6, esquiva: true });
+        // polarizados alternam de cor: vermelho, azul, vermelho...
+        if (tipo === 'polarizado') novo.cor = this.inimigos.filter((o) => o.tipo === 'polarizado').length % 2 ? 'U' : 'R';
         this.inimigos.push(novo);
       }
     }
@@ -282,8 +305,13 @@ export class Partida {
     this.eventos.push({ tipo: 'sala', x, y });
   }
 
+  /** A sala como a física vê agora: plataformas de relógio e de polaridade ligadas ou não. */
+  private vista(): RoomDef {
+    return naPolaridade(noRelogio(this.base, faseRelogio(this.relogio)), this.polaridade);
+  }
+
   private criar(id: number, tipo: Inimigo['tipo'], x: number, y: number): Inimigo {
-    const hp = tipo === 'gaivota' ? 3 : tipo === 'drone' || tipo === 'rato' || tipo === 'bobina' || tipo === 'pararaios' ? 2 : 1;
+    const hp = tipo === 'gaivota' || tipo === 'eco' || tipo === 'polarizado' ? 3 : tipo === 'drone' || tipo === 'rato' || tipo === 'bobina' || tipo === 'pararaios' ? 2 : 1;
     return { id, tipo, x, y, x0: x, y0: y, vy: 0, lado: -1, hp, t: 0, dor: 0 };
   }
 
@@ -312,9 +340,11 @@ export class Partida {
     }
     // as plataformas de relógio trocam de lado a cada 1,5 s
     const fase = faseRelogio(++this.relogio);
-    if (fase !== faseRelogio(this.relogio - 1)) this.sala = noRelogio(this.base, fase);
+    if (fase !== faseRelogio(this.relogio - 1)) this.sala = this.vista();
     this.passoHeroina(c);
     soprarVento(this.sala, this.corpo, this.relogio, this.ventoChefe);
+    this.rastro.push({ x: this.corpo.x, y: this.corpo.y });
+    if (this.rastro.length > ECO.atraso + 10) this.rastro.shift();
     this.passoInimigos();
     this.passoChefe();
     this.passoRaios();
@@ -353,6 +383,11 @@ export class Partida {
       }
     }
     // mirando, a heroína para (a seta para cima troca o alvo em vez de subir)
+    if (c.alternarApertado && this.temAlternador && !this.mirando) {
+      this.polaridade = this.polaridade === 'R' ? 'U' : 'R';
+      this.sala = this.vista();
+      this.eventos.push({ tipo: 'polaridade' });
+    }
     if (this.mirando) e = SEM_ENTRADA;
     // golpe no chão ou na escada prende o lugar; no ar o movimento continua
     const preso = (this.golpe >= 0 || this.lancando > 0) && (corpo.noChao || corpo.naEscada);
@@ -369,7 +404,7 @@ export class Partida {
       lista.push(...r.rachadas);
       this.quebradas.set(this.base.id, lista);
       this.base = semRachadas(this.base, lista);
-      this.sala = noRelogio(this.base, faseRelogio(this.relogio));
+      this.sala = this.vista();
       this.eventos.push({ tipo: 'rachou' });
     }
     soprar(this.sala, this.faixas, corpo);
@@ -420,6 +455,23 @@ export class Partida {
         if (noChao && i.t % 100 === 60 && firme(Math.floor((i.x + i.lado * 34) / T))) i.vy = -175;
         i.vy += GRAVIDADE * DT;
         if (moverY(this.sala, i, i.vy * DT, false, 12) !== null) i.vy = 0;
+      } else if (i.tipo === 'eco') {
+        // repete o caminho da heroína com 2 s de atraso (atravessa paredes: é um eco do sinal)
+        const alvo = this.rastro.length > ECO.atraso ? this.rastro[this.rastro.length - 1 - ECO.atraso]! : { x: i.x0, y: i.y0 };
+        const dx = alvo.x - i.x;
+        const dy = alvo.y - i.y;
+        const d = Math.hypot(dx, dy);
+        const passo = Math.min(d, ECO.vel * DT);
+        i.andando = d > 0.5;
+        if (d > 0) {
+          i.x += (dx / d) * passo;
+          i.y += (dy / d) * passo;
+        }
+        if (Math.abs(dx) > 0.5) i.lado = dx < 0 ? -1 : 1;
+      } else if (i.tipo === 'polarizado') {
+        // flutua indo e voltando perto de onde nasceu
+        if (moverX(this.sala, i, i.lado * 30 * DT, 18, 18) || Math.abs(i.x - i.x0) > 40) i.lado = i.x > i.x0 ? -1 : 1;
+        i.y = i.y0 - 4 + Math.sin(i.t / 18) * 4;
       } else if (i.tipo === 'gaivota') {
         this.passoGaivota(i);
       } else if (i.tipo === 'pararaios') {
@@ -680,6 +732,93 @@ export class Partida {
     }
   }
 
+  /**
+   * O Ruído: flutua no alto e chama raios em volta da heroína; depois desce até uma janela onde dá para bater.
+   * Etapa 1: a janela fica sobre a plataforma de relógio ligada. Etapa 2: ele escolhe o vento e a janela fica no alto,
+   * perto do gancho. Etapa 3: cada ataque troca a cor da heroína, e a janela fica sobre a plataforma vermelha ou azul.
+   * Entre as etapas, 3 s sem ataques. Os disparos do pulso não o machucam (ele é estática): só o golpe.
+   */
+  private passoRuido(b: Chefe): void {
+    const etapa = etapaRuido(b.hp);
+    const trocar = (estado: EstadoChefe) => {
+      b.estado = estado;
+      b.t = 0;
+    };
+    const voar = (x: number, y: number, vel: number): boolean => {
+      const dx = x - b.x;
+      const dy = y - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= vel * DT) {
+        b.x = x;
+        b.y = y;
+        return true;
+      }
+      b.x += (dx / d) * vel * DT;
+      b.y += (dy / d) * vel * DT;
+      if (Math.abs(dx) > 2) b.lado = dx < 0 ? -1 : 1;
+      return false;
+    };
+    if (etapa !== 2) this.ventoChefe = 0;
+    if (b.estado === 'toca') {
+      // pausa entre etapas
+      voar(b.de.x, b.de.y, 90);
+      if (b.t > RUIDO.pausa) trocar('parado');
+    } else if (b.estado === 'parado') {
+      voar(b.de.x, b.de.y + Math.sin(b.t / 15) * 6, 110);
+      if (b.t > RUIDO.parado) {
+        if (etapa === 2) this.ventoChefe = this.ventoChefe > 0 ? -1 : 1;
+        this.eventos.push({ tipo: 'grito' });
+        trocar('aviso');
+      }
+    } else if (b.estado === 'aviso') {
+      b.lado = this.corpo.x < b.x ? -1 : 1;
+      if (b.t > RUIDO.aviso) {
+        const x = this.corpo.x;
+        this.chamarRaio(x);
+        if (x - 64 > 6 * T) this.chamarRaio(x - 64);
+        if (x + 64 < (this.sala.width - 1) * T) this.chamarRaio(x + 64);
+        if (etapa === 3 && this.temAlternador) {
+          // a estática troca a cor da heroína: a plataforma embaixo dela some
+          this.polaridade = this.polaridade === 'R' ? 'U' : 'R';
+          this.sala = this.vista();
+          this.eventos.push({ tipo: 'polaridade' });
+        }
+        trocar('salto');
+      }
+    } else if (b.estado === 'salto') {
+      if (b.t > RUIDO.ataque) {
+        b.saltos++;
+        const alterna = b.saltos % 2 === 0;
+        if (etapa === 1) {
+          // sobre a plataforma de relógio que está ligada agora
+          const ligada = faseRelogio(this.relogio) === 0 ? 'O' : 'o';
+          const m = marcas(this.base, ligada);
+          const meio = m.length ? (m[0]!.col + m[m.length - 1]!.col + 1) / 2 * T : b.de.x;
+          b.para = { x: meio, y: (m[0]?.lin ?? 8) * T - 12 };
+        } else if (etapa === 2) {
+          b.para = { x: alterna ? 19.5 * T : 9.5 * T, y: 3.75 * T };
+        } else {
+          const cor = alterna ? 'R' : 'U';
+          const m = marcas(this.base, cor);
+          const meio = m.length ? (m[0]!.col + m[m.length - 1]!.col + 1) / 2 * T : b.de.x;
+          b.para = { x: meio, y: (m[0]?.lin ?? 5) * T - 16 };
+        }
+        trocar('pouso');
+      }
+    } else if (b.estado === 'pouso') {
+      if (voar(b.para.x, b.para.y, 150)) trocar('aberto');
+    } else if (b.estado === 'aberto') {
+      if (b.t > RUIDO.aberto) trocar('parado');
+    }
+  }
+
+  /** Fim do jogo: quem termina mais rápido e morre menos pontua mais. */
+  private concluir(): void {
+    this.fim = true;
+    this.pontos += Math.max(0, 3000 - Math.floor(this.passos / 60) * 5) + Math.max(0, 1000 - this.mortes * 250);
+    this.eventos.push({ tipo: 'fim', x: this.corpo.x, y: this.corpo.y });
+  }
+
   /** O arco da bobina passa na altura do balanço: quem está no chão fica por baixo. */
   caixaArco(i: Inimigo): Retangulo | null {
     if (i.tipo !== 'bobina' || i.t % BOBINA.ciclo < BOBINA.tiro) return null;
@@ -744,7 +883,15 @@ export class Partida {
     if (!b) return;
     if (b.dor > 0) b.dor--;
     b.t++;
-    if (b.estado === 'morto') return;
+    if (b.estado === 'morto') {
+      // o fim do jogo vem um pouco depois do Ruído cair
+      if (b.tipo === 'ruido' && b.t === RUIDO.fim) this.concluir();
+      return;
+    }
+    if (b.tipo === 'ruido') {
+      this.passoRuido(b);
+      return;
+    }
     if (b.tipo === 'matriarca') {
       this.passoMatriarca(b);
       return;
@@ -827,6 +974,13 @@ export class Partida {
         this.temRepique = true;
         this.eventos.push({ tipo: 'item', x: this.corpo.x, y: this.corpo.y, item: 'repique' });
       }
+    } else if (b.tipo === 'ruido' && etapaRuido(b.hp) !== etapaRuido(b.hp + dano)) {
+      // nova etapa: 3 s para respirar
+      b.estado = 'toca';
+      b.t = 0;
+      this.raios = [];
+      this.ventoChefe = 0;
+      this.eventos.push({ tipo: 'etapa' });
     } else if (b.tipo === 'firewall' && (CHEFE_HP.firewall - b.hp) % 3 === 0) {
       b.x = Math.max(MURO.inicio, b.x - MURO.recuo);
       this.faiscas = [];
@@ -834,7 +988,8 @@ export class Partida {
   }
 
   private ferirInimigo(i: Inimigo, dano: number): void {
-    if (i.tipo === 'cooler') {
+    // o Polarizado só apanha de quem está na mesma cor que ele
+    if (i.tipo === 'cooler' || (i.tipo === 'polarizado' && i.cor !== this.polaridade)) {
       this.eventos.push({ tipo: 'bloqueado', x: i.x, y: i.y - 14 });
       return;
     }
@@ -864,6 +1019,8 @@ export class Partida {
     if (i.tipo === 'drone') return caixa(i.x, i.y, 18, 10);
     if (i.tipo === 'rato') return caixa(i.x, i.y, 20, 13);
     if (i.tipo === 'gaivota') return caixa(i.x, i.y, 20, 14);
+    if (i.tipo === 'eco') return caixa(i.x, i.y, 12, 26);
+    if (i.tipo === 'polarizado') return caixa(i.x, i.y, 18, 18);
     if (i.tipo === 'pararaios') return caixa(i.x, i.y, 10, 30);
     if (i.tipo === 'bobina') return caixa(i.x, i.y, 18, 18);
     if (i.tipo === 'pacotinho') return caixa(i.x, i.y, 9, 11);
@@ -878,6 +1035,7 @@ export class Partida {
     if (b.tipo === 'matriarca') return b.estado === 'aberto' ? caixa(b.x, b.y, 44, 34) : null;
     if (b.tipo === 'firewall') return caixa(NUCLEO.x, NUCLEO.y, 30, 34);
     if (b.tipo === 'gaviao') return caixa(b.x, b.y, b.estado === 'aberto' ? 40 : 34, b.estado === 'aberto' ? 22 : 28);
+    if (b.tipo === 'ruido') return caixa(b.x, b.y, 40, 30);
     return caixa(b.x, b.y, 34, b.estado === 'aberto' ? 34 : 46);
   }
 
@@ -891,6 +1049,7 @@ export class Partida {
       const chefe = this.caixaChefe();
       const noChefe = !!chefe && cruza(r, chefe);
       if (alvo) this.ferirInimigo(alvo, 2);
+      else if (noChefe && this.chefe!.tipo === 'ruido') this.eventos.push({ tipo: 'bloqueado', x: p.x, y: p.y });
       else if (noChefe) this.ferirChefe(1);
       else if (!solido(this.sala, Math.floor(p.x / T), Math.floor(p.y / T))) continue;
       else this.eventos.push({ tipo: 'bloqueado', x: p.x, y: p.y });
@@ -998,6 +1157,8 @@ export class Partida {
       }
       if (it.tipo === 'nucleo') this.hp = ++this.hpMax;
       if (it.tipo === 'gancho') this.temGancho = true;
+      if (it.tipo === 'impulso') this.temImpulso = true;
+      if (it.tipo === 'alternador') this.temAlternador = true;
       if (it.tipo === 'fragmento') this.energia = ENERGIA_MAX;
       this.eventos.push({ tipo: 'item', x: it.x, y: it.y, item: it.tipo });
     }
@@ -1036,7 +1197,7 @@ export class Partida {
     if (l && Math.abs(this.corpo.x - (l.col + 0.5) * T) < 10 && Math.abs(this.corpo.y - (l.lin + 1) * T) < 4) {
       this.atalhos.add(trecho);
       this.base = comAtalho(sala(this.base.id), true);
-      this.sala = noRelogio(this.base, faseRelogio(this.relogio));
+      this.sala = this.vista();
       this.eventos.push({ tipo: 'alavanca', x: this.corpo.x, y: this.corpo.y });
     }
 
@@ -1060,12 +1221,7 @@ export class Partida {
           this.hp = this.hpMax;
           this.eventos.push({ tipo: 'fase', x: p.x, y: p.y });
         }
-      } else {
-        this.fim = true;
-        // quem termina mais rápido e morre menos pontua mais
-        this.pontos += Math.max(0, 3000 - Math.floor(this.passos / 60) * 5) + Math.max(0, 1000 - this.mortes * 250);
-        this.eventos.push({ tipo: 'fim', x: this.corpo.x, y: this.corpo.y });
-      }
+      } else this.concluir();
     }
   }
 

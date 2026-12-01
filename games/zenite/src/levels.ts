@@ -1,4 +1,4 @@
-// Zênite: A Torre do Sinal - mapas originais das fases 1 (Galpão de Base), 2 (Dutos), 3 (Servidores) e 4 (Treliça).
+// Zênite: A Torre do Sinal - mapas originais das fases 1 (Galpão de Base), 2 (Dutos), 3 (Servidores), 4 (Treliça) e 5 (Antena).
 // Grade: 1 caractere = 1 tile de 16 px. Linha 0 = teto. [linha, coluna] nas ligações.
 // Inimigos: cada 'E' ou 'B' recebe, em ordem de leitura (cima->baixo, esq->dir), o tipo da lista enemies.
 // Legenda: '#' parede, '=' plataforma vazada, 'H' escada, 'E' inimigo, 'I' item, 'P' início, 'D' porta,
@@ -6,10 +6,11 @@
 // 'G' ponto de gancho, 'L' alavanca de atalho, 'A' escotilha fechada,
 // 'O' e 'o' plataformas de relógio (alternam: quando uma existe a outra some),
 // '_' abismo (cair custa 2 de vida e volta à entrada da sala), 'K' painel de antena (objetivo da fase 4),
-// '?' cubo de ajuda (passar por ele mostra os controles).
+// '?' cubo de ajuda (passar por ele mostra os controles), 'R' e 'U' plataformas de polaridade (vermelha e azul:
+// seguram só quem está na mesma cor).
 
-export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'gaivota' | 'pararaios'
-  | 'transformador' | 'matriarca' | 'firewall' | 'gaviao';
+export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'gaivota' | 'pararaios' | 'eco' | 'polarizado'
+  | 'transformador' | 'matriarca' | 'firewall' | 'gaviao' | 'ruido';
 
 /** Vento da sala: trechos que se repetem, cada um com o lado do sopro (-1 esquerda, 0 calmaria, 1 direita) e a duração em s. */
 export interface Vento {
@@ -578,9 +579,141 @@ export const ROOMS: RoomDef[] = [
     enemies: ['gaviao'],
     vento: { forca: 2.5, trechos: [[0, 1]], chefe: true },
   },
+  {
+    id: 'F5-1',
+    name: 'Câmara do Emissor',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                      E     #',
+      '#                   #######H##',
+      '#                          H #',
+      '#           ###            H #',
+      'D     E     ###            H #',
+      '###########################H##',
+    ],
+    enemies: ['faisca', 'eco'],
+  },
+  {
+    id: 'F5-2',
+    name: 'Sala de Polaridade',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      'D                            #',
+      '######                       #',
+      '#                            #',
+      '#        UUU   UUU           #',
+      '#                            #',
+      '#                            #',
+      '#                    RRR     #',
+      '#                            #',
+      '#                        I   D',
+      '##############################',
+    ],
+    enemies: [],
+  },
+  {
+    id: 'F5-3',
+    name: 'Bobinas Gêmeas',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#          G                 #',
+      '#                            #',
+      '#                            #',
+      '#               E            #',
+      'D E  UUU       RRR  UUU      D',
+      '#####                    #####',
+      '#####                    #####',
+      '#####____________________#####',
+    ],
+    enemies: ['polarizado', 'polarizado'],
+  },
+  {
+    id: 'F5-4',
+    name: 'Último Repetidor',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      '#                            #',
+      'D                  I   S     D',
+      '##############################',
+    ],
+    enemies: [],
+  },
+  {
+    id: 'F5-5',
+    name: 'Espiral do Sinal',
+    width: 30,
+    height: 16,
+    tiles: [
+      '##############################',
+      '#    E                       #',
+      '#                            #',
+      '#                    G     E D',
+      '#                       ######',
+      '#                            #',
+      '#             UUU            #',
+      '#                            #',
+      '#         ooo                #',
+      '#                            #',
+      '#             RRR            #',
+      '# E                          #',
+      '#                  OOO       D',
+      '#                       ######',
+      '#                       ######',
+      '#_______________________######',
+    ],
+    enemies: ['eco', 'polarizado', 'cooler'],
+    vento: { forca: 2, trechos: [[0, 2], [1, 1]] },
+  },
+  {
+    id: 'F5-6',
+    name: 'O Ruído (chefe final)',
+    width: 30,
+    height: 12,
+    tiles: [
+      '##############################',
+      '#    #                       #',
+      '#    #         B             #',
+      '#    #                       #',
+      '#    #        G              #',
+      '#    #       RRRR     UUUU   #',
+      '#    #                       #',
+      '#    #                       #',
+      '#        OOO      ooo        #',
+      '#                            #',
+      'D  S                         #',
+      '##############################',
+    ],
+    enemies: ['ruido'],
+    vento: { forca: 2, trechos: [[0, 1]], chefe: true },
+  },
 ];
 
-/** Ligações nos dois sentidos. A passagem que leva a uma sala que ainda não existe ('F5-1') encerra o jogo. */
+/** Ligações nos dois sentidos. O jogo termina quando O Ruído (F5-6) cai. */
 export const LINKS: LinkDef[] = [
   { from: 'F1-1', at: [10, 29], to: 'F1-2', toAt: [10, 0] },
   { from: 'F1-2', at: [5, 29], to: 'F1-3', toAt: [10, 0] },
@@ -610,4 +743,9 @@ export const LINKS: LinkDef[] = [
   { from: 'F4-4', at: [10, 0], to: 'F4-5', toAt: [8, 0] },
   { from: 'F4-5', at: [8, 29], to: 'F4-6', toAt: [10, 0] },
   { from: 'F4-6', at: [0, 27], to: 'F5-1', toAt: [11, 27] },
+  { from: 'F5-1', at: [10, 0], to: 'F5-2', toAt: [10, 29] },
+  { from: 'F5-2', at: [2, 0], to: 'F5-3', toAt: [8, 29] },
+  { from: 'F5-3', at: [8, 0], to: 'F5-4', toAt: [10, 29] },
+  { from: 'F5-4', at: [10, 0], to: 'F5-5', toAt: [12, 29] },
+  { from: 'F5-5', at: [3, 29], to: 'F5-6', toAt: [10, 0] },
 ];

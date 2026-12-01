@@ -326,6 +326,40 @@ def fase4(meta):
     peca('raio', V, (1135, 580, 1200, 718), altura=60)
 
 
+def fase5(meta):
+    T = 'ojksrq'  # antena no topo: metal claro, bobinas
+    peca('parede5', T, (110, 586, 220, 684), largura=64, altura=64, apara=False)
+    peca('borda5', T, (236, 582, 452, 600), largura=64, altura=7, apara=False)
+    peca('plataforma5', T, (712, 95, 835, 145), largura=48, altura=9)
+    peca('escada5', T, (1160, 62, 1226, 190), largura=16, altura=32, apara=False)
+    longe = folha('usroke').crop((0, 30, 1376, 382))
+    longe.resize((round(longe.width * 270 * D / longe.height), 270 * D), Image.BOX).save(
+        os.path.join(SAIDA, 'fundo5.jpg'), quality=82)
+    E = '6ruhla'  # Eco
+    e = 30 / 150
+    tira('eco-parado', E, [(65, 40, 150, 195)], e, meta=meta)
+    tira('eco-anda', E, [(290, 45, 375, 195), (440, 50, 560, 195), (625, 50, 745, 195), (825, 50, 945, 195),
+                         (1020, 50, 1145, 195), (1215, 50, 1350, 195)], e, meta=meta)
+    tira('eco-dano', E, [(65, 540, 200, 700)], e, meta=meta)
+    tira('eco-morre', E, [(280, 505, 470, 722), (555, 540, 700, 722), (765, 630, 960, 722)], e, meta=meta)
+    P = 'q0wyh9'  # Polarizado
+    q = 20 / 112
+    tira('polarizado-r', P, [(45, 55, 158, 168), (495, 55, 605, 168), (810, 55, 920, 168), (965, 55, 1080, 168)], q, meta=meta)
+    tira('polarizado-u', P, [(275, 55, 390, 168), (1120, 55, 1235, 168), (1270, 55, 1385, 168)], q, meta=meta)
+    tira('polarizado-dano', P, [(48, 555, 200, 690), (285, 570, 405, 690)], q, meta=meta)
+    tira('polarizado-morre', P, [(490, 560, 630, 705), (650, 560, 790, 705), (800, 640, 940, 705)], q, meta=meta)
+    R = '7eblqo'  # O Ruído
+    r = 48 / 150
+    tira('ruido-parado', R, [(95, 65, 260, 215)], r, meta=meta)
+    tira('ruido-move', R, [(410, 90, 630, 212)], r, meta=meta)
+    tira('ruido-aviso', R, [(770, 75, 960, 215)], r, meta=meta)
+    tira('ruido-ataque', R, [(1070, 55, 1380, 218)], r, meta=meta)
+    tira('ruido-aberto', R, [(80, 385, 280, 452)], r, meta=meta)
+    tira('ruido-dano', R, [(430, 320, 610, 452)], r, meta=meta)
+    tira('ruido-furia', R, [(760, 285, 990, 452)], r, meta=meta)
+    tira('ruido-morto', R, [(1110, 400, 1370, 452)], r, meta=meta)
+
+
 def efeitos(meta):
     """Folha de fundo preto: usada com mistura aditiva, o preto some sozinho."""
     img = folha('e4tczg')
@@ -360,6 +394,7 @@ def main():
     fase2(meta)
     fase3(meta)
     fase4(meta)
+    fase5(meta)
     efeitos(meta)
     with open(os.path.join(JOGO, 'src', 'art.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, indent=1)
