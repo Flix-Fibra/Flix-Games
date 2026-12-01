@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import arte from '../arte.json';
 import { registerHudFont } from '@flix/game-kit/src/phaserHud';
+import { LARG_PARTE, PARTES } from '../logic';
 
 type Info = { w: number; h: number; n: number };
 const ARTE = arte as Record<string, Info>;
@@ -22,11 +23,11 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     registerHudFont(this);
-    // peças do boneco em 4 partes de 32 px (cada parte afunda sozinha)
+    // peças do boneco em 16 partes de 8 px (cada parte afunda sozinha, deslizando)
     for (const nome of ['peca-base', 'peca-tronco', 'peca-cachecol', 'peca-cabeca']) {
       const t = this.textures.get(nome);
       const h = t.getSourceImage().height;
-      for (let i = 0; i < 4; i++) t.add(`s${i}`, 0, i * 32, 0, 32, h);
+      for (let i = 0; i < PARTES; i++) t.add(`s${i}`, 0, i * LARG_PARTE, 0, LARG_PARTE, h);
     }
     const anim = (key: string, tira: string, frames: number[], fps: number, repeat = -1) =>
       this.anims.create({ key, frames: this.anims.generateFrameNumbers(tira, { frames }), frameRate: fps, repeat });

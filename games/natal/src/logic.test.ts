@@ -6,6 +6,9 @@ import {
   FUNDO_TRENO,
   Jogo,
   Mapa,
+  PARTES,
+  PO_BONECO,
+  PO_BONUS,
   PO_INICIAL,
   TILE,
   andarY,
@@ -13,6 +16,11 @@ import {
   pecaY,
   type Entrada,
 } from './logic';
+
+/** todas as partes pisadas menos as da última coluna (o Noel pisa nelas parado na coluna 4) */
+function quaseTudo(): boolean[] {
+  return Array.from({ length: PARTES }, (_, i) => i < PARTES - 4);
+}
 
 const PARADO: Entrada = { h: 0, v: 0, po: false };
 const DT = 1 / 60;
@@ -164,7 +172,7 @@ describe('peças', () => {
     e.t = 60;
     e.x = colX(4) - 2;
     e.y = andarY(3);
-    base.pisadas = [true, true, true, false];
+    base.pisadas = quaseTudo();
     por(j, 4, 3);
     rodar(j, 0.05);
     expect(base.estado).toBe('caindo');
@@ -184,7 +192,7 @@ describe('peças', () => {
     e.t = 60;
     e.x = colX(2);
     e.y = andarY(4);
-    base.pisadas = [true, true, true, false];
+    base.pisadas = quaseTudo();
     por(j, 4, 3);
     rodar(j, 2);
     expect(["amassado", "fora"]).toContain(e.estado as string);
@@ -214,7 +222,7 @@ describe('pó mágico e inimigos', () => {
   it('encostar num inimigo tira uma vida e recomeça as posições, mantendo as peças', () => {
     const j = new Jogo({ aleatorio: () => 0.5 });
     const p = j.pecas[0]!;
-    p.pisadas = [true, false, false, false];
+    p.pisadas[0] = true;
     const e = j.inimigos[0]!;
     j.inimigos = [e];
     por(j, 10, 5);
@@ -260,5 +268,45 @@ describe('pó mágico e inimigos', () => {
       rodar(j, 25);
       expect(j.estado === 'pego' || j.vidas < 3, `fase ${f}`).toBe(true);
     }
+  });
+});
+
+describe('pó mágico de prêmio', () => {
+  it('derrubar o boneco completo no trenó dá +1 pó', () => {
+    const j = semInimigos();
+    const bon = j.pecas.filter((q) => q.boneco === 0);
+    j.po = 2;
+    for (const q of bon) if (q.tipo !== 3) {
+      q.estado = 'treno';
+      q.y = FUNDO_TRENO - q.tipo * 19;
+    }
+    const cab = bon.find((q) => q.tipo === 3)!;
+    cab.r = 5;
+    cab.y = pecaY(5);
+    cab.pisadas = quaseTudo();
+    por(j, 4, 5);
+    rodar(j, 2);
+    expect(cab.estado).toBe('treno');
+    expect(j.po).toBe(2 + PO_BONECO);
+  });
+
+  it('pegar o item bônus dá +2 pó', () => {
+    const j = semInimigos();
+    j.po = 1;
+    const b = NIVEIS[0]!.bonus;
+    j.bonus = { x: colX(b.col), y: andarY(b.r), tipo: 0, t: 5 };
+    por(j, b.col, b.r);
+    rodar(j, 0.05);
+    expect(j.bonus).toBeNull();
+    expect(j.po).toBe(1 + PO_BONUS);
+  });
+
+  it('a peça só cai depois de pisar em todas as partes, inclusive a da ponta da fase', () => {
+    const j = semInimigos();
+    const p = j.pecas.find((q) => q.boneco === 3 && q.r === 4)!; // colunas 16 a 19, no canto direito
+    por(j, 15, 4);
+    rodar(j, 2, { h: 1, v: 0, po: false });
+    expect(j.quedas).toBe(1);
+    expect(p.r).toBe(5);
   });
 });

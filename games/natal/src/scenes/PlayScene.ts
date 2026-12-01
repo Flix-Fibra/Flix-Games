@@ -4,6 +4,10 @@ import { hudSafe, hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import {
   ANDARES,
   AFUNDA,
+  LARG_PARTE,
+  PARTES,
+  PO_BONECO,
+  PO_BONUS,
   COLS,
   ENTRE_ANDARES,
   FUNDO_TRENO,
@@ -39,6 +43,11 @@ export class PlayScene extends Phaser.Scene {
   private mapaObjs: Phaser.GameObjects.GameObject[] = [];
   private fundo!: Phaser.GameObjects.Image;
   private pecaSpr = new Map<number, Phaser.GameObjects.Image[]>();
+  /** quanto cada parte já afundou no desenho (desliza até o valor da regra) */
+  private pecaAfunda = new Map<number, number[]>();
+  private trenos: Phaser.GameObjects.Image[] = [];
+  /** boneco completo -> hora em que começou a piscar */
+  private piscando = new Map<number, number>();
   private inimSpr: Phaser.GameObjects.Sprite[] = [];
   private gelo: Phaser.GameObjects.Image[] = [];
   private noel!: Phaser.GameObjects.Sprite;
@@ -75,6 +84,9 @@ export class PlayScene extends Phaser.Scene {
     this.faseDesenhada = -1;
     this.acabou = false;
     this.pecaSpr = new Map();
+    this.pecaAfunda = new Map();
+    this.trenos = [];
+    this.piscando = new Map();
     this.mapaObjs = [];
     this.inimSpr = [];
     this.gelo = [];
@@ -130,7 +142,7 @@ export class PlayScene extends Phaser.Scene {
     this.txtFase = hudText(this, x2, 50, '1', 4).setOrigin(0.5, 0).setDepth(D.hud);
     this.txtNome = hudText(this, x2, 92, '', 2).setOrigin(0.5, 0).setDepth(D.hud).setCenterAlign();
     if (!this.toque) {
-      const ajuda = ['SETAS OU WASD', 'ANDAR E SUBIR', '', 'ESPAÇO OU Z', 'PÓ MÁGICO', '', 'PISE NAS 4', 'PARTES DE', 'CADA PEÇA'];
+      const ajuda = ['SETAS OU WASD', 'ANDAR E SUBIR', '', 'ESPAÇO OU Z', 'PÓ MÁGICO', '', 'PISE NA PEÇA', 'DE PONTA A', 'PONTA PARA', 'ELA CAIR'];
       hudText(this, x2, 420, '', 2).setText(multilinha(ajuda)).setOrigin(0.5, 0).setDepth(D.hud).setCenterAlign().setTint(0x9fc3ff);
     }
   }
@@ -180,6 +192,9 @@ export class PlayScene extends Phaser.Scene {
     this.mapaObjs = [];
     for (const l of this.pecaSpr.values()) for (const s of l) s.destroy();
     this.pecaSpr.clear();
+    this.pecaAfunda.clear();
+    this.piscando.clear();
+    this.trenos = [];
     for (const s of this.inimSpr) s.destroy();
     for (const s of this.gelo) s.destroy();
     this.inimSpr = [];
@@ -187,7 +202,7 @@ export class PlayScene extends Phaser.Scene {
 
     const j = this.jogo;
     const m = j.mapa;
-    this.fundo.setTint(j.nivel.tom);
+    this.fundo.setTint(escurecer(j.nivel.tom, 0.55));
     for (let r = 0; r < ANDARES - 1; r++)
       for (let c = 0; c < COLS; c++)
         if (m.temEscada(r, c))
@@ -214,13 +229,16 @@ export class PlayScene extends Phaser.Scene {
         );
       }
     }
-    for (const b of j.nivel.bonecos)
-      this.mapaObjs.push(this.add.image(OX + b.col * TILE + 64, FUNDO_TRENO - 16, 'treno').setOrigin(0.5, 0).setDepth(D.treno));
+    for (const b of j.nivel.bonecos) {
+      const t = this.add.image(OX + b.col * TILE + 64, FUNDO_TRENO - 16, 'treno').setOrigin(0.5, 0).setDepth(D.treno);
+      this.trenos.push(t);
+      this.mapaObjs.push(t);
+    }
 
     for (const p of j.pecas)
       this.pecaSpr.set(
         p.id,
-        [0, 1, 2, 3].map((i) => this.add.image(0, 0, TEXTURA_PECA[p.tipo]!, `s${i}`).setOrigin(0.5, 1).setDepth(D.peca + p.tipo * 0.01)),
+        Array.from({ length: PARTES }, (_, i) => this.add.image(0, 0, TEXTURA_PECA[p.tipo]!, `s${i}`).setOrigin(0.5, 1).setDepth(D.peca + p.tipo * 0.01)),
       );
     for (const e of j.inimigos) {
       this.inimSpr.push(this.add.sprite(0, 0, `${e.tipo}-andar`, 0).setOrigin(0.5, 1).setDepth(D.inimigo).setVisible(false));
@@ -239,8 +257,11 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- laço ----------
 
+  private dt = 0;
+
   update(_t: number, dms: number): void {
     const dt = Math.min(0.05, dms / 1000);
+    this.dt = dt;
     this.atualizarNeve(dt);
     if (this.acabou) return;
     const j = this.jogo;
@@ -294,6 +315,17 @@ export class PlayScene extends Phaser.Scene {
         som.tocar(ev.noTreno ? 'treno' : 'pousou');
         if (ev.noTreno) this.cameras.main.shake(80, 0.002);
         break;
+      case 'boneco-completo':
+        this.piscando.set(ev.boneco, this.time.now);
+        {
+          const b = this.jogo.nivel.bonecos[ev.boneco]!;
+          this.textoVoando(b.col * TILE + 64, FUNDO_TRENO - 110, `+${PO_BONECO} PÓ`, 0x8fd0ff);
+        }
+        break;
+      case 'bonus':
+        som.tocar('bonus');
+        this.textoVoando(this.jogo.noel.x, this.jogo.noel.y - 70, `+${PO_BONUS} PÓ`, 0x8fd0ff);
+        break;
       case 'fase-completa':
         som.tocar('fase');
         this.txtAviso.setText('BONECOS PRONTOS!').setVisible(true);
@@ -307,6 +339,11 @@ export class PlayScene extends Phaser.Scene {
       default:
         som.tocar(ev.tipo);
     }
+  }
+
+  private textoVoando(x: number, y: number, texto: string, cor: number): void {
+    const t = hudText(this, OX + x, y, texto, 3).setOrigin(0.5).setDepth(D.texto).setTint(cor);
+    this.tweens.add({ targets: t, y: y - 40, alpha: 0, delay: 300, duration: 1300, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
   }
 
   private pontosVoando(x: number, y: number, valor: number): void {
@@ -334,6 +371,7 @@ export class PlayScene extends Phaser.Scene {
   private desenhar(): void {
     const j = this.jogo;
     for (const p of j.pecas) this.desenharPeca(p);
+    this.piscarTrenos();
     j.inimigos.forEach((e, i) => this.desenharInimigo(e, this.inimSpr[i]!, this.gelo[i]!));
     this.desenharNoel();
     this.desenharNuvens();
@@ -359,14 +397,43 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** trenó com boneco completo pisca em verde, devagar, por 3 s */
+  private piscarTrenos(): void {
+    for (const [b, t0] of this.piscando) {
+      const t = (this.time.now - t0) / 1000;
+      const tintas = [this.trenos[b], ...this.jogo.pecas.filter((p) => p.boneco === b).flatMap((p) => this.pecaSpr.get(p.id) ?? [])];
+      if (t >= 3) {
+        for (const o of tintas) o?.clearTint();
+        this.piscando.delete(b);
+        continue;
+      }
+      const f = (1 - Math.cos(t * Math.PI * 2)) / 2; // 0 -> 1 -> 0 a cada segundo
+      const cor = Phaser.Display.Color.Interpolate.ColorWithColor(
+        Phaser.Display.Color.ValueToColor(0xffffff),
+        Phaser.Display.Color.ValueToColor(0x3dff6e),
+        100,
+        Math.round(f * 100),
+      );
+      const v = Phaser.Display.Color.GetColor(cor.r, cor.g, cor.b);
+      for (const o of tintas) o?.setTint(v);
+    }
+  }
+
   private desenharPeca(p: Peca): void {
     const sprs = this.pecaSpr.get(p.id);
     if (!sprs) return;
     const quique = p.quique > 0 ? -Math.sin((p.quique / 0.18) * Math.PI) * 4 : 0;
     const balanca = p.estado === 'caindo' ? Math.sin(this.jogo.tempo * 30) : 0;
+    let vis = this.pecaAfunda.get(p.id);
+    if (!vis) this.pecaAfunda.set(p.id, (vis = Array<number>(PARTES).fill(0)));
+    const k = Math.min(1, this.dt * 14); // desliza em ~0,15 s
     sprs.forEach((s, i) => {
-      const afunda = p.estado === 'parada' && p.pisadas[i] ? AFUNDA : 0;
-      s.setPosition(OX + p.x + i * 32 + 16, p.y + afunda + quique + (i % 2 ? balanca : -balanca));
+      const alvo = p.estado === 'parada' && p.pisadas[i] ? AFUNDA : 0;
+      vis[i]! += (alvo - vis[i]!) * k;
+      if (Math.abs(alvo - vis[i]!) < 0.05) vis[i] = alvo;
+      // ondinha na queda: as partes balançam em sequência
+      const onda = p.estado === 'caindo' ? balanca * Math.sin(i * 0.8) * 1.5 : 0;
+      s.setPosition(OX + p.x + i * LARG_PARTE + LARG_PARTE / 2, Math.round(p.y + vis[i]! + quique + onda));
     });
   }
 
@@ -479,6 +546,12 @@ export class PlayScene extends Phaser.Scene {
       onReiniciar: () => this.scene.restart(),
     });
   }
+}
+
+/** escurece uma cor (fator de 0 a 1) */
+function escurecer(cor: number, f: number): number {
+  const c = Phaser.Display.Color.IntegerToColor(cor);
+  return Phaser.Display.Color.GetColor(Math.round(c.red * f), Math.round(c.green * f), Math.round(c.blue * f));
 }
 
 /** texto de várias linhas na fonte do placar (o hudSafe sozinho tira as quebras de linha) */

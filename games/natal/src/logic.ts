@@ -20,6 +20,13 @@ export const ENTRE_ANDARES = 88;
 export const FUNDO_TRENO = 700;
 export const PASSO_PILHA = 19;
 export const AFUNDA = 4;
+/** partes de cada peça (8 px cada): todas precisam ser pisadas para ela cair */
+export const PARTES = 16;
+export const LARG_PARTE = (4 * TILE) / PARTES;
+/** meia largura do pé do Noel (marca as partes que ele cobre) */
+const PE = 10;
+export const PO_BONECO = 1;
+export const PO_BONUS = 2;
 
 export const VIDAS = 3;
 export const PO_INICIAL = 5;
@@ -56,7 +63,8 @@ export interface Peca {
   x: number;
   /** base da peça */
   y: number;
-  pisadas: [boolean, boolean, boolean, boolean];
+  /** partes já pisadas (PARTES) */
+  pisadas: boolean[];
   estado: 'parada' | 'caindo' | 'treno';
   /** andar onde está parada (ou de onde saiu, caindo) */
   r: number;
@@ -123,6 +131,7 @@ export type Evento =
   | { tipo: 'congelou' }
   | { tipo: 'bonus-aparece' }
   | { tipo: 'bonus' }
+  | { tipo: 'boneco-completo'; boneco: number }
   | { tipo: 'pego' }
   | { tipo: 'fase-completa' }
   | { tipo: 'fim' };
@@ -224,7 +233,7 @@ export class Jogo {
           tipo: (3 - k) as TipoPeca,
           x: b.col * TILE,
           y: pecaY(r),
-          pisadas: [false, false, false, false],
+          pisadas: Array<boolean>(PARTES).fill(false),
           estado: 'parada',
           r,
           extra: 0,
@@ -429,10 +438,17 @@ export class Jogo {
     if (r < 0) return;
     for (const p of this.pecas) {
       if (p.estado !== 'parada' || p.r !== r) continue;
-      if (n.x < p.x || n.x >= p.x + 4 * TILE) continue;
-      const i = Math.floor((n.x - p.x) / TILE);
-      if (!p.pisadas[i]) {
-        p.pisadas[i] = true;
+      if (n.x + PE <= p.x || n.x - PE >= p.x + 4 * TILE) continue;
+      // marca as partes que ficam embaixo do pé
+      const i0 = Math.max(0, Math.floor((n.x - PE - p.x) / LARG_PARTE));
+      const i1 = Math.min(PARTES - 1, Math.floor((n.x + PE - 0.001 - p.x) / LARG_PARTE));
+      let nova = false;
+      for (let i = i0; i <= i1; i++)
+        if (!p.pisadas[i]) {
+          p.pisadas[i] = true;
+          nova = true;
+        }
+      if (nova) {
         this.eventos.push({ tipo: 'pisou' });
         if (p.pisadas.every(Boolean)) this.soltar(p);
       }
@@ -522,7 +538,7 @@ export class Jogo {
       if (p.y >= alvo) {
         p.y = alvo;
         p.quique = 0.18;
-        p.pisadas = [false, false, false, false];
+        p.pisadas = Array<boolean>(PARTES).fill(false);
         const noTreno = vaga < 0;
         if (noTreno) p.estado = 'treno';
         else {
@@ -544,6 +560,11 @@ export class Jogo {
           p.carona = [];
         }
         this.eventos.push({ tipo: 'pousou', peca: p, noTreno });
+        if (noTreno && this.pecas.filter((q) => q.boneco === p.boneco && q.estado === 'treno').length === 4) {
+          // boneco completo: ganha pó mágico
+          this.po = Math.min(PO_MAX, this.po + PO_BONECO);
+          this.eventos.push({ tipo: 'boneco-completo', boneco: p.boneco });
+        }
       }
     }
   }
@@ -725,7 +746,7 @@ export class Jogo {
     if (Math.abs(n.x - b.x) < 18 && Math.abs(n.y - b.y) < 4) {
       const valor = [500, 1000, 1500][b.tipo] ?? 500;
       this.somar(valor, b.x, b.y - 30);
-      this.po = Math.min(PO_MAX, this.po + 1);
+      this.po = Math.min(PO_MAX, this.po + PO_BONUS);
       this.bonus = null;
       this.eventos.push({ tipo: 'bonus' });
     }

@@ -220,10 +220,14 @@ def main():
         im = tirar_fundo(abrir(arq))
         tira(nome, [im.crop(im.getbbox())], alvo_larg=larg, info=info)
 
-    # peças do boneco: 128 px de largura (4 partes de 32)
+    # peças do boneco: 128 px de largura (o jogo corta em 16 partes de 8 px)
     for nome in ("peca-base", "peca-tronco", "peca-cachecol", "peca-cabeca"):
         im = tirar_fundo(abrir(nome + ".png"))
-        tira(nome, [im.crop(im.getbbox())], alvo_larg=128, info=info)
+        im = im.crop(im.getbbox())
+        if nome == "peca-cachecol":
+            # cachecol mais fino (pedido de 01/12/2026): achata para 128 x 18 antes de reduzir
+            im = im.resize((im.width, round(im.width * 18 / 128)), Image.NEAREST)
+        tira(nome, [im], alvo_larg=128, info=info)
 
     tira("itens-bonus", separar(tirar_fundo(abrir("itens-bonus.png")), 3), alvo_alt=30, info=info)
     tira("po-magico", separar(sem_verde(tirar_fundo(abrir("po-magico.png"))), 4), alvo_alt=40, info=info)
