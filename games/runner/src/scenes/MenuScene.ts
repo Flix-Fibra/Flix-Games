@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { desenharPlacaArcade, hudText } from '@flix/game-kit/src/phaserHud';
 import { abrirGuia, botaoGuia } from '../guia';
-import { capaFilme } from '../cenarioEmVideo';
+import { capaComercial } from '../cenarioEmVideo';
 import { GAME_H, GAME_W } from '../theme';
 
 const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita começar sem querer depois de perder)
@@ -18,7 +18,7 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.starting = false;
     this.openedAt = this.time.now;
-    capaFilme(this, 'comercial');
+    capaComercial(this);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000814, 0.5);
 
     // personagem à direita, abaixo do logo, no meio da altura da tela
