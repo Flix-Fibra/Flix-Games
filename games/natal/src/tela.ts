@@ -22,3 +22,23 @@ export function gravarRecorde(v: number): void {
     /* sem armazenamento */
   }
 }
+
+/** visual escolhido na tela de título: pixel art (2D) ou modelos 3D */
+export type Modo = '2d' | '3d';
+const MODO_CHAVE = 'flix-natal-modo';
+
+export function lerModo(): Modo {
+  try {
+    return localStorage.getItem(MODO_CHAVE) === '2d' ? '2d' : '3d';
+  } catch {
+    return '3d';
+  }
+}
+
+export function gravarModo(m: Modo): void {
+  try {
+    localStorage.setItem(MODO_CHAVE, m);
+  } catch {
+    /* sem armazenamento */
+  }
+}

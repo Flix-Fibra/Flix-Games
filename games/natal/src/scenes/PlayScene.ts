@@ -1,29 +1,12 @@
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { hudSafe, hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
-import {
-  ANDARES,
-  AFUNDA,
-  LARG_PARTE,
-  PARTES,
-  PO_BONECO,
-  PO_BONUS,
-  COLS,
-  ENTRE_ANDARES,
-  FUNDO_TRENO,
-  Jogo,
-  TILE,
-  andarY,
-  colX,
-  type Entrada,
-  type Evento,
-  type Inimigo,
-  type Peca,
-} from '../logic';
-import { OX, PAINEL, TELA_H, TELA_W, gravarRecorde, lerRecorde } from '../tela';
+import { PO_BONECO, PO_BONUS, FUNDO_TRENO, Jogo, TILE, type Entrada, type Evento } from '../logic';
+import type { Mundo3D } from '../mundo/mundo';
+import { Desenho2D, type Desenho } from '../desenho2d';
+import { OX, PAINEL, TELA_H, TELA_W, gravarRecorde, lerModo, lerRecorde } from '../tela';
 import { som } from '../som';
 
-const TEXTURA_PECA = ['peca-base', 'peca-tronco', 'peca-cachecol', 'peca-cabeca'];
 const PRONTO = 1.4;
 
 /** camadas de desenho */
@@ -40,19 +23,10 @@ export class PlayScene extends Phaser.Scene {
   private faseDesenhada = -1;
   private acabou = false;
 
-  private mapaObjs: Phaser.GameObjects.GameObject[] = [];
-  private fundo!: Phaser.GameObjects.Image;
-  private pecaSpr = new Map<number, Phaser.GameObjects.Image[]>();
-  /** quanto cada parte já afundou no desenho (desliza até o valor da regra) */
-  private pecaAfunda = new Map<number, number[]>();
-  private trenos: Phaser.GameObjects.Image[] = [];
-  /** boneco completo -> hora em que começou a piscar */
-  private piscando = new Map<number, number>();
-  private inimSpr: Phaser.GameObjects.Sprite[] = [];
-  private gelo: Phaser.GameObjects.Image[] = [];
-  private noel!: Phaser.GameObjects.Sprite;
-  private nuvemSpr: Phaser.GameObjects.Sprite[] = [];
-  private bonusSpr!: Phaser.GameObjects.Image;
+  /** cenário e personagens: pixel art ou 3D (canvas atrás deste), conforme a escolha no título */
+  private desenho!: Desenho;
+  /** triângulo verde em cima do Noel (para achar ele rápido) */
+  private seta!: Phaser.GameObjects.Graphics;
   private neve: { o: Phaser.GameObjects.Rectangle; v: number; f: number }[] = [];
 
   private txtPontos!: Phaser.GameObjects.BitmapText;
@@ -83,24 +57,20 @@ export class PlayScene extends Phaser.Scene {
     this.recorde = lerRecorde();
     this.faseDesenhada = -1;
     this.acabou = false;
-    this.pecaSpr = new Map();
-    this.pecaAfunda = new Map();
-    this.trenos = [];
-    this.piscando = new Map();
-    this.mapaObjs = [];
-    this.inimSpr = [];
-    this.gelo = [];
-    this.nuvemSpr = [];
     this.neve = [];
     this.icVidas = [];
     this.icPo = [];
 
-    this.fundo = this.add.image(OX + 320, TELA_H / 2, 'fundo-vila').setDepth(D.fundo);
+    // o 3D é carregado pelo título (import dinâmico) só quando a pessoa escolhe 3D
+    const M = this.registry.get('Mundo3D') as typeof Mundo3D | undefined;
+    this.desenho = lerModo() === '3d' && M ? new M(this.game.canvas) : new Desenho2D(this);
+    this.events.once('shutdown', () => this.desenho.destruir());
+    this.seta = this.add.graphics().setDepth(D.texto);
+    this.seta.fillStyle(0x0b3d1a, 1).fillTriangle(-10, -2, 10, -2, 0, 13);
+    this.seta.fillStyle(0x3dff6e, 1).fillTriangle(-7.5, 0, 7.5, 0, 0, 10);
     this.paineis();
     this.criarNeve();
 
-    this.noel = this.add.sprite(0, 0, 'noel-andar', 0).setOrigin(0.5, 1).setDepth(D.noel);
-    this.bonusSpr = this.add.image(0, 0, 'itens-bonus', 0).setOrigin(0.5, 1).setDepth(D.bonus).setVisible(false);
     this.txtAviso = hudText(this, OX + 320, 300, '', 4).setOrigin(0.5).setDepth(D.texto).setTint(0xf6e7c1);
 
     const kb = this.input.keyboard!;
@@ -186,64 +156,10 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** desenha andares, escadas e trenós da fase atual */
+  /** monta andares, escadas e trenós da fase atual (no 3D) */
   private desenharFase(): void {
-    for (const o of this.mapaObjs) o.destroy();
-    this.mapaObjs = [];
-    for (const l of this.pecaSpr.values()) for (const s of l) s.destroy();
-    this.pecaSpr.clear();
-    this.pecaAfunda.clear();
-    this.piscando.clear();
-    this.trenos = [];
-    for (const s of this.inimSpr) s.destroy();
-    for (const s of this.gelo) s.destroy();
-    this.inimSpr = [];
-    this.gelo = [];
-
     const j = this.jogo;
-    const m = j.mapa;
-    this.fundo.setTint(escurecer(j.nivel.tom, 0.55));
-    for (let r = 0; r < ANDARES - 1; r++)
-      for (let c = 0; c < COLS; c++)
-        if (m.temEscada(r, c))
-          this.mapaObjs.push(
-            this.add
-              .tileSprite(OX + colX(c), andarY(r) - 6, 30, ENTRE_ANDARES + 6, 'escada')
-              .setOrigin(0.5, 0)
-              .setDepth(D.escada),
-          );
-    for (let r = 0; r < ANDARES; r++) {
-      let c = 0;
-      while (c < COLS) {
-        if (!m.temPiso(r, c)) {
-          c++;
-          continue;
-        }
-        const a = c;
-        while (m.temPiso(r, c)) c++;
-        this.mapaObjs.push(
-          this.add
-            .tileSprite(OX + a * TILE, andarY(r) - 7, (c - a) * TILE, 30, 'piso')
-            .setOrigin(0, 0)
-            .setDepth(D.piso),
-        );
-      }
-    }
-    for (const b of j.nivel.bonecos) {
-      const t = this.add.image(OX + b.col * TILE + 64, FUNDO_TRENO - 16, 'treno').setOrigin(0.5, 0).setDepth(D.treno);
-      this.trenos.push(t);
-      this.mapaObjs.push(t);
-    }
-
-    for (const p of j.pecas)
-      this.pecaSpr.set(
-        p.id,
-        Array.from({ length: PARTES }, (_, i) => this.add.image(0, 0, TEXTURA_PECA[p.tipo]!, `s${i}`).setOrigin(0.5, 1).setDepth(D.peca + p.tipo * 0.01)),
-      );
-    for (const e of j.inimigos) {
-      this.inimSpr.push(this.add.sprite(0, 0, `${e.tipo}-andar`, 0).setOrigin(0.5, 1).setDepth(D.inimigo).setVisible(false));
-      this.gelo.push(this.add.image(0, 0, 'congelado').setDepth(D.inimigo + 0.5).setVisible(false).setAlpha(0.9));
-    }
+    this.desenho.montarFase(j);
     this.txtFase.setText(String(j.fase + 1));
     this.txtNome.setText(multilinha(quebrar(j.nivel.nome, 11)));
     this.faseDesenhada = j.fase;
@@ -313,10 +229,10 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'pousou':
         som.tocar(ev.noTreno ? 'treno' : 'pousou');
-        if (ev.noTreno) this.cameras.main.shake(80, 0.002);
+        if (ev.noTreno) this.desenho.tremer();
         break;
       case 'boneco-completo':
-        this.piscando.set(ev.boneco, this.time.now);
+        this.desenho.piscar(ev.boneco);
         {
           const b = this.jogo.nivel.bonecos[ev.boneco]!;
           this.textoVoando(b.col * TILE + 64, FUNDO_TRENO - 110, `+${PO_BONECO} PÓ`, 0x8fd0ff);
@@ -370,15 +286,8 @@ export class PlayScene extends Phaser.Scene {
 
   private desenhar(): void {
     const j = this.jogo;
-    for (const p of j.pecas) this.desenharPeca(p);
-    this.piscarTrenos();
-    j.inimigos.forEach((e, i) => this.desenharInimigo(e, this.inimSpr[i]!, this.gelo[i]!));
-    this.desenharNoel();
-    this.desenharNuvens();
-
-    const b = j.bonus;
-    this.bonusSpr.setVisible(!!b && (b.t > 2 || Math.floor(b.t * 8) % 2 === 0));
-    if (b) this.bonusSpr.setFrame(b.tipo).setPosition(OX + b.x, b.y - 2 + Math.sin(j.tempo * 5) * 2);
+    this.desenho.atualizar(j, this.dt, this.pronto > 0);
+    this.seta.setPosition(OX + j.noel.x, j.noel.y - 66 + Math.sin(j.tempo * 6) * 3).setVisible(j.estado !== 'fim');
 
     this.txtPontos.setText(String(j.pontos));
     if (j.pontos > this.recorde) this.txtRecorde.setText(String(j.pontos));
@@ -394,129 +303,6 @@ export class PlayScene extends Phaser.Scene {
       const col = i % 5;
       const naLinha = Math.min(5, n - lin * 5);
       im.setPosition(PAINEL / 2 + (col - (naLinha - 1) / 2) * 27, y + lin * 28);
-    });
-  }
-
-  /** trenó com boneco completo pisca em verde, devagar, por 3 s */
-  private piscarTrenos(): void {
-    for (const [b, t0] of this.piscando) {
-      const t = (this.time.now - t0) / 1000;
-      const tintas = [this.trenos[b], ...this.jogo.pecas.filter((p) => p.boneco === b).flatMap((p) => this.pecaSpr.get(p.id) ?? [])];
-      if (t >= 3) {
-        for (const o of tintas) o?.clearTint();
-        this.piscando.delete(b);
-        continue;
-      }
-      const f = (1 - Math.cos(t * Math.PI * 2)) / 2; // 0 -> 1 -> 0 a cada segundo
-      const cor = Phaser.Display.Color.Interpolate.ColorWithColor(
-        Phaser.Display.Color.ValueToColor(0xffffff),
-        Phaser.Display.Color.ValueToColor(0x3dff6e),
-        100,
-        Math.round(f * 100),
-      );
-      const v = Phaser.Display.Color.GetColor(cor.r, cor.g, cor.b);
-      for (const o of tintas) o?.setTint(v);
-    }
-  }
-
-  private desenharPeca(p: Peca): void {
-    const sprs = this.pecaSpr.get(p.id);
-    if (!sprs) return;
-    const quique = p.quique > 0 ? -Math.sin((p.quique / 0.18) * Math.PI) * 4 : 0;
-    const balanca = p.estado === 'caindo' ? Math.sin(this.jogo.tempo * 30) : 0;
-    let vis = this.pecaAfunda.get(p.id);
-    if (!vis) this.pecaAfunda.set(p.id, (vis = Array<number>(PARTES).fill(0)));
-    const k = Math.min(1, this.dt * 14); // desliza em ~0,15 s
-    sprs.forEach((s, i) => {
-      const alvo = p.estado === 'parada' && p.pisadas[i] ? AFUNDA : 0;
-      vis[i]! += (alvo - vis[i]!) * k;
-      if (Math.abs(alvo - vis[i]!) < 0.05) vis[i] = alvo;
-      // ondinha na queda: as partes balançam em sequência
-      const onda = p.estado === 'caindo' ? balanca * Math.sin(i * 0.8) * 1.5 : 0;
-      s.setPosition(OX + p.x + i * LARG_PARTE + LARG_PARTE / 2, Math.round(p.y + vis[i]! + quique + onda));
-    });
-  }
-
-  private desenharInimigo(e: Inimigo, s: Phaser.GameObjects.Sprite, gelo: Phaser.GameObjects.Image): void {
-    gelo.setVisible(false);
-    s.clearTint();
-    if (e.estado === 'espera' || e.estado === 'fora') {
-      s.setVisible(false);
-      return;
-    }
-    s.setVisible(true).setPosition(OX + e.x, e.y);
-    if (e.estado === 'amassado') {
-      s.anims.stop();
-      s.setTexture(`${e.tipo}-amassado`).setFlipX(e.dir === 'L');
-      s.setAlpha(e.t < 0.4 ? e.t / 0.4 : 1);
-      return;
-    }
-    s.setAlpha(1);
-    const subindo = e.dir === 'U' || e.dir === 'D';
-    const anim = `${e.tipo}-${subindo ? 'escada' : 'andar'}`;
-    if (e.estado === 'anda') {
-      if (s.anims.currentAnim?.key !== anim || !s.anims.isPlaying) s.play(anim);
-    } else {
-      s.anims.stop();
-      if (s.texture.key !== `${e.tipo}-andar` && !subindo) s.setTexture(`${e.tipo}-andar`, 0);
-    }
-    s.setFlipX(!subindo && e.dir === 'L');
-    if (e.estado === 'congelado') {
-      s.setTint(0x9fdcff);
-      gelo.setVisible(true).setPosition(OX + e.x, e.y - 21).setScale(e.t < 0.8 && Math.floor(e.t * 10) % 2 ? 0.8 : 0.9);
-    }
-  }
-
-  private desenharNoel(): void {
-    const j = this.jogo;
-    const n = j.noel;
-    const s = this.noel;
-    s.setPosition(OX + n.x, n.y);
-    if (j.estado === 'pego') {
-      s.anims.stop();
-      s.setTexture('noel-pego', j.tEstado > 1.2 ? 0 : 1).setFlipX(n.lado < 0);
-      return;
-    }
-    if (j.estado === 'vitoria') {
-      s.anims.stop();
-      s.setTexture('noel-vitoria').setFlipX(false);
-      return;
-    }
-    if (n.jogando > 0) {
-      s.anims.stop();
-      s.setTexture('noel-po', n.jogando > 0.25 ? 0 : 1).setFlipX(n.lado < 0);
-      return;
-    }
-    if (n.naEscada && (n.olhar === 'U' || n.olhar === 'D')) {
-      s.anims.stop();
-      s.setTexture('noel-escada', Math.floor(n.passo / 12) % 2).setFlipX(false);
-      return;
-    }
-    s.setFlipX(n.lado < 0);
-    if (n.andando && this.pronto <= 0) {
-      if (s.anims.currentAnim?.key !== 'noel-andar' || !s.anims.isPlaying) s.play('noel-andar');
-    } else {
-      s.anims.stop();
-      s.setTexture('noel-andar', 0);
-    }
-  }
-
-  private desenharNuvens(): void {
-    const ns = this.jogo.nuvens;
-    while (this.nuvemSpr.length < ns.length) this.nuvemSpr.push(this.add.sprite(0, 0, 'po-magico', 0).setDepth(D.nuvem));
-    this.nuvemSpr.forEach((s, i) => {
-      const nv = ns[i];
-      if (!nv) {
-        s.setVisible(false);
-        return;
-      }
-      const [x0, y0, x1, y1] = this.jogo.areaNuvem(nv);
-      s.setVisible(true)
-        .setPosition(OX + (x0 + x1) / 2, (y0 + y1) / 2)
-        .setFrame(Math.min(3, Math.floor((nv.t / 0.45) * 4)))
-        .setFlipX(nv.dir === 'L')
-        .setAngle(nv.dir === 'U' ? -90 : nv.dir === 'D' ? 90 : 0)
-        .setScale(1.3);
     });
   }
 
@@ -546,12 +332,6 @@ export class PlayScene extends Phaser.Scene {
       onReiniciar: () => this.scene.restart(),
     });
   }
-}
-
-/** escurece uma cor (fator de 0 a 1) */
-function escurecer(cor: number, f: number): number {
-  const c = Phaser.Display.Color.IntegerToColor(cor);
-  return Phaser.Display.Color.GetColor(Math.round(c.red * f), Math.round(c.green * f), Math.round(c.blue * f));
 }
 
 /** texto de várias linhas na fonte do placar (o hudSafe sozinho tira as quebras de linha) */
