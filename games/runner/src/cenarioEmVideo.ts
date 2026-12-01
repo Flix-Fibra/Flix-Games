@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
+import { PreparacaoDeVideos, tocarPortal } from './preparacaoDeVideos';
 import { ImagemDecodificada } from './imagemDecodificada';
 import { RENDER } from './camera';
 import { SPEED_BASE } from './logic';
+import { podeUsarFilmeHD } from './qualidadeDoPercurso';
 import { GAME_H, GAME_W, GROUND_Y } from './theme';
 
 const filmes = {
@@ -20,8 +22,19 @@ type Filme = keyof typeof filmes;
 export function temFilme(id: string): id is Filme {
   return Object.prototype.hasOwnProperty.call(filmes, id);
 }
-const leves = new Set<Filme>(['comercial', 'go', 'pr']);
 const escala = () => Math.max(GAME_W / 1280, GAME_H / 720);
+
+export function arquivoPortal(estado: Filme, lado: 'inicio' | 'fim'): string {
+  return 'img/cenarios/' + filmes[estado][0].split('/')[0] + '/portal-' + lado + '.mp4';
+}
+
+export function arquivoPercurso(estado: Filme, velocidade: number): string {
+  const [arquivo] = filmes[estado];
+  const pasta = arquivo.split('/')[0];
+  if (velocidade >= SPEED_BASE * 1.6) return 'img/cenarios/' + pasta + '/percurso-rapido.mp4';
+  if (RENDER > 1 && podeUsarFilmeHD()) return 'img/cenarios/' + arquivo;
+  return 'img/cenarios/' + pasta + '/percurso-leve.mp4';
+}
 
 export function carregarFilmes(scene: Phaser.Scene): void {
   scene.load.image('comercial_filme_capa', 'img/cenarios/comercial/capa.webp');
@@ -48,13 +61,15 @@ export class CenarioEmVideo {
   private ultimoQuadroEm = 0;
   private ultimaRetomada = -Infinity;
   private quadrosDesdeEspera = 0;
+  private inicioDaFusao = 0;
 
-  constructor(private readonly scene: Phaser.Scene, readonly estado: Filme, velocidadeBase: number, private aguardandoEntrada = false) {
+  constructor(private readonly scene: Phaser.Scene, readonly estado: Filme, percurso: string, private readonly preparacao: PreparacaoDeVideos, private aguardandoEntrada = false) {
     this.panorama = scene.add.image(0, GROUND_Y, estado + '_reserva')
       .setOrigin(0, GROUND_Y / GAME_H).setVisible(!aguardandoEntrada);
     this.panorama.setScale(Math.max(GAME_H / this.panorama.height, GAME_W / this.panorama.width));
-    this.filme = scene.add.video(GAME_W / 2, GROUND_Y)
+    this.filme = preparacao.usar(percurso).setPosition(GAME_W / 2, GROUND_Y)
       .setOrigin(.5, GROUND_Y / GAME_H).setScale(escala()).setVisible(false);
+    scene.children.moveAbove(this.filme, this.panorama);
     this.filme.once(Phaser.GameObjects.Events.VIDEO_TEXTURE, () => {
       this.filme.setScale(escala() * 1280 / this.filme.video!.videoWidth);
     });
@@ -62,13 +77,6 @@ export class CenarioEmVideo {
       const textura = this.filme.videoTexture;
       if (textura && scene.textures.exists(textura.key)) scene.textures.remove(textura.key);
     });
-    let arquivo: string = filmes[estado][0];
-    // O mesmo percurso de 22 s cabe em 8,8 s a 30 fps. No ritmo máximo com D,
-    // a reprodução fica perto de 2x, com o enquadramento guiado pela distância.
-    if (velocidadeBase >= SPEED_BASE * 1.6) arquivo = arquivo.split('/')[0] + '/percurso-rapido.mp4';
-    else if (RENDER === 1 && leves.has(estado)) arquivo = estado + '/percurso-leve.mp4';
-    this.filme.loadURL('img/cenarios/' + arquivo, true, 'anonymous');
-    if (this.filme.video) this.filme.video.autoplay = false;
     if (aguardandoEntrada) this.animarPortal('inicio', 0);
   }
 
@@ -112,10 +120,17 @@ export class CenarioEmVideo {
       this.ultimoQuadroEm = agora;
       this.quadrosDesdeEspera++;
       const atraso = Math.abs(progresso * video.duration - apresentado);
-      if (this.quadrosDesdeEspera >= 3 && atraso <= .35 * video.duration / 22) {
-        this.filme.setVisible(true);
-        this.panorama.setVisible(false);
+      if (!this.filme.visible && this.quadrosDesdeEspera >= 3 && atraso <= .35 * video.duration / 22) {
+        this.inicioDaFusao = agora;
+        this.filme.setAlpha(0).setVisible(true);
       }
+    }
+    // O panorama e o filme usam enquadramentos diferentes. Faça a troca em
+    // alguns quadros enquanto ambos seguem a distância percorrida.
+    if (this.filme.visible && this.panorama.visible) {
+      const alpha = Math.min(1, (agora - this.inicioDaFusao) / 120);
+      this.filme.setAlpha(alpha);
+      if (alpha === 1) this.panorama.setVisible(false);
     }
     if (agora - this.ultimoQuadroEm > 600 && agora - this.ultimaRetomada > 1600 && video.readyState >= 3 && !video.seeking && !video.error) {
       // Uma interrupção do navegador pode cancelar também o callback que atualiza a textura.
@@ -160,8 +175,7 @@ export class CenarioEmVideo {
     this.fecharPortal();
     this.lado = lado;
     this.pausar();
-    const pasta = filmes[this.estado][0].split('/')[0];
-    const clip = this.scene.add.video(GAME_W / 2, GROUND_Y)
+    const clip = this.preparacao.usar(arquivoPortal(this.estado, lado)).setPosition(GAME_W / 2, GROUND_Y)
       .setOrigin(.5, GROUND_Y / GAME_H).setScale(escala()).setVisible(false);
     this.portal = clip;
     clip.once(Phaser.GameObjects.Events.VIDEO_TEXTURE, () => {
@@ -180,7 +194,7 @@ export class CenarioEmVideo {
       const key = clip.videoTexture?.key;
       if (key && textures.exists(key)) textures.remove(key);
     });
-    clip.loadURL('img/cenarios/' + pasta + '/portal-' + lado + '.mp4', true, 'anonymous').play(true);
+    tocarPortal(clip);
   }
 
   private fecharPortal(): void {

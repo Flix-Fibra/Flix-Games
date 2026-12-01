@@ -7,6 +7,7 @@ import { carregarOrla, estadoPanoramico } from '../orla';
 import { carregarFilmes, temFilme } from '../cenarioEmVideo';
 import { hudText } from '@flix/game-kit/src/phaserHud';
 import { ajustarCamera } from '../camera';
+import { versionarFila } from '../recursosVersionados';
 import { prepararPortalVitoria } from '../portalVitoria';
 import { ENEMIES, ENEMY_FRAME, GAME_H, GAME_W, IMAGES, PORTAL, SCENES } from '../theme';
 
@@ -19,6 +20,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    versionarFila(this.load);
     // Tela de carregamento no estilo dos jogos Flix: fundo azul-escuro, texto pixel e barra em 10 gomos vermelhos
     ajustarCamera(this); // a câmera já com o zoom certo (antes o carregamento aparecia num canto da tela)
     this.cameras.main.setBackgroundColor(0x0a1640);

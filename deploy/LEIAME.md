@@ -121,6 +121,20 @@ Publicar um jogo é uma decisão, não um passo do deploy. Todos nascem sem publ
 
 ### Conferir depois de subir
 
+O build do Runner publica a mídia em `/games/runner/midia/<sha256>/<arquivo>` e mantém os caminhos antigos. A URL da nova versão muda apenas quando os bytes daquele arquivo mudam. Tanto o deploy automático quanto o manual copiam a pasta `dist` inteira.
+
+Para ativar o cache longo na origem, o responsável pelo nginx aplica o bloco do Runner de `deploy/nginx-flix-games.conf`, valida com `nginx -t` e recarrega a configuração. No Cloudflare, confira se o TTL de navegador respeita o cabeçalho da origem para `/games/runner/midia/*` e para os bundles com hash. Deixe o HTML do jogo revalidar. As URLs antigas continuam com o tratamento habitual de `/games/`.
+
+Na aba Rede do navegador, copie a URL de um MP4 versionado para a variável `URL_MP4_VERSIONADO` e confira a resposta pública.
+
+```bash
+curl -sS -D - -o /dev/null -H 'Origin: null' -r 0-1023 "$URL_MP4_VERSIONADO"
+```
+
+Para arquivos existentes, espere `206`, `Content-Range: bytes 0-1023/...`, CORS `*` e `Cache-Control: public, max-age=31536000, immutable`. Confira também se `/games/runner/` continua revalidando. O nginx busca o hash na publicação atual e, se necessário, na anterior, para permitir que uma partida já aberta termine após a troca.
+
+Confira a reabertura pelo portal e a URL direta separadamente. No teste local do Chrome 158, abrir novamente pelo iframe isolado transferiu os recursos outra vez, mesmo com `immutable`. A URL direta reutilizou 174 de 175 respostas. Acompanhe `CF-Cache-Status` no endereço público para avaliar também a reutilização na CDN.
+
 "No ar" não prova que funciona. Confira cada item:
 
 - `curl -s https://games.flixfibra.com.br/api/saude` → `{"ok":true}` (isso confere o banco também).

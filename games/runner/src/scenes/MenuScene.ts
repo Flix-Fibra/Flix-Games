@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { desenharPlacaArcade, hudText } from '@flix/game-kit/src/phaserHud';
 import { abrirGuia, botaoGuia } from '../guia';
-import { capaComercial } from '../cenarioEmVideo';
+import { SPEED_BASE } from '../logic';
+import { prepararPrimeiroVideo, type EntradaDaPartida } from '../preparacaoDeVideos';
+import { capaComercial, arquivoPercurso } from '../cenarioEmVideo';
 import { GAME_H, GAME_W } from '../theme';
 
 const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita começar sem querer depois de perder)
@@ -9,6 +11,7 @@ const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita
 export class MenuScene extends Phaser.Scene {
   private openedAt = 0;
   private starting = false;
+  private entrada?: EntradaDaPartida;
   private guia?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -17,6 +20,7 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     this.starting = false;
+    this.entrada = prepararPrimeiroVideo(this.scene.get('Play'), arquivoPercurso('comercial', SPEED_BASE));
     this.openedAt = this.time.now;
     capaComercial(this);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000814, 0.5);
@@ -80,12 +84,16 @@ export class MenuScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off('hub-restart', onRestart);
       kb.off('keydown', teclado);
+      this.entrada?.primeiroVideo?.clip.destroy();
+      this.entrada = undefined;
     });
   }
 
   private start(force = false): void {
     if (this.starting || (this.guia && !force) || (!force && this.time.now - this.openedAt < ACCEPT_AFTER_MS)) return;
     this.starting = true;
-    this.scene.start('Play');
+    const entrada = this.entrada;
+    this.entrada = undefined;
+    this.scene.start('Play', entrada);
   }
 }

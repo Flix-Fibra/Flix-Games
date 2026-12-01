@@ -20,7 +20,8 @@ for gj in games/*/game.json; do
   grep -q '"catalogo"' "$gj" || continue
   echo "== jogo $pasta"
   npm run build -w "games/$pasta"
-  cp -R "games/$pasta/dist" "$SAIDA/games/$pasta"
+  # Preserva os hardlinks entre os recursos do Runner e seus nomes versionados.
+  cp -a "games/$pasta/dist" "$SAIDA/games/$pasta"
 done
 
 echo "== portal"
