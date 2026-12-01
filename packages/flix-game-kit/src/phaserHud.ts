@@ -39,6 +39,22 @@ export function hudText(scene: Phaser.Scene, x: number, y: number, text: string,
 
 export { hudSafe };
 
+/** Moldura em degraus dos botões do fliperama, centrada na horizontal. */
+export function desenharPlacaArcade(g: Phaser.GameObjects.Graphics, bw: number, bh: number, p: number, azul: boolean, topo = 0): void {
+  g.clear();
+  const caixa = (inset: number, cor: number) => {
+    g.fillStyle(cor, 1);
+    g.fillRect(-bw / 2 + inset + p, topo + inset, bw - 2 * inset - 2 * p, bh - 2 * inset);
+    g.fillRect(-bw / 2 + inset, topo + inset + p, bw - 2 * inset, bh - 2 * inset - 2 * p);
+  };
+  caixa(0, azul ? 0x07172b : 0x2a0710);
+  caixa(p, azul ? 0x62caff : 0xf0606f);
+  caixa(2 * p, azul ? 0x1269b2 : 0xd4142c);
+  g.fillStyle(azul ? 0x093c75 : 0x8e0c1e, 1).fillRect(-bw / 2 + 2 * p, topo + bh - 3 * p, bw - 4 * p, p);
+}
+
+
+
 export interface TelaFimDeJogo {
   /** Área visível do jogo (coordenadas da cena). */
   largura: number;
@@ -70,6 +86,7 @@ export interface TelaFimDeJogo {
   veu?: [number, number];
   /** true se a câmera do jogo rola (a tela fica presa à câmera). Não usar com câmera com zoom centralizado. */
   presaNaCamera?: boolean;
+  continuacao?: { detalhe: string; aoEscolher: (painel: Phaser.GameObjects.Container) => void };
   onReiniciar: () => void;
 }
 
@@ -110,24 +127,28 @@ export function telaFimDeJogo(scene: Phaser.Scene, o: TelaFimDeJogo): Phaser.Gam
   for (const l of o.linhas ?? []) itens.push({ obj: t(l.texto, o.px.texto, l.cor), gap: 2 * o.px.texto });
   if (itens.length) itens[itens.length - 1]!.gap = 6 * o.px.texto;
 
-  // botão em pixel art: contorno escuro, borda clara, vermelho Flix, sombra embaixo, cantos "mordidos"
-  const p = o.px.botao;
-  const rotulo = t(o.botao ?? 'REINICIAR', p);
-  const bw = Math.round(rotulo.width + 16 * p);
-  const bh = Math.round(7 * p + 12 * p);
-  const g = scene.add.graphics();
-  const caixa = (inset: number, cor: number) => {
-    g.fillStyle(cor, 1);
-    g.fillRect(-bw / 2 + inset + p, inset, bw - 2 * inset - 2 * p, bh - 2 * inset);
-    g.fillRect(-bw / 2 + inset, inset + p, bw - 2 * inset, bh - 2 * inset - 2 * p);
+  const p = o.continuacao && o.largura < 960 ? Math.min(2, o.px.botao) : o.px.botao;
+  const criarBotao = (texto: string, azul: boolean) => {
+    const rotulo = t(texto, p);
+    const bw = Math.round(rotulo.width + 16 * p);
+    const bh = Math.round(7 * p + 12 * p);
+    const g = scene.add.graphics();
+    desenharPlacaArcade(g, bw, bh, p, azul);
+    rotulo.setPosition(0, bh / 2 - 6 * p - p / 2); // a célula da fonte tem 2 linhas de acento em cima
+    return scene.add.container(cx, 0, [g, rotulo]).setSize(bw, bh);
   };
-  caixa(0, 0x2a0710);
-  caixa(p, 0xf0606f);
-  caixa(2 * p, 0xd4142c);
-  g.fillStyle(0x8e0c1e, 1).fillRect(-bw / 2 + 2 * p, bh - 3 * p, bw - 4 * p, p);
-  rotulo.setPosition(0, bh / 2 - 6 * p - p / 2); // a célula da fonte tem 2 linhas de acento em cima
-  const botao = scene.add.container(cx, 0, [g, rotulo]).setSize(bw, bh);
-  itens.push({ obj: botao, gap: 0 });
+  const botao = criarBotao(o.botao ?? 'REINICIAR', false);
+  const continuar = o.continuacao && criarBotao('CONTINUAR FASE', true);
+  if (continuar) {
+    const espaco = 8 * p;
+    botao.x = cx - (continuar.width + espaco) / 2;
+    continuar.x = cx + (botao.width + espaco) / 2;
+  }
+  itens.push({ obj: botao, gap: continuar ? 12 : 0 });
+  if (continuar && o.continuacao) {
+    const detalhe = t(o.continuacao.detalhe, 1.5, 0xbfeaff).setX(continuar.x);
+    itens.push({ obj: detalhe, gap: 0 });
+  }
 
   // A pilha inteira sempre cabe na tela, com margem: o botão nunca fica para fora (o retrato é a parte que encolhe)
   const somar = () => itens.reduce((s, i) => s + i.obj.displayHeight + i.gap, 0);
@@ -151,15 +172,35 @@ export function telaFimDeJogo(scene: Phaser.Scene, o: TelaFimDeJogo): Phaser.Gam
     foi = true;
     o.onReiniciar();
   };
-  const zona = scene.add.zone(cx, botao.y + bh / 2, bw, bh).setInteractive({ useHandCursor: true });
-  c.add(zona);
-  zona.on('pointerover', () => botao.setScale(1.05));
-  zona.on('pointerout', () => botao.setScale(1));
-  zona.on('pointerup', reiniciar);
+  const ativarBotao = (visual: Phaser.GameObjects.Container, acao: () => void) => {
+    const zona = scene.add.zone(visual.x, visual.y + visual.height / 2, visual.width, visual.height)
+      .setInteractive({ useHandCursor: true });
+    c.add(zona);
+    zona.on('pointerover', () => visual.setScale(1.05));
+    zona.on('pointerout', () => visual.setScale(1));
+    zona.on('pointerup', acao);
+  };
+  ativarBotao(botao, reiniciar);
+  const escolherContinuacao = () => {
+    if (foi || !o.continuacao) return;
+    foi = true;
+    o.continuacao.aoEscolher(c);
+  };
+  if (continuar) {
+    c.add(continuar.setY(botao.y));
+    ativarBotao(continuar, escolherContinuacao);
+    scene.input.keyboard?.on('keydown-C', escolherContinuacao);
+  }
   // teclas só depois de um instante: quem estava apertando espaço na hora de perder não pula a tela sem querer
-  scene.time.delayedCall(700, () => {
+  const esperaTeclado = scene.time.delayedCall(700, () => {
     scene.input.keyboard?.once('keydown-ENTER', reiniciar);
     scene.input.keyboard?.once('keydown-SPACE', reiniciar);
+  });
+  c.once(Phaser.GameObjects.Events.DESTROY, () => {
+    esperaTeclado.remove();
+    if (continuar) scene.input.keyboard?.off('keydown-C', escolherContinuacao);
+    scene.input.keyboard?.off('keydown-ENTER', reiniciar);
+    scene.input.keyboard?.off('keydown-SPACE', reiniciar);
   });
   return c;
 }

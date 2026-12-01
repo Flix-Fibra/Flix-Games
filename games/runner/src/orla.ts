@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ImagemDecodificada } from './imagemDecodificada';
 import { RENDER } from './camera';
 import { GAME_H, GAME_W, GROUND_Y } from './theme';
 
@@ -85,20 +86,31 @@ export class DetalhesDaRota {
     if (etapa === this.etapa) return;
     this.etapa = etapa;
     this.usados.clear();
+    this.carregar([atual, proxima]);
+    this.liberarAnteriores();
+  }
+
+  anteciparAposArena(cenario: string): void {
+    // A fase depois da próxima será solicitada no corte da vitória. Antecipe-a
+    // durante a entrada na arena somente quando há lugar para suas três faixas.
+    if (this.usados.size <= 3) this.carregar([cenario]);
+  }
+
+  private carregar(cenarios: string[]): void {
     let carregar = false;
-    for (const cenario of [atual, proxima]) {
+    for (const cenario of cenarios) {
       const uf = estadoPanoramico(cenario);
       if (!uf) continue;
       for (let i = 0; i < 3; i++) {
         const key = uf + '_detalhes_' + i;
+        if (this.usados.has(key)) continue;
         this.usados.add(key);
         if (!this.scene.textures.exists(key)) {
-          this.scene.load.image(key, 'img/cenarios/' + diretorios[uf] + '/detalhes-' + i + '.webp');
+          this.scene.load.addFile(new ImagemDecodificada(this.scene.load, key, 'img/cenarios/' + diretorios[uf] + '/detalhes-' + i + '.webp'));
           carregar = true;
         }
       }
     }
-    this.liberarAnteriores();
     if (carregar && !this.scene.load.isLoading()) this.scene.load.start();
   }
 }
@@ -139,10 +151,10 @@ export class CenarioPanoramico {
   private progresso = 0;
   private tempoParado = 0;
 
-  constructor(private readonly scene: Phaser.Scene, profundidadeTrafego: number, readonly estado: EstadoPanoramico) {
+  constructor(private readonly scene: Phaser.Scene, profundidadeTrafego: number, readonly estado: EstadoPanoramico, private aguardandoEntrada = false) {
     this.panorama = panoramaOrla(scene, estado);
     this.pista = ({ rj: PISTA, es: PISTA_ES, sp: PISTA_SP, pe: PISTA_ES, pi: [], rr: [], sc: [], am: [], ba: [], ce: [] } as const)[estado];
-    if (estado !== 'rj') this.aves = scene.add.graphics().setDepth(3).setScale(zoom());
+    if (estado !== 'rj') this.aves = scene.add.graphics().setDepth(3).setScale(zoom()).setVisible(!aguardandoEntrada);
     this.trafego = this.pista.map(pista => {
       const prefixo = pista.nome === 'onibus' ? 'sp_' : 'rj_';
       const carro = scene.add.image(0, 0, prefixo + pista.nome).setOrigin(0, 1);
@@ -169,9 +181,14 @@ export class CenarioPanoramico {
       }
       this.posicionarFaixas();
     });
-    this.filme.on(Phaser.GameObjects.Events.VIDEO_ERROR, () => {
+    this.filme.on(Phaser.GameObjects.Events.VIDEO_ERROR, (_clip: Phaser.GameObjects.Video, erro?: DOMException) => {
+      // Uma pausa durante play() pode cancelar a promessa sem invalidar o vídeo ou as faixas já criadas.
+      if (erro?.name === 'AbortError') {
+        this.rodando = false;
+        return;
+      }
       for (const faixa of this.faixas.splice(0)) faixa.destroy();
-      this.panorama.setVisible(true);
+      this.panorama.setVisible(!this.aguardandoEntrada);
     });
     this.filme.once(Phaser.GameObjects.Events.DESTROY, () => {
       for (const faixa of this.faixas.splice(0)) faixa.destroy();
@@ -184,6 +201,12 @@ export class CenarioPanoramico {
     this.pausar();
   }
 
+  exibirEntrada(): void {
+    this.aguardandoEntrada = false;
+    this.aves?.setVisible(true);
+    this.posicionarFaixas();
+  }
+
   private posicionarFaixas(): void {
     const largura = LARGURA_TRECHO * zoom();
     for (let i = 0; i < 3; i++) {
@@ -193,11 +216,11 @@ export class CenarioPanoramico {
           .setDepth(2).setDisplaySize(largura, GAME_H * zoom());
       }
       const x = this.panorama.x + i * largura;
-      const visivel = x < GAME_W && x + largura > 0;
+      const visivel = !this.aguardandoEntrada && x < GAME_W && x + largura > 0;
       this.detalhes[i]?.setX(x).setVisible(visivel);
       this.faixas[i]?.setX(x).setVisible(visivel);
     }
-    this.panorama.setVisible(this.faixas.length === 0 || !this.detalhes[0] || !this.detalhes[1] || !this.detalhes[2]);
+    this.panorama.setVisible(!this.aguardandoEntrada && (this.faixas.length === 0 || !this.detalhes[0] || !this.detalhes[1] || !this.detalhes[2]));
   }
 
   private posicionarTrafego(progresso: number): void {
@@ -206,7 +229,7 @@ export class CenarioPanoramico {
       const pista = this.pista[i]!;
       const distancia = pista.velocidade * DURACAO * progresso;
       const x = this.panorama.x + (pista.inicio + distancia) * zoom();
-      grupo.setX(x).setVisible(x < GAME_W && x + largura > 0);
+      grupo.setX(x).setVisible(!this.aguardandoEntrada && x < GAME_W && x + largura > 0);
       if (grupo.visible) for (const roda of rodas) roda.rotation = 2 * distancia / pista.raio;
     }
   }
@@ -240,12 +263,14 @@ export class CenarioPanoramico {
     this.posicionarAves(progresso + this.tempoParado / DURACAO);
     const media = this.filme.video;
     if (!media) return;
-    if (percorrer !== this.rodando) {
-      this.rodando = percorrer;
-      this.filme.setPaused(!percorrer);
+    if (percorrer && !this.rodando) {
+      this.rodando = true;
+      this.filme.setPaused(false);
     }
-    if (this.rodando && Number.isFinite(media.duration)) {
-      const taxa = Phaser.Math.Clamp(media.duration * velocidade, .5, 2.5);
+    if (percorrer && Number.isFinite(media.duration)) {
+      // A câmera já acompanha a distância real. O filme anima as faixas da
+      // paisagem e só precisa de até 60 quadros/s, inclusive com D pressionado.
+      const taxa = Phaser.Math.Clamp(media.duration * velocidade, .5, 2);
       if (Math.abs(taxa - media.playbackRate) >= .05) this.filme.setPlaybackRate(taxa);
     }
   }

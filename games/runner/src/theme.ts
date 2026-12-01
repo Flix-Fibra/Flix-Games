@@ -124,6 +124,8 @@ export const IMAGES: ReadonlyArray<readonly [string, string]> = [
   ['menu_logo', 'menu/logo.png'], // logo Flix Runner em blocos pixel, sem fundo (780x336, desenhado em 2x; original em assets/jogos/flix-runner/menu)
   ['menu_personagem', 'menu/personagem.png'], // personagem com a arma de wifi (571x680, desenhada em 2x)
   ['arma', 'itens/arma.png'], // arma de wifi (bônus), 100x104
+  ['jetpack', 'itens/jetpack.png'],
+  ['vida', 'itens/vida.png'],
   ['bateria', 'itens/bateria.png'], // sinal de energia (bônus x3), 78x143
   // personagem de lado (recortado da folha do gestor): corrida (run_2 e run_3 têm as pernas trocadas), agachada, salto, queda e jetpack
   ...(['run_0', 'run_1', 'run_2', 'run_3', 'jump', 'fall', 'fly_0', 'fly_1', 'flyg_0', 'flyg_1'] as const).map((n) => [`pl_${n}`, `personagem/${n}.png`] as const),

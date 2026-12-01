@@ -7,7 +7,7 @@ type Atributo = readonly [nome: string, valor: string];
 interface Opcao {
   item: Melhoria;
   nome: string;
-  textura?: string;
+  textura: string;
   cor: number;
   atributos(n: number): Atributo[];
 }
@@ -17,14 +17,14 @@ const opcoes: Opcao[] = [
     ['Dano por tiro', `${danoArma(n)} → ${danoArma(n + 1)}`],
     ['Munição', `${cargaArma(n)} → ${cargaArma(n + 1)}`],
   ] },
-  { item: 'router', nome: 'Jetpack', textura: 'router', cor: 0xffcb62, atributos: n => [
+  { item: 'router', nome: 'Jetpack', textura: 'jetpack', cor: 0xffcb62, atributos: n => [
     ['Tempo de voo', `${cargaJet(n) / 1000} → ${cargaJet(n + 1) / 1000} s`],
   ] },
   { item: 'energy', nome: 'Energia x3', textura: 'bateria', cor: 0x72ecb9, atributos: n => [
     ['Duração do x3', `${cargaEnergia(n) / 1000} → ${cargaEnergia(n + 1) / 1000} s`],
   ] },
-  { item: 'vida', nome: 'Vida Extra', cor: 0xff829b, atributos: n => [
-    ['Vidas extras', `${n} → ${n + 1}`],
+  { item: 'vida', nome: 'Vida Extra', textura: 'vida', cor: 0xff829b, atributos: n => [
+    ['Vidas restantes', `${n} → ${n + 1}`],
     ['Proteção por vida', '1 golpe'],
   ] },
   { item: 'soco', nome: 'Soco da Julya', textura: 'pl_soco', cor: 0xffba7b, atributos: n => [
@@ -79,13 +79,10 @@ export function abrirPainelMelhoria(scene: Phaser.Scene, niveis: Melhorias,
     painel.add(cartao);
     painel.add(scene.add.rectangle(esquerda + 11, topo + 23, 24, 24, 0x0b1529).setStrokeStyle(1, opcao.cor));
     painel.add(hudText(scene, esquerda + 11, topo + 23, String(i + 1), 1.5).setOrigin(.5).setTint(opcao.cor));
-    if (opcao.textura) {
-      const arte = scene.add.image(cx, topo + 33, opcao.textura, opcao.item === 'soco' ? 4 : undefined);
-      arte.setScale(Math.min(77 / arte.width, 55 / arte.height));
-      painel.add(arte);
-    } else {
-      painel.add(texto(cx, topo + 33, '♥', 44, '#ff829b'));
-    }
+    const arte = scene.add.image(cx, topo + 33, opcao.textura, opcao.item === 'soco' ? 4 : undefined);
+    const alturaIcone = opcao.item === 'vida' ? 44 : 55;
+    arte.setScale(Math.min(77 / arte.width, alturaIcone / arte.height));
+    painel.add(arte);
     painel.add(hudText(scene, cx, topo + 74, opcao.nome.toUpperCase(), 2).setOrigin(.5).setTint(opcao.cor));
     painel.add(scene.add.rectangle(cx, topo + 94, cartaoW - 28, 1, 0x40536a));
     opcao.atributos(niveis[opcao.item]).forEach(([nome, valor], linha) => {

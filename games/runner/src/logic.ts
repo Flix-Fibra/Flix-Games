@@ -161,6 +161,7 @@ export const VIRUS_GAP_MIN = 800 / 1.3; // distância percorrida entre vírus (1
 export const VIRUS_GAP_MAX = 1500 / 1.3;
 
 export interface Run {
+  descontoContinuacoes: number;
   /** distância atravessada em metros (fracionária; com a energia ligada cada metro conta 3) */
   distance: number;
   energyMs: number;
@@ -169,7 +170,7 @@ export interface Run {
   kills: number;
 }
 
-export const createRun = (): Run => ({ distance: 0, energyMs: 0, gunAmmo: 0, kills: 0 });
+export const createRun = (): Run => ({ distance: 0, energyMs: 0, gunAmmo: 0, kills: 0, descontoContinuacoes: 0 });
 export const multiplier = (r: Run): number => (r.energyMs > 0 ? ENERGY_MULT : 1);
 
 /** Avança a partida: soma a distância percorrida (`speed` em px/s; x3 com a energia) e gasta os bônus temporizados. */
@@ -183,7 +184,9 @@ export function tickRun(r: Run, dt: number, speed: number): void {
 export const distanceM = (r: Run): number => Math.floor(r.distance);
 
 /** Pontuação final: distância atravessada (m) x vírus abatidos. */
-export const scoreOf = (r: Run): number => distanceM(r) * r.kills;
+export const scoreOf = (r: Run): number => distanceM(r) * r.kills - r.descontoContinuacoes;
+
+export const custoDeContinuar = (r: Run): number => Math.ceil(scoreOf(r) / 2);
 
 /** Vírus abatido. Devolve quantos pontos ele acrescentou à pontuação (a distância atual). */
 export function addKill(r: Run): number {
@@ -192,7 +195,7 @@ export function addKill(r: Run): number {
 }
 export type Melhoria = PickupKind | 'vida' | 'soco';
 export type Melhorias = Record<Melhoria, number>;
-export const criarMelhorias = (): Melhorias => ({ router: 0, energy: 0, gun: 0, vida: 0, soco: 0 });
+export const criarMelhorias = (): Melhorias => ({ router: 0, energy: 0, gun: 0, vida: 3, soco: 0 });
 export const danoSoco = (nivel: number): number => 1 + nivel;
 
 const JET_MS_POR_NIVEL = 2000;

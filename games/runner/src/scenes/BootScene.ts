@@ -68,6 +68,7 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });
     this.load.spritesheet('pl_soco', 'img/personagem/soco.png', { frameWidth: 288, frameHeight: 256 });
     this.load.spritesheet('pl_duelo', 'img/personagem/duelo.png', { frameWidth: 200, frameHeight: 256 });
+    this.load.spritesheet('pl_dano', 'img/personagem/dano.png', { frameWidth: 224, frameHeight: 256 });
     this.load.spritesheet('tchau', 'img/portal/tchau.png', { frameWidth: 202, frameHeight: 202 });
     const poses = new URL('../../../../assets/jogos/flix-runner/portal/poses_julia.png', import.meta.url);
     this.load.spritesheet('poses_portal', poses.href, { frameWidth: 202, frameHeight: 202 });

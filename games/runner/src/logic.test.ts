@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ENERGY_MS, GUN_SHOTS, useShot, addKill, distanceM, scoreOf, SPEED_BASE, circlesOverlap, createRun, giveEnergy, giveGun, multiplier, pickPickupKind, tickRun,
+  ENERGY_MS, GUN_SHOTS, useShot, addKill, distanceM, scoreOf, custoDeContinuar, SPEED_BASE, circlesOverlap, createRun, giveEnergy, giveGun, multiplier, pickPickupKind, tickRun,
   encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, VIRUS_HIT_R,
   criarMelhorias, melhorarItem, danoArma, danoSoco,
   VIRUS_GAP_MAX, VIRUS_GAP_MIN, VIRUS_ALTITUDE, VIRUS_HIGH, VIRUS_LOW, nextVirusGap, nextVirusHeight, virusDensityAt,
@@ -155,6 +155,18 @@ describe('pontuação e bônus', () => {
     tickRun(r, 10, 100);
     expect(scoreOf(r)).toBe(80); // 40 m x 2
   });
+  it('desconta metade do saldo ao continuar e preserva os ganhos seguintes', () => {
+    const r = createRun();
+    expect(custoDeContinuar(r)).toBe(0);
+    r.distance = 101;
+    addKill(r);
+    r.descontoContinuacoes += custoDeContinuar(r);
+    expect(scoreOf(r)).toBe(50);
+    addKill(r);
+    expect(scoreOf(r)).toBe(151);
+    expect(distanceM(r)).toBe(101);
+    expect(r.kills).toBe(2);
+  });
   it('aplica o multiplicador apenas à fração do quadro em que a energia estava ativa', () => {
     const r = createRun();
     r.energyMs = 25;
@@ -266,7 +278,7 @@ describe('melhoria escolhida depois de cada chefe', () => {
     useShot(r);
     melhorarItem(niveis, 'gun', p, r);
     melhorarItem(niveis, 'gun', p, r);
-    expect(niveis).toEqual({ router: 0, energy: 0, gun: 2, vida: 0, soco: 0 });
+    expect(niveis).toEqual({ router: 0, energy: 0, gun: 2, vida: 3, soco: 0 });
     expect(danoArma(niveis.gun)).toBe(3);
     expect(r.gunAmmo).toBe(11);
     expect([p.jetMs, r.energyMs]).toEqual([7000, 15000]);
@@ -284,14 +296,14 @@ describe('melhoria escolhida depois de cada chefe', () => {
     giveEnergy(r, niveis.energy);
     giveGun(r, niveis.gun);
     expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([9000, 18000, 10]);
-    expect(criarMelhorias()).toEqual({ router: 0, energy: 0, gun: 0, vida: 0, soco: 0 });
+    expect(criarMelhorias()).toEqual({ router: 0, energy: 0, gun: 0, vida: 3, soco: 0 });
   });
 
   it('acumula vidas e aumenta o dano do soco em um por escolha', () => {
     const niveis = criarMelhorias(), player = createPlayer(), run = createRun();
     for (let i = 1; i <= 3; i++) {
       melhorarItem(niveis, 'vida', player, run);
-      expect(niveis.vida).toBe(i);
+      expect(niveis.vida).toBe(3 + i);
       expect(danoSoco(niveis.soco)).toBe(i);
       melhorarItem(niveis, 'soco', player, run);
       expect(danoSoco(niveis.soco)).toBe(i + 1);
