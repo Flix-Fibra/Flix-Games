@@ -1,0 +1,132 @@
+{
+  "noel-andar": {
+    "w": 30,
+    "h": 46,
+    "n": 4
+  },
+  "noel-escada": {
+    "w": 24,
+    "h": 46,
+    "n": 2
+  },
+  "noel-po": {
+    "w": 38,
+    "h": 46,
+    "n": 2
+  },
+  "noel-pego": {
+    "w": 41,
+    "h": 52,
+    "n": 2
+  },
+  "noel-vitoria": {
+    "w": 45,
+    "h": 50,
+    "n": 1
+  },
+  "biscoito-andar": {
+    "w": 29,
+    "h": 40,
+    "n": 2
+  },
+  "biscoito-escada": {
+    "w": 31,
+    "h": 40,
+    "n": 2
+  },
+  "bengala-andar": {
+    "w": 25,
+    "h": 44,
+    "n": 2
+  },
+  "bengala-escada": {
+    "w": 26,
+    "h": 44,
+    "n": 2
+  },
+  "fuligem-andar": {
+    "w": 48,
+    "h": 40,
+    "n": 2
+  },
+  "fuligem-escada": {
+    "w": 44,
+    "h": 40,
+    "n": 2
+  },
+  "biscoito-amassado": {
+    "w": 52,
+    "h": 13,
+    "n": 1
+  },
+  "bengala-amassado": {
+    "w": 52,
+    "h": 16,
+    "n": 1
+  },
+  "fuligem-amassado": {
+    "w": 52,
+    "h": 27,
+    "n": 1
+  },
+  "treno": {
+    "w": 156,
+    "h": 27,
+    "n": 1
+  },
+  "congelado": {
+    "w": 52,
+    "h": 53,
+    "n": 1
+  },
+  "peca-base": {
+    "w": 128,
+    "h": 27,
+    "n": 1
+  },
+  "peca-tronco": {
+    "w": 128,
+    "h": 22,
+    "n": 1
+  },
+  "peca-cachecol": {
+    "w": 128,
+    "h": 32,
+    "n": 1
+  },
+  "peca-cabeca": {
+    "w": 128,
+    "h": 30,
+    "n": 1
+  },
+  "itens-bonus": {
+    "w": 21,
+    "h": 30,
+    "n": 3
+  },
+  "po-magico": {
+    "w": 38,
+    "h": 40,
+    "n": 4
+  },
+  "hud-icones": {
+    "w": 24,
+    "h": 22,
+    "n": 2
+  },
+  "piso": {
+    "w": 132,
+    "h": 30,
+    "n": 1
+  },
+  "escada": {
+    "w": 30,
+    "h": 58,
+    "n": 1
+  },
+  "logo": {
+    "w": 420,
+    "h": 101,
+    "n": 1
+  }
+}

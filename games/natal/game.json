@@ -1,0 +1,9 @@
+{
+  "id": "natal",
+  "name": "Sleigh Stack",
+  "_nome_de_trabalho": "Jogo de Natal: o Papai Noel derruba as peças do boneco de neve no trenó. Ainda sem número no catálogo (sem \"catalogo\" o deploy ignora o jogo).",
+  "avatarTier": "A",
+  "avatarViews": ["side"],
+  "rankingMetric": "score",
+  "sdkVersion": "0.1.0"
+}
