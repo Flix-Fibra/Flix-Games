@@ -49,6 +49,9 @@ def criar_sessao(c: Connection, conta_id: int, request: Request, response: Respo
         """,
         (conta_id, conta_id, MAX_APARELHOS),
     )
+    # Confirma já: o FastAPI só fecha a dependência do banco (e confirma) depois de enviar a resposta, e o portal pede
+    # /api/sessao no mesmo instante. Sem isso, a sessão ainda não existia e o login mostrava "Não foi possível abrir".
+    c.commit()
     response.set_cookie(
         COOKIE, token, max_age=MAXIMO_H * 3600, httponly=True, samesite="lax", secure=config.cookie_seguro, path="/api"
     )
