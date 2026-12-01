@@ -1,5 +1,7 @@
 """Login com CPF/CNPJ (API Própria), login simulado (só desenvolvimento), sessão, aparelhos, perfis e favoritos."""
+import logging
 import re
+import time
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +14,9 @@ from .conferidor import Situacao, conferir, documento_valido
 from .config import config
 from .consultas import montar_perfil
 from .sessao import COOKIE, Db, Sessao, criar_sessao
+
+# o logger do uvicorn já sai no log do contêiner em nível INFO (o da aplicação só mostra WARNING)
+log_tempo = logging.getLogger("uvicorn.error")
 
 router = APIRouter(prefix="/api")
 
@@ -162,9 +167,30 @@ def _do_dono(c, perfil_id: UUID, conta_id: int) -> None:
 # ---------- Login do cliente: CPF/CNPJ + senha do Minha Flix, conferidos na API Própria ----------
 @router.post("/entrar", status_code=204)
 def entrar(dados: Entrada, request: Request, response: Response, c: Db) -> None:
+    """Mede cada login (ms da API Própria, do resto e total) e registra só os tempos e o resultado: sem CPF nem senha."""
+    t0 = time.perf_counter()
+    tempos = {"api_propria": 0.0}
+    resultado = "erro"
+    try:
+        _entrar(dados, request, response, c, tempos)
+        resultado = "ok"
+    except HTTPException as e:
+        resultado = str(e.status_code)
+        raise
+    finally:
+        total = (time.perf_counter() - t0) * 1000
+        log_tempo.info(
+            "login: resultado=%s api_propria=%.0fms resto=%.0fms total=%.0fms",
+            resultado, tempos["api_propria"], total - tempos["api_propria"], total,
+        )
+
+
+def _entrar(dados: Entrada, request: Request, response: Response, c: Db, tempos: dict[str, float]) -> None:
     if not travas.pode_tentar(dados.documento, travas.ip_do_cliente(request)):
         raise HTTPException(429, MSG_ESPERA)
+    t = time.perf_counter()
     r = conferir(dados.documento, dados.senha)
+    tempos["api_propria"] = (time.perf_counter() - t) * 1000
     if r.situacao is Situacao.SENHA_ERRADA:
         travas.senha_errada(dados.documento)
         raise HTTPException(401, MSG_SENHA)
