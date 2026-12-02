@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { atenderLojaRunner } from '../dados/lojaRunner';
 import { formatarPontos } from '../dados/formatar';
 import { ErroApi, servico } from '../dados/servico';
 import type { AvatarConfig, Jogo, ResultadoPartida } from '../dados/tipos';
@@ -26,6 +27,7 @@ type Fase =
   | { tipo: 'erro'; texto: string };
 
 interface Props {
+  perfilId: string;
   jogo: Jogo;
   avatar: AvatarConfig | null;
   /** Personagem novo do jogador (editor da plataforma); vai desenhado para o jogo no `init`. null = sem avatar. */
@@ -66,7 +68,7 @@ const ehComputador = () => window.matchMedia('(hover: hover) and (pointer: fine)
 
 const AVISO_MS = 4500; // tempo do aviso de ranking no topo
 
-export function Jogando({ jogo, avatar, personagem, onFechar, entrando = false }: Props) {
+export function Jogando({ jogo, perfilId, avatar, personagem, onFechar, entrando = false }: Props) {
   const [comEntrada] = useState(entrando); // fixo desde a abertura (não reanima ao terminar o lançamento)
   const raiz = useRef<HTMLDivElement>(null);
   const [computador] = useState(ehComputador);
@@ -108,6 +110,7 @@ export function Jogando({ jogo, avatar, personagem, onFechar, entrando = false }
   useEffect(() => {
     const ouvir = (e: MessageEvent) => {
       if (e.source !== quadro.current?.contentWindow) return; // só deste iframe
+      if (jogo.pasta === 'runner' && atenderLojaRunner(e, perfilId, runAtual.current !== null)) return;
       const m = lerMensagem(e.data);
       if (!m) return;
       if (m.type === 'ready') {
@@ -138,7 +141,7 @@ export function Jogando({ jogo, avatar, personagem, onFechar, entrando = false }
     };
     window.addEventListener('message', ouvir);
     return () => window.removeEventListener('message', ouvir);
-  }, [enviar, jogo.id, mudo, avatar, onFechar]);
+  }, [enviar, jogo.id, jogo.pasta, perfilId, mudo, avatar, onFechar]);
 
   // Se o jogo não se apresentar, avisa em vez de ficar travado
   useEffect(() => {

@@ -206,7 +206,6 @@ const TIROS_POR_NIVEL = 2;
 export const cargaJet = (nivel: number): number => JETPACK_MS + JET_MS_POR_NIVEL * nivel;
 export const cargaEnergia = (nivel: number): number => ENERGY_MS + ENERGIA_MS_POR_NIVEL * nivel;
 export const cargaArma = (nivel: number): number => GUN_SHOTS + TIROS_POR_NIVEL * nivel;
-export const danoArma = (nivel: number): number => 1 + nivel;
 
 export function melhorarItem(niveis: Melhorias, item: Melhoria, player: Player, run: Run): void {
   niveis[item]++;

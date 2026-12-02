@@ -26,8 +26,7 @@ export function botaoGuia(scene: Phaser.Scene, x: number, y: number, largura: nu
   return botao;
 }
 
-export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = false, noBoss = false) {
-  const toque = scene.sys.game.device.input.touch;
+export function abrirPainelArcade(scene: Phaser.Scene, titulo: string, fechar: () => void, emJogo = false) {
   const w = Math.min(GAME_W - 32, 930);
   const x = (GAME_W - w) / 2, margem = x + 22, util = w - 44;
   const guia = scene.add.container(0, 0).setDepth(150).setName('guia');
@@ -35,8 +34,14 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
   guia.add(scene.add.rectangle(GAME_W / 2, GAME_H / 2, w, 490, 0x0d1935).setStrokeStyle(5, 0x101020));
   guia.add(scene.add.rectangle(GAME_W / 2, 31, w - 10, 4, 0x438fc6));
   guia.add(scene.add.rectangle(margem, 46, 6, 32, 0xe32e40).setOrigin(0));
-  guia.add(texto(scene, margem + 16, 44, 'COMO JOGAR', 3));
+  guia.add(texto(scene, margem + 16, 44, titulo, 3));
   guia.add(botaoGuia(scene, x + w - 114, 64, 188, 44, emJogo ? 'Voltar ao jogo' : 'Voltar', fechar));
+  return { painel: guia, margem, util };
+}
+
+export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = false, noBoss = false) {
+  const toque = scene.sys.game.device.input.touch;
+  const { painel: guia, margem, util } = abrirPainelArcade(scene, 'Como jogar', fechar, emJogo);
   const corpo = scene.add.container(0, 0);
   const larguraAba = util / secoes.length;
   const abas = secoes.map((nome, i) => botaoGuia(scene, margem + (i + .5) * larguraAba, 122,
@@ -103,10 +108,10 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
       corpo.add(texto(scene, margem, 314, 'Aéreos: abaixe na altura da cabeça. Os altos passam por cima.', 1.8, 0xffdf88));
       galeria(381, AEREOS, 72);
     } else if (atual === 2) {
-      corpo.add(texto(scene, margem, 162, 'A cada 5 portais, um boss entra na arena.', 2, 0xffdf88));
+      corpo.add(texto(scene, margem, 162, 'Atravesse portais para encontrar os bosses.', 2, 0xffdf88));
       galeria(244, ORDEM_CHEFES.map((id, n) => ({ key: 'pose_' + id, nome: nomesChefes[n]!, oculto: !vencidos.has(id) })), 86);
       linha(347, 'Desviar', 'Pule o ataque rasteiro. Abaixe quando o golpe vier pelo alto.');
-      linha(417, 'Contra-atacar', 'Após desviar de 5 ataques, ' + (toque ? 'toque na tela' : 'aperte Espaço') + ' para socar. Cada novo boss exige mais um soco básico.');
+      linha(417, 'Contra-atacar', 'Quando aparecer o aviso, ' + (toque ? 'toque na tela' : 'aperte Espaço') + ' para socar.');
     } else {
       const linhas = atual === 0 ? [
         ['Pular', toque ? 'Arraste para cima e mantenha o dedo na tela para ganhar altura.' : 'Aperte W ou ▲. Segure para pular mais alto.'],
@@ -115,16 +120,17 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
         ['Acelerar', toque ? 'Segure ACELERAR para correr. Solte para voltar ao ritmo normal.' : 'Segure D ou a seta direita para correr. Solte para desacelerar.'],
         ['Abrir o guia', toque ? 'No menu inicial, toque no botão ? para consultar o guia.' : 'Durante a partida, aperte H para abrir o guia. H ou Esc volta ao jogo.'],
       ] : atual === 3 ? [
-        ['Pistola Wi-Fi', 'Alinhe os 8 tiros com o alvo. Cada melhoria soma 1 de dano e 2 tiros por coleta.'],
+        ['Pistola Wi-Fi', 'Derruba um inimigo comum com um tiro. A melhoria dá mais munição.'],
         ['Jetpack', 'Segure o pulo para voar. Se for atingida, Julya perde o jetpack e conserva a vida.'],
-        ['Energia', 'Triplica a distância por 15 segundos. A melhoria prolonga o efeito.'],
+        ['Energia', 'Aumenta a distância pontuada por um tempo.'],
         ['Vida extra', 'Soma um coração às vidas que você ainda tem. Dá para acumular.'],
-        ['Soco da Julya', 'No nível 1, um soco vale por dois. Cada nível seguinte soma 1 de dano.'],
+        ['Soco da Julya', 'Fortalece o contra-ataque da Julya na arena.'],
       ] : [
         ['Objetivo', 'Atravesse os portais. Seus pontos são a distância em metros multiplicada pelos abates.'],
-        ['Vidas', 'Julya começa com 3 corações. Cada coração representa uma vida.'],
+        ['Vidas', 'Cada coração protege Julya de um golpe.'],
+        ['Moedas e loja', 'Pegue moedas na pista e ganhe prêmios por portais e bosses. Gaste na loja entre corridas.'],
         ['Continuar', 'Na primeira derrota, se tiver pontos, retome com 1 vida e metade da pontuação.'],
-        ['Depois do boss', 'Escolha uma melhoria. Na fase seguinte, os inimigos passam a resistir a mais dano.'],
+        ['Depois do boss', 'Escolha uma melhoria para o restante da corrida.'],
       ];
       linhas.forEach(([titulo, desc], n) => linha(166 + n * 66, titulo!, desc!));
     }

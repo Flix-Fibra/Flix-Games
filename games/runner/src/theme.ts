@@ -129,6 +129,7 @@ export const IMAGES: ReadonlyArray<readonly [string, string]> = [
   ['menu_personagem', 'menu/personagem.png'], // personagem com a arma de wifi (571x680, desenhada em 2x)
   ['arma', 'itens/arma.png'], // arma de wifi (bônus), 100x104
   ['jetpack', 'itens/jetpack.png'],
+  ...['moeda', 'ima', 'bonus', 'disparo-violeta'].map(id => [id, 'loja/' + id + '.png'] as const),
   ['vida', 'itens/vida.png'],
   ['bateria', 'itens/bateria.png'], // sinal de energia (bônus x3), 78x143
   // personagem de lado (recortado da folha do gestor): corrida (run_2 e run_3 têm as pernas trocadas), agachada, salto, queda e jetpack

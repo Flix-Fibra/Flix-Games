@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { hudText } from '@flix/game-kit/src/phaserHud';
-import { cargaArma, cargaEnergia, cargaJet, danoArma, danoSoco, type Melhoria, type Melhorias } from './logic';
+import { cargaArma, cargaEnergia, cargaJet, danoSoco, type Melhoria, type Melhorias } from './logic';
 import { FONT_TEXT, GAME_H, GAME_W } from './theme';
 
 type Atributo = readonly [nome: string, valor: string];
@@ -14,7 +14,6 @@ interface Opcao {
 
 const opcoes: Opcao[] = [
   { item: 'gun', nome: 'Pistola Wi-Fi', textura: 'arma', cor: 0x71dcff, atributos: n => [
-    ['Dano por tiro', `${danoArma(n)} → ${danoArma(n + 1)}`],
     ['Munição', `${cargaArma(n)} → ${cargaArma(n + 1)}`],
   ] },
   { item: 'router', nome: 'Jetpack', textura: 'jetpack', cor: 0xffcb62, atributos: n => [

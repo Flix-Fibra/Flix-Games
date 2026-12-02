@@ -1,0 +1,117 @@
+export const catalogo = {
+  municao: { nome: 'Munição inicial', icone: 'arma', precos: [250, 600, 1500], descricao: 'Comece cada corrida com mais dois tiros por nível.' },
+  ima: { nome: 'Ímã', icone: 'ima', precos: [300, 750, 1800], descricao: 'Atrai moedas próximas. Cada nível aumenta o alcance.' },
+  bonus: { nome: 'Bônus de moedas', icone: 'bonus', precos: [500, 1200, 3000], descricao: 'Ganhe uma moeda extra a cada cinco recebidas por nível.' },
+  jet: { nome: 'Tanque do jetpack', icone: 'jetpack', precos: [400, 1000, 2500], descricao: 'Cada nível acrescenta dois segundos de voo por coleta.' },
+  vida: { nome: 'Vida inicial', icone: 'vida', precos: [1500, 5000], descricao: 'Comece cada corrida com um coração a mais por nível.' },
+  violeta: { nome: 'Disparo violeta', icone: 'disparo-violeta', precos: [350], descricao: 'Muda a cor das ondas da pistola Wi-Fi.' },
+} as const;
+
+export type Produto = keyof typeof catalogo;
+export const produtos = Object.keys(catalogo) as Produto[];
+export interface Carteira {
+  saldo: number;
+  restoBonus: number;
+  niveis: Record<Produto, number>;
+  violeta: boolean;
+}
+export const criarCarteira = (): Carteira => ({
+  saldo: 0, restoBonus: 0, niveis: { municao: 0, ima: 0, bonus: 0, jet: 0, vida: 0, violeta: 0 }, violeta: false,
+});
+
+export function creditar(c: Carteira, base: number): number {
+  const bonus = c.restoBonus + base * c.niveis.bonus;
+  const ganho = base + Math.floor(bonus / 5);
+  c.restoBonus = bonus % 5;
+  c.saldo += ganho;
+  return ganho;
+}
+
+export function adquirir(c: Carteira, produto: Produto, nivelEsperado: number): boolean {
+  const nivel = c.niveis[produto];
+  const preco = catalogo[produto].precos[nivel];
+  if (nivel !== nivelEsperado || preco === undefined || c.saldo < preco) return false;
+  c.saldo -= preco;
+  c.niveis[produto]++;
+  if (produto === 'violeta') c.violeta = true;
+  return true;
+}
+
+// O saldo, o resto do bônus e o inventário são gravados na mesma transação,
+// inclusive quando duas abas ganham moedas ou tentam comprar ao mesmo tempo.
+let abertura: Promise<IDBDatabase> | undefined;
+function banco(): Promise<IDBDatabase> {
+  if (!abertura) {
+    abertura = new Promise<IDBDatabase>((resolve, reject) => {
+      const pedido = indexedDB.open('flix-runner-loja', 1);
+      pedido.onupgradeneeded = () => pedido.result.createObjectStore('carteiras');
+      pedido.onerror = () => reject(pedido.error);
+      pedido.onsuccess = () => resolve(pedido.result);
+    }).catch(erro => { abertura = undefined; throw erro; });
+  }
+  return abertura;
+}
+
+export type PedidoLoja =
+  | { acao: 'consultar' }
+  | { acao: 'creditar'; base: number }
+  | { acao: 'comprar'; produto: Produto; nivel: number }
+  | { acao: 'equipar'; ativo: boolean };
+
+export function pedidoValido(p: unknown): p is PedidoLoja {
+  if (!p || typeof p !== 'object' || !('acao' in p)) return false;
+  switch (p.acao) {
+    case 'consultar': return true;
+    case 'creditar': return 'base' in p && typeof p.base === 'number' && Number.isSafeInteger(p.base) && p.base > 0 && p.base <= 100000;
+    case 'comprar': return 'produto' in p && produtos.includes(p.produto as Produto) &&
+      'nivel' in p && typeof p.nivel === 'number' && Number.isSafeInteger(p.nivel) && p.nivel >= 0;
+    case 'equipar': return 'ativo' in p && typeof p.ativo === 'boolean';
+    default: return false;
+  }
+}
+
+interface RespostaLoja { carteira: Carteira; ganho: number; ok: boolean }
+
+export async function transacaoLoja(perfil: string, pedido: PedidoLoja): Promise<RespostaLoja> {
+  const db = await banco();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('carteiras', pedido.acao === 'consultar' ? 'readonly' : 'readwrite');
+    const store = tx.objectStore('carteiras');
+    const leitura = store.get(perfil);
+    let ganho = 0, ok = true;
+    let carteira: Carteira;
+    leitura.onsuccess = () => {
+      carteira = leitura.result ?? criarCarteira();
+      switch (pedido.acao) {
+        case 'consultar': return;
+        case 'creditar': ganho = creditar(carteira, pedido.base); break;
+        case 'comprar': ok = adquirir(carteira, pedido.produto, pedido.nivel); break;
+        case 'equipar':
+          ok = carteira.niveis.violeta > 0;
+          if (ok) carteira.violeta = pedido.ativo;
+          break;
+      }
+      if (ok) store.put(carteira, perfil);
+    };
+    tx.oncomplete = () => resolve({ carteira, ganho, ok });
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+// O iframe isolado não tem armazenamento. Somente o hub escolhe o perfil da sessão.
+export function acessarCarteira(pedido: PedidoLoja = { acao: 'consultar' }): Promise<RespostaLoja> {
+  if (window.parent === window || window.origin !== 'null') return transacaoLoja('local', pedido);
+  const origem = new URLSearchParams(location.search).get('hubOrigin');
+  if (!origem) return Promise.reject(new Error('Hub indisponível'));
+  return new Promise((resolve, reject) => {
+    const canal = new MessageChannel();
+    const limite = window.setTimeout(() => { canal.port1.close(); reject(new Error('Hub indisponível')); }, 4000);
+    canal.port1.onmessage = e => {
+      clearTimeout(limite);
+      canal.port1.close();
+      if (e.data?.carteira) resolve(e.data);
+      else reject(new Error('Carteira indisponível'));
+    };
+    window.parent.postMessage({ source: 'flix-game', v: 2, type: 'runner-wallet', pedido }, origem, [canal.port2]);
+  });
+}
