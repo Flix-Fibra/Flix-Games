@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ENERGY_MS, GUN_SHOTS, useShot, addKill, distanceM, scoreOf, SPEED_BASE, circlesOverlap, createRun, giveEnergy, giveGun, multiplier, pickPickupKind, tickRun,
+  ENERGY_MS, GUN_SHOTS, useShot, addKill, distanceM, scoreOf, custoDeContinuar, SPEED_BASE, circlesOverlap, createRun, giveEnergy, giveGun, multiplier, pickPickupKind, tickRun,
   encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, VIRUS_HIT_R,
   criarMelhorias, melhorarItem, danoArma, danoSoco,
   VIRUS_GAP_MAX, VIRUS_GAP_MIN, VIRUS_ALTITUDE, VIRUS_HIGH, VIRUS_LOW, nextVirusGap, nextVirusHeight, virusDensityAt,
@@ -122,10 +122,11 @@ describe('colisão e sorteio', () => {
   });
   it('velocidade cresce e tem teto', () => {
     expect(speedAt(0)).toBe(235.872);
-    expect(speedAt(45)).toBeCloseTo(235.872 * 1.5, 5);
-    expect(speedAt(90)).toBeCloseTo(235.872 * 2, 5); // 200% aos 1:30
+    expect(speedAt(45)).toBeCloseTo(235.872 * (1 + .36 * .4375), 5);
+    expect(speedAt(90)).toBeCloseTo(235.872 * 1.27, 5);
     expect(speedAt(0)).toBeLessThan(speedAt(10));
-    expect(speedAt(9999)).toBe(SPEED_MAX);
+    expect(speedAt(180)).toBe(SPEED_MAX);
+    expect(speedAt(3600)).toBe(SPEED_MAX);
   });
   it('distância e altura do roteador ficam nas faixas', () => {
     const r = mulberry32(7);
@@ -154,6 +155,18 @@ describe('pontuação e bônus', () => {
     expect(scoreOf(r)).toBe(40);
     tickRun(r, 10, 100);
     expect(scoreOf(r)).toBe(80); // 40 m x 2
+  });
+  it('desconta metade do saldo ao continuar e preserva os ganhos seguintes', () => {
+    const r = createRun();
+    expect(custoDeContinuar(r)).toBe(0);
+    r.distance = 101;
+    addKill(r);
+    r.descontoContinuacoes += custoDeContinuar(r);
+    expect(scoreOf(r)).toBe(50);
+    addKill(r);
+    expect(scoreOf(r)).toBe(151);
+    expect(distanceM(r)).toBe(101);
+    expect(r.kills).toBe(2);
   });
   it('aplica o multiplicador apenas à fração do quadro em que a energia estava ativa', () => {
     const r = createRun();
@@ -217,6 +230,16 @@ describe('grupos de inimigos na corrida', () => {
     for (const e of encontros) padroes.set(e.alturas.join('-'), e.alturas);
   }
 
+  it('aumenta a variedade dos comandos após os chefes sem aumentar o número de encontros', () => {
+    for (const chefes of [1, 2, 6]) {
+      for (let i = 0; i < 50; i++) {
+        const grupos = encontrosDaFase(0, 5400, rng, chefes);
+        expect(grupos).toHaveLength(2);
+        expect(grupos.some(g => g.alturas.length === 3)).toBe(true);
+        if (chefes >= 2) expect(grupos.every(g => new Set(g.alturas).size === 2)).toBe(true);
+      }
+    }
+  });
   function atravessar(alturas: readonly number[], speed: number, dt: number, desviar: boolean, ajuste: number) {
     const jogador = createPlayer();
     const velocidade = speed + VIRUS_EXTRA_SPEED;
@@ -241,7 +264,7 @@ describe('grupos de inimigos na corrida', () => {
   it('permite os oito padrões sem itens, com margem de comando nas duas velocidades', () => {
     expect(padroes.size).toBe(8);
     for (const alturas of padroes.values()) {
-      for (const speed of [SPEED_BASE, SPEED_MAX]) {
+      for (const speed of [SPEED_BASE, SPEED_MAX, SPEED_MAX * 1.5]) {
         for (const dt of [1 / 20, 1 / 30, 1 / 60, 1 / 120]) {
           for (const ajuste of [-.035, 0, .035]) {
             expect(atravessar(alturas, speed, dt, true, ajuste), alturas.join(',')).toBe(true);
@@ -266,7 +289,7 @@ describe('melhoria escolhida depois de cada chefe', () => {
     useShot(r);
     melhorarItem(niveis, 'gun', p, r);
     melhorarItem(niveis, 'gun', p, r);
-    expect(niveis).toEqual({ router: 0, energy: 0, gun: 2, vida: 0, soco: 0 });
+    expect(niveis).toEqual({ router: 0, energy: 0, gun: 2, vida: 3, soco: 0 });
     expect(danoArma(niveis.gun)).toBe(3);
     expect(r.gunAmmo).toBe(11);
     expect([p.jetMs, r.energyMs]).toEqual([7000, 15000]);
@@ -284,14 +307,14 @@ describe('melhoria escolhida depois de cada chefe', () => {
     giveEnergy(r, niveis.energy);
     giveGun(r, niveis.gun);
     expect([p.jetMs, r.energyMs, r.gunAmmo]).toEqual([9000, 18000, 10]);
-    expect(criarMelhorias()).toEqual({ router: 0, energy: 0, gun: 0, vida: 0, soco: 0 });
+    expect(criarMelhorias()).toEqual({ router: 0, energy: 0, gun: 0, vida: 3, soco: 0 });
   });
 
   it('acumula vidas e aumenta o dano do soco em um por escolha', () => {
     const niveis = criarMelhorias(), player = createPlayer(), run = createRun();
     for (let i = 1; i <= 3; i++) {
       melhorarItem(niveis, 'vida', player, run);
-      expect(niveis.vida).toBe(i);
+      expect(niveis.vida).toBe(3 + i);
       expect(danoSoco(niveis.soco)).toBe(i);
       melhorarItem(niveis, 'soco', player, run);
       expect(danoSoco(niveis.soco)).toBe(i + 1);

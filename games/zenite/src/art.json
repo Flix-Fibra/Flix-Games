@@ -279,6 +279,86 @@
   "h": 49,
   "n": 1
  },
+ "eco-parado": {
+  "w": 34,
+  "h": 63,
+  "n": 1
+ },
+ "eco-anda": {
+  "w": 54,
+  "h": 61,
+  "n": 6
+ },
+ "eco-dano": {
+  "w": 56,
+  "h": 65,
+  "n": 1
+ },
+ "eco-morre": {
+  "w": 80,
+  "h": 87,
+  "n": 3
+ },
+ "polarizado-r": {
+  "w": 42,
+  "h": 41,
+  "n": 4
+ },
+ "polarizado-u": {
+  "w": 42,
+  "h": 40,
+  "n": 3
+ },
+ "polarizado-dano": {
+  "w": 54,
+  "h": 48,
+  "n": 2
+ },
+ "polarizado-morre": {
+  "w": 52,
+  "h": 52,
+  "n": 3
+ },
+ "ruido-parado": {
+  "w": 104,
+  "h": 94,
+  "n": 1
+ },
+ "ruido-move": {
+  "w": 140,
+  "h": 77,
+  "n": 1
+ },
+ "ruido-aviso": {
+  "w": 122,
+  "h": 90,
+  "n": 1
+ },
+ "ruido-ataque": {
+  "w": 198,
+  "h": 105,
+  "n": 1
+ },
+ "ruido-aberto": {
+  "w": 120,
+  "h": 43,
+  "n": 1
+ },
+ "ruido-dano": {
+  "w": 114,
+  "h": 85,
+  "n": 1
+ },
+ "ruido-furia": {
+  "w": 148,
+  "h": 108,
+  "n": 1
+ },
+ "ruido-morto": {
+  "w": 142,
+  "h": 30,
+  "n": 1
+ },
  "fx-impacto": {
   "w": 48,
   "h": 30,

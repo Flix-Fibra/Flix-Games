@@ -1,23 +1,32 @@
+import { MinasNativa } from '../minasNativa';
+import { ResendeNativa } from '../resendeNativa';
+import { extensaoDaCorrida, paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { RunnerAudio } from '../audio';
 import { apoiarDerrota } from '../pisoDerrota';
-import { CenarioPanoramico, DetalhesDaRota, estadoPanoramico } from '../orla';
-import { CenarioEmVideo, temFilme } from '../cenarioEmVideo';
+import { CenarioPanoramico, DetalhesDaRota, arquivoPanoramico, estadoPanoramico } from '../orla';
+import { PreparacaoDeVideos, type EntradaDaPartida } from '../preparacaoDeVideos';
+import { versionarFila } from '../recursosVersionados';
+import { CenarioEmVideo, arquivoPercurso, arquivoPortal, temFilme } from '../cenarioEmVideo';
+import { ImagemDecodificada } from '../imagemDecodificada';
 import { Rota } from '../rota';
 import { criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
 import { abrirPainelMelhoria } from '../painelMelhoria';
+import { ajustarCamera } from '../camera';
+import { registrarChefeVencido } from '../chefesVencidos';
+import { abrirGuia } from '../guia';
 import { DueloChefe } from '../chefe';
 import { posicaoJulyaNaArena } from '../progressaoChefes';
-import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
+import { desenharPlacaArcade, hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import {
   criarMelhorias, melhorarItem, danoArma, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
-  addKill, distanceM, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
+  addKill, distanceM, custoDeContinuar, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
   nextPickupGap, nextPickupHeight, nextVirusGap, nextVirusHeight, virusDensityAt, onGround, pickPickupKind, speedAt, stepPlayer, tickRun,
-  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, type Controls, type Melhoria, type PickupKind,
+  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, ACELERACAO_MANUAL, type Controls, type Melhoria, type PickupKind,
 } from '../logic';
 import {
-  BRIDGE, COLORS, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, FONT_TEXT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
+  BRIDGE, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
 } from '../theme';
 
 // Portal na troca de estado: quando o centro do portal chega aqui, a animação da Julia entrando começa exatamente
@@ -30,6 +39,9 @@ const POUSO_SAIDA = .56; // fração da travessia em que as mãos tocam o chão,
 const PORTAL_CHAO = 4; // a base do portal um pouco abaixo da linha dos pés, como a sombra
 const PORTAL_SEM_INIMIGOS = 340; // sem inimigos nem bônus novos atrás do portal: só para quando ele está a menos disto da borda direita
 
+const QUADRO_DANO_S = .11;
+const QUADROS_DANO = 5;
+const DURACAO_DANO = QUADROS_DANO * QUADRO_DANO_S;
 const STRIDE_PX = 24.5; // distância percorrida a cada troca de quadro da corrida (4 quadros)
 // Botão ATIRAR (toque): próprio, no canto inferior direito, só aparece com munição. Pular e abaixar são por gesto (arrastar).
 // dependem da largura do mundo (GAME_W), que pode mudar entre partidas (tela cheia no computador): recalculadas no create()
@@ -67,7 +79,7 @@ const PISAR: Record<string, number> = { en_rompe_fibra: 8, en_pacote_corrompido:
 interface Shot { x: number; y: number; img: Phaser.GameObjects.Image }
 
 const PICKUP_LOOK: Record<PickupKind, { tex: string; scale: number; glow: number; toast: string }> = {
-  router: { tex: 'router', scale: 3, glow: 0x66b8ff, toast: 'WI-FI JETPACK!' },
+  router: { tex: 'jetpack', scale: 0.50, glow: 0x66b8ff, toast: 'WI-FI JETPACK!' },
   energy: { tex: 'bateria', scale: 0.42, glow: 0x66ff99, toast: 'ENERGIA! DISTÂNCIA x3' },
   gun: { tex: 'arma', scale: 0.55, glow: 0x66ddff, toast: 'ARMA WI-FI! 8 TIROS (ESPAÇO)' },
 };
@@ -77,7 +89,7 @@ type BarId = 'jet' | 'energy' | 'gun';
 const BARS: Array<{ id: BarId; nome: string; tex: string; color: number }> = [
   { id: 'energy', nome: 'DISTÂNCIA x3', tex: 'bateria', color: 0x2fd4a0 },
   { id: 'gun', nome: 'ARMA WI-FI', tex: 'arma', color: 0x35d0ff },
-  { id: 'jet', nome: 'WI-FI JETPACK', tex: 'router', color: 0xffc83a },
+  { id: 'jet', nome: 'WI-FI JETPACK', tex: 'jetpack', color: 0xffc83a },
 ];
 const GOMOS = 10;
 let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direita)
@@ -96,7 +108,11 @@ export class PlayScene extends Phaser.Scene {
   private chefes = 0;
   private jetReservado = 0;
   private protecaoRestante = 0;
-  private hudVidas!: Phaser.GameObjects.Text;
+  private reacaoRestante = 0;
+  private mascaraDano?: Phaser.GameObjects.Image;
+  private quadroMascara?: Phaser.Textures.Frame;
+  private coracoes: Phaser.GameObjects.Image[] = [];
+  private contadorVidas!: Phaser.GameObjects.BitmapText;
   private toqueSoco = false;
   private runId = '';
   private state: 'playing' | 'portal' | 'dead' | 'vitoria' | 'melhoria' = 'playing';
@@ -108,6 +124,8 @@ export class PlayScene extends Phaser.Scene {
   private portalVindo: Phaser.GameObjects.Sprite | null = null;
   private portalIndo: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container | null = null;
   private overShown = false;
+  private resultadoEnviado = false;
+  private continuou = false;
 
   /** Cenário em 3 posições que se revezam (cidade, torre 5G na emenda e ponte); `bgX` é a distância total percorrida. */
   private cities: Phaser.GameObjects.Image[] = [];
@@ -115,8 +133,24 @@ export class PlayScene extends Phaser.Scene {
   private bridges: Phaser.GameObjects.Image[] = [];
   private rota!: Rota;
   private detalhesDaRota!: DetalhesDaRota;
+  private videosDaRota!: PreparacaoDeVideos;
+  private etapaPlanejada = -1;
+  private acelerouNaFase = false;
+  private proximoPercurso?: { etapa: number; arquivo: string };
   private bgX = 0;
-  private orla: CenarioPanoramico | CenarioEmVideo | null = null;
+  private rotaDaUltimaPartidaPerdida?: Rota;
+  private acelerar = false;
+  private dedoAcelerador?: Phaser.Input.Pointer;
+  private botaoAcelerar?: Phaser.GameObjects.Container;
+
+  private readonly soltarAcelerador = () => {
+    this.acelerar = false;
+    this.dedoAcelerador = undefined;
+    this.botaoAcelerar?.setVisible(false);
+  };
+  private resendePreparada?: ResendeNativa;
+  private orla: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa | null = null;
+  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa;
 
   private player = createPlayer();
   private run = createRun();
@@ -140,7 +174,7 @@ export class PlayScene extends Phaser.Scene {
   private helpOpen = false;
   private letreiro!: Phaser.GameObjects.Image;
   private animacaoLetreiro?: Phaser.Tweens.TweenChain;
-  private helpPanel!: Phaser.GameObjects.Container;
+  private helpPanel?: Phaser.GameObjects.Container;
   private firePressed = false;
   private fireBtn!: Phaser.GameObjects.Container;
 
@@ -153,7 +187,7 @@ export class PlayScene extends Phaser.Scene {
   private animT = 0;
   private jumpBuffer = 0;
 
-  private keys!: Record<'help' | 'esc' | 'space' | 'up' | 'w' | 'down' | 's' | 'enter', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<'space' | 'up' | 'w' | 'down' | 's' | 'enter' | 'd' | 'right', Phaser.Input.Keyboard.Key>;
   private readonly teclasDoQuadro = new Set<Phaser.Input.Keyboard.Key>();
   private agachouNoToque = false;
   private jumpPointers = new Set<number>();
@@ -172,7 +206,8 @@ export class PlayScene extends Phaser.Scene {
     super('Play');
   }
 
-  create(): void {
+  create(entrada?: EntradaDaPartida): void {
+    versionarFila(this.load);
     FIRE_BTN = { ...FIRE_BTN, x: GAME_W - MARGEM_X - 66 };
     BAR_X = GAME_W / 2 - 84;
     this.bridge = this.registry.get('bridge') as HubBridge;
@@ -180,18 +215,23 @@ export class PlayScene extends Phaser.Scene {
     this.audio = new RunnerAudio(this);
     this.portalVindo = this.portalIndo = null;
     this.orla = null;
+    this.resendePreparada = undefined;
+    this.entradaAposChefe = undefined;
     this.helpOpen = false;
     this.overShown = false;
+    this.resultadoEnviado = false;
+    this.continuou = false;
     this.player = createPlayer();
     this.run = createRun();
     this.portais = this.chefes = this.jetReservado = 0;
-    this.protecaoRestante = 0;
+    this.reacaoRestante = this.protecaoRestante = 0;
     this.melhorias = criarMelhorias();
     this.portalPremio = this.painelMelhoria = undefined;
     this.duelo = undefined;
     this.toqueSoco = this.firePressed = false;
     this.seconds = this.stride = this.animT = this.jumpBuffer = this.waveTimer = this.fireTimer = 0;
-    this.rota = new Rota();
+    this.rota = this.rotaDaUltimaPartidaPerdida ?? new Rota();
+    this.soltarAcelerador();
     this.bgX = START_OFFSET;
     this.waves = [];
     this.wavePool = [];
@@ -203,23 +243,40 @@ export class PlayScene extends Phaser.Scene {
     this.duckPointers.clear();
     this.nextPickupIn = 500; // o primeiro bônus aparece cedo
     this.nextVirusIn = 900;
-    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
 
     this.cities = [];
     this.towers = [];
     this.bridges = [];
     this.skies = [];
     this.detalhesDaRota = new DetalhesDaRota(this);
+    this.videosDaRota = new PreparacaoDeVideos(this, entrada);
+    this.etapaPlanejada = -1;
+    this.acelerouNaFase = false;
+    this.proximoPercurso = undefined;
     this.positionScenery();
     this.buildPlayer();
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.pintarProtecao, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.pintarProtecao, this);
+      this.mascaraDano = undefined;
+      this.quadroMascara = undefined;
+      if (this.textures.exists('silhueta_dano')) this.textures.remove('silhueta_dano');
+    });
     this.buildHud();
+    this.updateHud();
     this.letreiro = this.add.image(GAME_W / 2, 145, 'letreiro_' + this.rota.cenario(0).letreiro)
       .setDepth(DEPTH.hud - 1).setVisible(false);
     this.animacaoLetreiro = undefined;
-    this.buildHelp();
+    this.helpPanel = undefined;
     this.bindInput();
 
-    const onRestart = () => this.scene.restart();
+    const onRestart = () => {
+      this.enviarResultadoFinal();
+      this.scene.restart();
+    };
+    window.addEventListener('pagehide', this.enviarResultadoFinal);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('pagehide', this.enviarResultadoFinal));
     this.game.events.on('hub-restart', onRestart);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('hub-restart', onRestart));
 
@@ -262,9 +319,11 @@ export class PlayScene extends Phaser.Scene {
     hudText(this, MARGEM_X, 6, 'PONTOS', 2).setDepth(DEPTH.hud);
     this.hudScore = hudText(this, MARGEM_X - 2, 22, '0000', 3.5).setDepth(DEPTH.hud);
     this.hudDist = hudText(this, MARGEM_X, 60, '0 m', 2).setDepth(DEPTH.hud);
-    this.hudVidas = this.add.text(MARGEM_X, 84, '', {
-      fontFamily: FONT_TEXT, fontSize: '24px', fontStyle: 'bold', color: '#ff829b', stroke: '#221224', strokeThickness: 4,
-    }).setDepth(DEPTH.hud).setVisible(false);
+    this.coracoes = Array.from({ length: 3 }, (_, i) => {
+      const coracao = this.add.image(MARGEM_X + i * 22, 86, 'vida').setOrigin(0).setDepth(DEPTH.hud);
+      return coracao.setScale(20 / coracao.width);
+    });
+    this.contadorVidas = hudText(this, MARGEM_X + 23, 83, '', 2).setDepth(DEPTH.hud).setVisible(false);
     this.hudMult = hudText(this, 0, 28, 'x3', 2).setTint(0x5cff9a).setDepth(DEPTH.hud).setVisible(false);
     hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
     this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
@@ -289,51 +348,25 @@ export class PlayScene extends Phaser.Scene {
     const toque = this.sys.game.device.input.touch;
     this.dicasCorrida = [];
     if (toque) {
-      // celular: pular e abaixar arrastando o dedo em qualquer lugar da tela
-      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 40, '▲ ARRASTE PARA CIMA: PULAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud));
-      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 18, '▼ ARRASTE PARA BAIXO: ABAIXAR', 2).setOrigin(0, 0.5).setDepth(DEPTH.hud));
+      const placa = this.add.graphics();
+      desenharPlacaArcade(placa, 160, 74, 2.5, true, -37);
+      const rotulo = hudText(this, 0, 0, 'ACELERAR', 2.5).setOrigin(.5);
+      this.botaoAcelerar = this.add.container(MARGEM_X + 80, GAME_H - 102, [placa, rotulo]).setSize(160, 74)
+        .setDepth(DEPTH.hud).setVisible(false);
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 38, 'ARRASTE PARA CIMA: PULAR', 1.7).setOrigin(0, .5).setDepth(DEPTH.hud));
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 17, 'PARA BAIXO: ABAIXAR', 1.7).setOrigin(0, .5).setDepth(DEPTH.hud));
     } else {
-      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 20, '▼ ABAIXAR', 2.5).setOrigin(0, 0.5).setDepth(DEPTH.hud));
-      this.dicasCorrida.push(hudText(this, GAME_W - MARGEM_X, GAME_H - 20, '▲ PULAR', 2.5).setOrigin(1, 0.5).setDepth(DEPTH.hud));
+      this.dicasCorrida.push(hudText(this, MARGEM_X, GAME_H - 20, 'W / ▲  PULAR     S / ▼  ABAIXAR', 1.8).setOrigin(0, .5).setDepth(DEPTH.hud));
+      this.dicasCorrida.push(hudText(this, GAME_W - MARGEM_X, GAME_H - 20, 'SEGURE D PARA ACELERAR', 1.8).setOrigin(1, .5).setDepth(DEPTH.hud));
     }
     // botão ATIRAR enquanto houver munição: no toque é um botão próprio; no teclado, a dica do espaço
     const fb = this.add.graphics();
     if (toque) {
       const { w, h } = FIRE_BTN;
-      fb.fillStyle(0x0b1530, 0.9).fillRect(-w / 2, -h / 2, w, h); // contorno escuro
-      fb.fillStyle(0x35d0ff, 1).fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6); // borda clara
-      fb.fillStyle(0x0a4fb5, 0.92).fillRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12);
-      fb.fillStyle(0x06214d, 0.9).fillRect(-w / 2 + 6, h / 2 - 12, w - 12, 6); // sombra embaixo
+      desenharPlacaArcade(fb, w, h, 2.5, true, -h / 2);
     }
-    const ft = toque ? hudText(this, 0, -2, '⊕ ATIRAR', 2.5).setOrigin(0.5) : hudText(this, 66, 0, 'ESPAÇO: ATIRAR', 2).setOrigin(1, 0.5) // termina na margem direita;
+    const ft = toque ? hudText(this, 0, -2, 'ATIRAR', 2.5).setOrigin(0.5) : hudText(this, 66, 0, 'ESPAÇO: ATIRAR', 2).setOrigin(1, 0.5) // termina na margem direita;
     this.fireBtn = this.add.container(FIRE_BTN.x, toque ? FIRE_BTN.y : GAME_H - 48, [fb, ft]).setDepth(DEPTH.hud).setVisible(false);
-  }
-
-  /** Painel com os controles (tecla H). O jogo fica parado enquanto o painel está aberto. Sem botão "?" na tela. */
-  private buildHelp(): void {
-    const lines: Array<[string, string]> = [
-      ['PULAR', '↑ ou W, ou arraste o dedo para cima (segurar pula mais alto)'],
-      ['ABAIXAR', '↓ ou S, ou arraste o dedo para baixo (segurar)'],
-      ['ATIRAR', 'ESPAÇO, ou botão ATIRAR no toque (só com a arma de wifi)'],
-      ['ROTEADOR', 'vira jetpack: segure PULAR para subir. Só gasta no ar'],
-      ['ARMA WI-FI', 'Começa com 8 tiros de 1 de dano. Mire na altura do inimigo.'],
-      ['ENERGIA', 'Multiplica a distância por 3. Começa com 15 segundos.'],
-      ['INIMIGOS', 'encostar = fim de jogo. Pule, abaixe ou atire neles'],
-      ['CHEFE', 'A cada 5 ataques, soque com Espaço ou toque.'],
-      ['PONTOS', 'distância percorrida (m) x inimigos abatidos'],
-    ];
-    const objs: Phaser.GameObjects.GameObject[] = [
-      this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x03122e, 0.62),
-      this.add.rectangle(GAME_W / 2, GAME_H / 2, 800, 430, 0x06214d, 0.96).setStrokeStyle(4, 0x66ddff),
-      this.add.text(GAME_W / 2, 92, 'COMO JOGAR', { fontFamily: FONT, fontSize: '36px', color: '#FFFFFF' }).setOrigin(0.5),
-    ];
-    lines.forEach(([k, v], i) => {
-      const y = 134 + i * 37;
-      objs.push(this.add.text(120, y, k, { fontFamily: FONT, fontSize: '20px', color: '#66DDFF' }).setOrigin(0, 0.5));
-      objs.push(this.add.text(290, y, v, { fontFamily: FONT_TEXT, fontSize: '18px', color: '#FFFFFF' }).setOrigin(0, 0.5));
-    });
-    objs.push(this.add.text(GAME_W / 2, 470, 'Toque na tela, aperte H ou ESC para voltar ao jogo', { fontFamily: FONT_TEXT, fontSize: '18px', color: COLORS.textMuted }).setOrigin(0.5));
-    this.helpPanel = this.add.container(0, 0, objs).setDepth(DEPTH.over + 5).setVisible(false);
   }
 
   /** Posição do dedo/mouse no mundo do jogo (960x540), descontando o zoom da câmera. */
@@ -355,18 +388,33 @@ export class PlayScene extends Phaser.Scene {
         { x: centro, scaleX: escala, duration: 110, ease: 'Sine.easeOut' },
         { x: centro + 54, scaleX: escala * 1.06, scaleY: escala * .12, alpha: 0, delay: 1350, duration: 220, ease: 'Quad.easeIn' },
       ],
-      onComplete: () => placa.setVisible(false),
+      onComplete: () => {
+        placa.setVisible(false);
+        this.animacaoLetreiro = undefined;
+      },
     });
   }
 
   private toggleHelp(open: boolean): void {
     if (this.helpOpen === open) return;
     this.helpOpen = open;
+    if (open) {
+      this.soltarAcelerador();
+      ajustarCamera(this);
+    }
     if (open) this.animacaoLetreiro?.pause();
     else this.animacaoLetreiro?.resume();
     if (open) this.audio.pause();
     if (open) this.orla?.pausar();
-    this.helpPanel.setVisible(open);
+    if (open) {
+      this.helpPanel = abrirGuia(this, () => this.toggleHelp(false), true, !!this.duelo);
+      this.jumpBuffer = 0;
+      this.firePressed = this.toqueSoco = false;
+      this.teclasDoQuadro.clear();
+    } else {
+      this.helpPanel?.destroy();
+      this.helpPanel = undefined;
+    }
     if (open) {
       this.gestos.clear();
       this.jumpPointers.clear();
@@ -378,8 +426,15 @@ export class PlayScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     const K = Phaser.Input.Keyboard.KeyCodes;
     this.keys = {
-      help: kb.addKey(K.H), esc: kb.addKey(K.ESC), space: kb.addKey(K.SPACE), up: kb.addKey(K.UP), w: kb.addKey(K.W), down: kb.addKey(K.DOWN), s: kb.addKey(K.S), enter: kb.addKey(K.ENTER),
+      space: kb.addKey(K.SPACE), up: kb.addKey(K.UP), w: kb.addKey(K.W), down: kb.addKey(K.DOWN), s: kb.addKey(K.S), enter: kb.addKey(K.ENTER), d: kb.addKey(K.D), right: kb.addKey(K.RIGHT),
     };
+    const teclaDoGuia = (evento: KeyboardEvent) => {
+      if (evento.repeat || this.game.isPaused || this.state !== 'playing') return;
+      if (evento.code === 'KeyH') this.toggleHelp(!this.helpOpen);
+      else if (evento.code === 'Escape' && this.helpOpen) this.toggleHelp(false);
+    };
+    window.addEventListener('keydown', teclaDoGuia);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', teclaDoGuia));
     // Soltar uma tecla entre quadros apaga JustDown no Phaser. Preserve a borda até a simulação consumir o quadro.
     const limpar = () => {
       this.teclasDoQuadro.clear();
@@ -391,20 +446,35 @@ export class PlayScene extends Phaser.Scene {
         if (this.state === 'playing' && !this.helpOpen && !this.game.isPaused) this.teclasDoQuadro.add(key);
       });
     }
+    this.game.events.on(Phaser.Core.Events.BLUR, this.soltarAcelerador);
+    this.game.events.on(Phaser.Core.Events.PAUSE, this.soltarAcelerador);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, limpar);
     this.game.events.on(Phaser.Core.Events.BLUR, limpar);
     this.game.events.on(Phaser.Core.Events.PAUSE, limpar);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, this.soltarAcelerador);
+      this.game.events.off(Phaser.Core.Events.PAUSE, this.soltarAcelerador);
+      this.botaoAcelerar = undefined;
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, limpar);
       this.game.events.off(Phaser.Core.Events.BLUR, limpar);
       this.game.events.off(Phaser.Core.Events.PAUSE, limpar);
     });
-    kb.addCapture([K.SPACE, K.UP, K.DOWN]);
+    for (const key of [this.keys.d, this.keys.right]) {
+      key.on('down', () => {
+        if (this.emCorrida() && !this.game.isPaused) this.acelerar = true;
+      });
+    }
+    kb.addCapture([K.SPACE, K.UP, K.DOWN, K.RIGHT]);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.state !== 'playing') return;
-      if (this.helpOpen) return this.toggleHelp(false); // qualquer toque fecha a ajuda
+      if (this.helpOpen) return;
       // posição no mundo de 960x540 (p.x/p.y vêm na tela desenhada em 2x, RENDER, e erravam os botões)
       const { x, y } = this.noMundo(p);
+      const acelerar = this.botaoAcelerar;
+      if (acelerar?.visible && Math.abs(x - acelerar.x) <= acelerar.width / 2 && Math.abs(y - acelerar.y) <= acelerar.height / 2) {
+        this.dedoAcelerador ??= p;
+        return;
+      }
       // botão ATIRAR: só ele dispara; nunca vira pulo nem abaixar
       if (this.duelo?.fase === 'vulneravel') { this.toqueSoco = true; return; }
       if (!this.duelo && this.run.gunAmmo > 0 && Math.abs(x - FIRE_BTN.x) < FIRE_BTN.w / 2 + 8 && Math.abs(y - FIRE_BTN.y) < FIRE_BTN.h / 2 + 8) {
@@ -437,6 +507,7 @@ export class PlayScene extends Phaser.Scene {
       }
     });
     const up = (p: Phaser.Input.Pointer) => {
+      if (this.dedoAcelerador === p) this.dedoAcelerador = undefined;
       this.gestos.delete(p.id);
       this.jumpPointers.delete(p.id);
       this.duckPointers.delete(p.id);
@@ -444,6 +515,7 @@ export class PlayScene extends Phaser.Scene {
     this.input.on('pointerup', up);
     this.input.on('pointerupoutside', up);
     this.input.on('gameout', () => {
+      this.dedoAcelerador = undefined;
       this.gestos.clear();
       this.jumpPointers.clear();
       this.duckPointers.clear();
@@ -456,15 +528,11 @@ export class PlayScene extends Phaser.Scene {
     const dt = Math.min(deltaMs, 50) / 1000;
 
     if (this.state === 'dead') {
+      this.desenharImpacto(dt);
       this.updateWaves(dt);
-      if (this.overShown && (Phaser.Input.Keyboard.JustDown(this.keys.enter) || Phaser.Input.Keyboard.JustDown(this.keys.space))) {
-        this.goMenu();
-      }
       return;
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.keys.help) && this.state === 'playing') this.toggleHelp(!this.helpOpen);
-    if (this.helpOpen && Phaser.Input.Keyboard.JustDown(this.keys.esc)) this.toggleHelp(false);
     if (this.helpOpen) return; // jogo parado enquanto a ajuda está aberta
     if (this.state === 'playing' && this.protecaoRestante > 0) {
       this.protecaoRestante = Math.max(0, this.protecaoRestante - dt);
@@ -485,10 +553,13 @@ export class PlayScene extends Phaser.Scene {
     if (this.duelo) {
       this.orla?.animarPortal(this.ladoPortal, dt);
       this.atualizarDuelo(dt);
+      if (this.duelo?.fase !== 'soco') this.desenharImpacto(dt);
       return;
     }
     this.seconds += dt;
-    const speed = speedAt(this.seconds);
+    const ritmo = speedAt(this.seconds);
+    const speed = this.velocidadeDaCorrida(ritmo);
+    if (speed > ritmo) this.acelerouNaFase = true;
 
     // controles
     const k = this.keys;
@@ -500,17 +571,20 @@ export class PlayScene extends Phaser.Scene {
     const spaceJump = !gunArmed && k.space.isDown;
     const fire = gunArmed && (this.teclasDoQuadro.has(k.space) || this.firePressed);
     this.firePressed = false;
-    const jumpHeld = (this.jumpBuffer > 0 && onGround(this.player)) || spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
+    // Um toque curto entre quadros também produz um impulso quando o jetpack já está no ar.
+    const impulsoDoJet = this.player.jetMs > 0 && this.jumpBuffer > 0;
+    const saltoNoChao = this.jumpBuffer > 0 && onGround(this.player);
+    const jumpHeld = impulsoDoJet || saltoNoChao || spaceJump || k.up.isDown || k.w.isDown || this.jumpPointers.size > 0;
     const duckHeld = this.abaixando();
-    const ctl: Controls = { jumpHeld, duckHeld, jumpPressed: this.jumpBuffer > 0 && onGround(this.player) };
-    if (ctl.jumpPressed) this.jumpBuffer = 0;
+    const ctl: Controls = { jumpHeld, duckHeld, jumpPressed: saltoNoChao };
+    if (saltoNoChao || impulsoDoJet) this.jumpBuffer = 0;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
 
     const groundedBefore = onGround(this.player);
     const duckBefore = this.player.ducking;
     const previousStep = Math.floor(this.stride / (4 * STRIDE_PX));
     stepPlayer(this.player, ctl, dt);
-    tickRun(this.run, dt, speed);
+    tickRun(this.run, dt, ritmo);
     this.stride += speed * dt;
     const grounded = onGround(this.player);
     this.audio.jet(this.player.thrusting && this.player.jetMs > 0, dt);
@@ -522,7 +596,7 @@ export class PlayScene extends Phaser.Scene {
       if (step !== previousStep) this.audio.play(step % 2 ? 'passo-a' : 'passo-b');
     }
 
-    this.scrollScenery(speed * dt);
+    this.scrollScenery(speed * dt, speed);
     this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
@@ -531,6 +605,7 @@ export class PlayScene extends Phaser.Scene {
     this.updatePickups(speed, dt);
     this.updateViruses(speed, dt);
     this.updatePlayerSprite(dt);
+    this.desenharImpacto(dt);
     this.updateWaves(dt);
     this.updateHud();
   }
@@ -581,6 +656,7 @@ export class PlayScene extends Phaser.Scene {
    * abre no escuro e ela sai dele correndo. Nada a acerta durante a passagem; pontos e velocidade continuam de onde estavam.
    */
   private entrarNoPortal(): void {
+    this.soltarAcelerador();
     this.state = 'portal';
     this.audio.play('portal', .87);
     this.ladoPortal = 'fim';
@@ -599,7 +675,10 @@ export class PlayScene extends Phaser.Scene {
 
   private trocarPeloPortal(vitoria: boolean): void {
     const arena = !vitoria && (this.portais + 1) % 5 === 0;
+    if (arena) this.detalhesDaRota.anteciparAposArena(this.rota.cenario(this.proximoEstado() / SCENE_REPEAT + 1).key);
+    this.soltarAcelerador();
     this.state = 'portal';
+    if (vitoria) this.entradaAposChefe?.animarPortal('inicio', 0);
     const cortina = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H,
       vitoria ? 0x251242 : 0x000000).setDepth(DEPTH.tower + 5).setAlpha(0);
     this.tweens.add({ targets: cortina, alpha: 1, duration: 180, onComplete: () => {
@@ -610,8 +689,14 @@ export class PlayScene extends Phaser.Scene {
       this.portalPremio?.destroy();
       this.portalPremio = undefined;
       if (!arena) {
+        if (vitoria && this.entradaAposChefe) {
+          this.orla?.destroy();
+          this.orla = this.entradaAposChefe;
+          this.entradaAposChefe = undefined;
+          this.orla.exibirEntrada();
+        }
         this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET;
-        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
         this.ladoPortal = 'inicio';
         this.positionScenery();
       }
@@ -636,7 +721,8 @@ export class PlayScene extends Phaser.Scene {
 
   private sairDoPortal(arena: boolean, vitoria: boolean): void {
     this.audio.play('portal', vitoria ? 1.27 : 1.16);
-    if (!arena) this.anunciarCenario();
+    // O percurso de Goiás já traz o letreiro animado na própria filmagem.
+    if (!arena && this.rota.cenario(Math.floor(this.bgX / (SCENE_W * SCENE_REPEAT))).letreiro !== 'go') this.anunciarCenario();
     const destinoX = arena ? posicaoJulyaNaArena(GAME_W) : PLAYER_X;
     this.atravessarPortal(this.portalIndo!.x, false, () => {
       this.sprite.setX(destinoX).setFlipX(false).setVisible(true).setAlpha(1).setCrop();
@@ -780,11 +866,12 @@ export class PlayScene extends Phaser.Scene {
     if (resultado === 'continua') return;
     this.duelo = undefined;
     if (resultado === 'derrota') {
-      this.die(duelo.nivel.chefe);
+      this.die(duelo.nivel.chefe, true);
       // Deixa o golpe visível durante a reação da Julya, antes da tela de derrota.
       this.time.delayedCall(180, () => duelo.destroy());
       return;
     }
+    registrarChefeVencido(duelo.nivel.chefe);
     duelo.destroy();
     this.chefes++;
     addKill(this.run);
@@ -792,6 +879,15 @@ export class PlayScene extends Phaser.Scene {
     this.jetReservado = 0;
     Object.assign(this.player, { y: 0, vy: 0, ducking: false, thrusting: false });
     this.state = 'vitoria';
+    const chave = this.rota.cenario(this.proximoEstado() / SCENE_REPEAT).key;
+    const proxima = chave.slice(4);
+    if (proxima === 'mg') this.entradaAposChefe = new MinasNativa(this, true);
+    else if (proxima === 'resende') this.entradaAposChefe = new ResendeNativa(this, true);
+    else if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
+    else {
+      const uf = estadoPanoramico(chave);
+      if (uf) this.entradaAposChefe = new CenarioPanoramico(this, DEPTH.tower, uf, true, this.videosDaRota);
+    }
     const x = GAME_W - MARGEM_PORTAL_VITORIA;
     this.portalPremio = criarPortalVitoria(this, x, GROUND_Y + PORTAL_CHAO, DEPTH.item);
     this.gestos.clear();
@@ -833,19 +929,57 @@ export class PlayScene extends Phaser.Scene {
     this.updateHud();
   }
 
-  private scrollScenery(dx: number): void {
+  private velocidadeDaCorrida(base: number): number {
+    const teclado = this.acelerar && (this.keys.d.isDown || this.keys.right.isDown);
+    return teclado || this.dedoAcelerador?.isDown ? base * ACELERACAO_MANUAL : base;
+  }
+
+  private scrollScenery(dx: number, velocidade: number): void {
     this.bgX = Math.min(this.bgX + dx, this.fimDoPercurso());
-    this.positionScenery();
+    this.positionScenery(velocidade);
+  }
+
+  private percursoDaEtapa(etapa: number, uf: Parameters<typeof arquivoPercurso>[0]): string {
+    return this.proximoPercurso?.etapa === etapa
+      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds));
+  }
+
+  private prepararTransicao(etapa: number, atual: string, velocidade: number): void {
+    if (this.etapaPlanejada === etapa) return;
+    this.etapaPlanejada = etapa;
+    const seguinte = this.rota.cenario(etapa + 1).key;
+    const uf = seguinte.slice(4);
+    const arquivos: string[] = [];
+    if (uf === 'resende' && atual === 'mg' && !this.resendePreparada) this.resendePreparada = new ResendeNativa(this, true);
+    if (temFilme(atual)) arquivos.push(arquivoPortal(atual, 'fim'));
+    this.proximoPercurso = undefined;
+    if (temFilme(uf)) {
+      arquivos.push(arquivoPortal(uf, 'inicio'));
+      const tempo = this.seconds;
+      const base = speedAt(tempo);
+      // Estima o tempo até o portal com a velocidade atual
+      // e escolhe uma única edição para toda a fase seguinte.
+      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / velocidade;
+      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? ACELERACAO_MANUAL : Math.max(1, velocidade / base));
+      const arquivo = arquivoPercurso(uf, ritmo);
+      this.proximoPercurso = { etapa: etapa + 1, arquivo };
+      arquivos.push(arquivo);
+    } else {
+      const panoramico = estadoPanoramico(seguinte);
+      if (panoramico) arquivos.push(arquivoPanoramico(this, panoramico));
+    }
+    this.acelerouNaFase = false;
+    this.videosDaRota.planejar(arquivos, temFilme(atual) && this.state === 'portal' ? arquivoPortal(atual, 'inicio') : undefined);
   }
 
   /** Posiciona as três imagens visíveis e a torre 5G no início de cada uma. */
-  private positionScenery(): void {
+  private positionScenery(velocidade = speedAt(this.seconds)): void {
     const off = Math.floor(this.bgX);
     const first = Math.floor(off / SCENE_W);
     const estado = Math.floor(first / SCENE_REPEAT);
     const key = this.rota.cenario(estado).key;
     const id = key.slice(4);
-    const uf = temFilme(id) ? id : estadoPanoramico(key);
+    const uf = paisagemEmCamadas(id) || temFilme(id) ? id : estadoPanoramico(key);
     if (this.orla && this.orla.estado !== uf) {
       this.orla.destroy();
       this.orla = null;
@@ -854,13 +988,20 @@ export class PlayScene extends Phaser.Scene {
     if (uf) {
       if (!this.orla) {
         for (const layer of [...this.skies, ...this.cities, ...this.towers, ...this.bridges]) layer.setVisible(false);
-        this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf) : new CenarioPanoramico(this, DEPTH.tower, uf);
+        if (uf === 'mg') this.orla = new MinasNativa(this);
+        else if (uf === 'resende') {
+          this.orla = this.resendePreparada ?? new ResendeNativa(this);
+          this.resendePreparada = undefined;
+          this.orla.exibirEntrada();
+        } else this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
       }
-      const extensao = SCENE_REPEAT * SCENE_W - START_OFFSET - GAME_W - 80;
+      const extensao = extensaoDaCorrida();
       const deslocamento = this.bgX - estado * SCENE_REPEAT * SCENE_W - START_OFFSET;
-      this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), speedAt(this.seconds) / extensao, this.state === 'playing');
+      this.prepararTransicao(estado, id, velocidade);
+      this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), velocidade / extensao, this.state === 'playing');
       return;
     }
+    this.prepararTransicao(estado, id, velocidade);
     if (!this.cities.length) this.criarCamadasEstaticas(key);
     for (const layer of this.skies) layer.setVisible(true);
     const skyKey = key + '_ceu';
@@ -1083,7 +1224,13 @@ export class PlayScene extends Phaser.Scene {
 
   private collect(kind: PickupKind): void {
     this.audio.play('bonus', kind === 'energy' ? 1.12 : 1);
-    this.showToast(BARS.find((b) => b.id === (kind === 'router' ? 'jet' : kind))!.nome);
+    const toque = this.sys.game.device.input.touch;
+    const dicas = {
+      router: toque ? 'JETPACK: ARRASTE PARA CIMA E SEGURE' : 'JETPACK: SEGURE W OU ▲ PARA VOAR',
+      gun: toque ? 'PISTOLA: TOQUE EM ATIRAR' : 'PISTOLA: ESPAÇO PARA ATIRAR',
+      energy: 'ENERGIA: CADA METRO VALE 3',
+    };
+    this.showToast(dicas[kind]);
     if (kind === 'router') {
       giveJetpack(this.player, this.melhorias.router);
       // Só a onda de wifi em volta da personagem. Sem pulinho automático: ele jogava a personagem em cima de um
@@ -1208,26 +1355,103 @@ export class PlayScene extends Phaser.Scene {
 
   private readonly absorverImpacto = (): boolean => {
     if (this.protecaoRestante > 0) return true;
+    this.reacaoRestante = DURACAO_DANO;
     if ((this.duelo ? this.jetReservado : this.player.jetMs) > 0) {
       this.jetReservado = this.player.jetMs = 0;
       this.player.thrusting = false;
+      this.showToast('JETPACK PERDIDO');
       this.audio.jet(false, 1);
-    } else if (this.melhorias.vida > 0) {
-      this.melhorias.vida--;
     } else {
-      return false;
+      this.melhorias.vida = Math.max(0, this.melhorias.vida - 1);
+      if (this.melhorias.vida === 0) return false;
     }
     this.protecaoRestante = .85;
-    this.sprite.setTint(0xffa6b8);
     this.cameras.main.shake(100, .003);
     this.updateHud();
     return true;
   };
 
-  private die(inimigo: string): void {
+  private desenharImpacto(dt: number): void {
+    if (this.reacaoRestante <= 0) return;
+    const t = 1 - this.reacaoRestante / DURACAO_DANO;
+    const quadro = Math.min(QUADROS_DANO - 1, Math.floor(t * QUADROS_DANO));
+    const recuo = 25 * Math.sin(Math.PI * Math.pow(t, .62));
+    const salto = 10 * Math.sin(Math.PI * Math.min(1, t / .65));
+    // O recuo é visual. O pulo, a queda e a colisão continuam na posição simulada.
+    this.sprite.setTexture('pl_dano', quadro).setScale(SPRITE_SCALE).setAlpha(1)
+      .setDisplayOrigin(112 + recuo / SPRITE_SCALE, 255 + salto / SPRITE_SCALE);
+    this.reacaoRestante = Math.max(0, this.reacaoRestante - dt);
+    this.shadow.setX(this.sprite.x - (this.reacaoRestante > 0 ? recuo : 0));
+  }
+
+  private pintarProtecao(): void {
+    const fatal = this.state === 'dead' && !this.overShown;
+    const ativo = this.sprite.visible && (fatal || (this.state === 'playing' && this.protecaoRestante > 0));
+    if (!ativo) {
+      this.mascaraDano?.setVisible(false);
+      if (this.sprite.isTinted) this.sprite.clearTint();
+      return;
+    }
+    const pulso = fatal ? 1 : (.5 + .5 * Math.cos(this.protecaoRestante * 20));
+    if (this.game.renderer.type === Phaser.WEBGL) {
+      const tom = Math.round(110 - 56 * pulso);
+      this.sprite.setTint(0xff0000 | (tom << 8) | tom);
+      return;
+    }
+
+    // Canvas ignora setTint. Reaproveita a silhueta enquanto a pose for a mesma.
+    const frame = this.sprite.frame;
+    const key = 'silhueta_dano';
+    if (!this.mascaraDano) {
+      this.textures.createCanvas(key, frame.realWidth, frame.realHeight);
+      this.mascaraDano = this.add.image(0, 0, key);
+    }
+    const mascara = this.mascaraDano;
+    if (this.quadroMascara !== frame) {
+      const textura = mascara.texture as Phaser.Textures.CanvasTexture;
+      textura.setSize(frame.realWidth, frame.realHeight);
+      const ctx = textura.context;
+      ctx.clearRect(0, 0, textura.width, textura.height);
+      ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight,
+        frame.x, frame.y, frame.cutWidth, frame.cutHeight);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = '#ff182a';
+      ctx.fillRect(0, 0, textura.width, textura.height);
+      ctx.globalCompositeOperation = 'source-over';
+      mascara.setSizeToFrame();
+      this.quadroMascara = frame;
+    }
+    mascara.setVisible(true).setPosition(this.sprite.x, this.sprite.y).setOrigin(this.sprite.originX, this.sprite.originY)
+      .setScale(this.sprite.scaleX, this.sprite.scaleY).setRotation(this.sprite.rotation).setFlip(this.sprite.flipX, this.sprite.flipY)
+      .setDepth(this.sprite.depth + .01).setAlpha(this.sprite.alpha * (.32 + .25 * pulso));
+  }
+
+  private podeContinuar(): boolean {
+    return !this.continuou && this.score > 0;
+  }
+
+  private readonly enviarResultadoFinal = (): void => {
+    if (this.state !== 'dead' || this.resultadoEnviado) return;
+    this.resultadoEnviado = true;
+    this.bridge.sendGameOver({
+      runId: this.runId,
+      score: this.score,
+      durationMs: Math.round(this.seconds * 1000),
+      meta: { kills: this.run.kills, distanceM: distanceM(this.run) },
+    });
+  };
+
+  private die(inimigo: string, chefe = false): void {
     if (this.state === 'dead') return;
+    this.rotaDaUltimaPartidaPerdida = this.rota;
+    this.soltarAcelerador();
     this.state = 'dead';
+    this.videosDaRota.limpar();
+    this.etapaPlanejada = -1;
+    this.acelerouNaFase = false;
+    this.proximoPercurso = undefined;
     this.animacaoLetreiro?.stop();
+    this.animacaoLetreiro = undefined;
     this.letreiro.setVisible(false);
     this.orla?.pausar();
     this.audio.pause();
@@ -1239,24 +1463,19 @@ export class PlayScene extends Phaser.Scene {
     this.sprite.setTint(0xff5a5a).setAlpha(1);
     this.cameras.main.shake(250, 0.012);
     this.updateHud();
-    this.bridge.sendGameOver({
-      runId: this.runId,
-      score: this.score,
-      durationMs: Math.round(this.seconds * 1000),
-      meta: { kills: this.run.kills, distanceM: distanceM(this.run) },
-    });
+    if (!this.podeContinuar()) this.enviarResultadoFinal();
     const arte = 'derrota_' + inimigo;
     if (!this.textures.exists(arte)) {
-      this.load.image(arte, 'img/derrotas/' + inimigo + '.webp');
+      this.load.addFile(new ImagemDecodificada(this.load, arte, 'img/derrotas/' + inimigo + '.webp'));
       if (!this.load.isLoading()) this.load.start();
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       if (this.textures.exists(arte)) this.textures.remove(arte);
     });
-    this.time.delayedCall(600, () => this.showGameOver(inimigo));
+    this.time.delayedCall(600, () => this.showGameOver(inimigo, chefe));
   }
 
-  private showGameOver(inimigo: string): void {
+  private showGameOver(inimigo: string, chefe = false): void {
     this.overShown = true;
     // Tela padrão dos jogos Flix (fliperama). O botão de recomeçar é sempre o do jogo; a mensagem `restart` do hub continua valendo.
     const k = this.run.kills;
@@ -1270,7 +1489,14 @@ export class PlayScene extends Phaser.Scene {
       linhas: [{ texto: `${distanceM(this.run)} m · ${k} ${k === 1 ? 'ABATE' : 'ABATES'}` }],
       px: { titulo: 3.5, pontos: 6, texto: 2, botao: 2.5 },
       depth: DEPTH.over,
-      onReiniciar: () => this.goMenu(),
+      continuacao: this.podeContinuar() ? {
+        detalhe: 'COM 1 VIDA / -50% DOS PONTOS',
+        aoEscolher: painel => this.continuarFase(painel, chefe),
+      } : undefined,
+      onReiniciar: () => {
+        this.enviarResultadoFinal();
+        this.goMenu();
+      },
     });
     if (this.textures.exists(arte)) {
       apoiarDerrota(this, ilustracao, inimigo);
@@ -1287,6 +1513,32 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  private continuarFase(painel: Phaser.GameObjects.Container, chefe: boolean): void {
+    const custo = custoDeContinuar(this.run);
+    if (!painel.active || this.state !== 'dead' || this.resultadoEnviado) return;
+    this.continuou = true;
+    this.state = 'playing';
+    this.overShown = false;
+    painel.destroy();
+    this.run.descontoContinuacoes += custo;
+    this.melhorias.vida = 1;
+    this.protecaoRestante = 1.5;
+    this.reacaoRestante = 0;
+    Object.assign(this.player, { y: 0, vy: 0, ducking: false, thrusting: false });
+    this.sprite.setVisible(true).setAlpha(1).clearTint();
+    this.shadow.setVisible(true);
+    this.jumpBuffer = this.slideT = this.getupT = this.landT = 0;
+    this.firePressed = this.toqueSoco = this.wasAir = false;
+    if (chefe) this.comecarDuelo();
+    else this.updatePlayerSprite(0);
+    this.updateHud();
+    const perda = hudText(this, MARGEM_X, 45, '-' + custo + ' PONTOS', 2)
+      .setTint(0xff6477).setDepth(DEPTH.hud + 1);
+    this.tweens.add({ targets: perda, x: perda.x + 24, alpha: 0, delay: 450, duration: 850,
+      onComplete: () => perda.destroy() });
+
+  }
+
   // ---- HUD ----------------------------------------------------------------------------------------------------------
 
   private updateHud(): void {
@@ -1295,8 +1547,13 @@ export class PlayScene extends Phaser.Scene {
     this.hudMult.setVisible(false); // o x3 agora aparece na barra da energia
     this.hudKills.setText(String(r.kills));
     const vidas = this.melhorias.vida;
-    this.hudVidas.setVisible(vidas > 0).setText(vidas <= 3 ? '♥'.repeat(vidas) : '♥ ×' + vidas);
+    const agrupadas = vidas > this.coracoes.length;
+    this.coracoes.forEach((coracao, i) => coracao.setVisible(agrupadas ? i === 0 : i < vidas));
+    this.contadorVidas.setVisible(agrupadas);
+    if (agrupadas) this.contadorVidas.setText('x' + vidas);
     this.hudDist.setText(`${distanceM(r)} m`);
+    this.botaoAcelerar?.setVisible(this.emCorrida())
+      .setAlpha(this.dedoAcelerador?.isDown ? 1 : .85);
     this.fireBtn.setVisible(this.state === 'playing' && !this.duelo && r.gunAmmo > 0);
 
     const left: Record<BarId, { ms: number; max: number }> = {

@@ -1,3 +1,6 @@
+import { carregarMinas } from '../minasNativa';
+import { carregarResende } from '../resendeNativa';
+import { paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubToGame } from '@flix/game-sdk';
 import { makeItemTextures } from '../art';
@@ -7,6 +10,7 @@ import { carregarOrla, estadoPanoramico } from '../orla';
 import { carregarFilmes, temFilme } from '../cenarioEmVideo';
 import { hudText } from '@flix/game-kit/src/phaserHud';
 import { ajustarCamera } from '../camera';
+import { versionarFila } from '../recursosVersionados';
 import { prepararPortalVitoria } from '../portalVitoria';
 import { ENEMIES, ENEMY_FRAME, GAME_H, GAME_W, IMAGES, PORTAL, SCENES } from '../theme';
 
@@ -19,6 +23,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    versionarFila(this.load);
     // Tela de carregamento no estilo dos jogos Flix: fundo azul-escuro, texto pixel e barra em 10 gomos vermelhos
     ajustarCamera(this); // a câmera já com o zoom certo (antes o carregamento aparecia num canto da tela)
     this.cameras.main.setBackgroundColor(0x0a1640);
@@ -45,7 +50,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', desenhar);
     preloadAudio(this);
     for (const [key, file] of IMAGES) this.load.image(key, `img/${file}`);
-    const estaticos = SCENES.filter(s => !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
+    const estaticos = SCENES.filter(s => !paisagemEmCamadas(s.key.slice(4)) && !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
     for (const s of estaticos) {
       this.load.image(s.key, 'img/' + s.file);
       this.load.image(s.key + '_ceu', 'img/' + s.file.replace('.webp', '-ceu.webp'));
@@ -68,6 +73,7 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });
     this.load.spritesheet('pl_soco', 'img/personagem/soco.png', { frameWidth: 288, frameHeight: 256 });
     this.load.spritesheet('pl_duelo', 'img/personagem/duelo.png', { frameWidth: 200, frameHeight: 256 });
+    this.load.spritesheet('pl_dano', 'img/personagem/dano.png', { frameWidth: 224, frameHeight: 256 });
     this.load.spritesheet('tchau', 'img/portal/tchau.png', { frameWidth: 202, frameHeight: 202 });
     const poses = new URL('../../../../assets/jogos/flix-runner/portal/poses_julia.png', import.meta.url);
     this.load.spritesheet('poses_portal', poses.href, { frameWidth: 202, frameHeight: 202 });
@@ -76,6 +82,8 @@ export class BootScene extends Phaser.Scene {
     }
     carregarOrla(this);
     carregarFilmes(this);
+    carregarMinas(this);
+    carregarResende(this);
   }
 
   create(): void {

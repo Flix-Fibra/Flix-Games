@@ -1,0 +1,16 @@
+{
+  "id": "natal",
+  "catalogo": "g08",
+  "name": "Sleigh Stack",
+  "capa": "img/capa-cheia.png",
+  "imagens": [
+    "img/telas/abertura.webp"
+  ],
+  "_nome_de_trabalho": "Jogo de Natal: o Papai Noel monta bonecos de neve nos trenós. No catálogo como G08 desde 01/12/2026.",
+  "avatarTier": "A",
+  "avatarViews": [
+    "side"
+  ],
+  "rankingMetric": "score",
+  "sdkVersion": "0.1.0"
+}

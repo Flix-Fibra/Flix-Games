@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ROOMS } from './levels';
 import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
-  soprarVento, ventoAgora, DASH_PASSOS,
+  soprarVento, ventoAgora, DASH_PASSOS, naPolaridade, type Polaridade,
 } from './logic';
-import { ALCANCE_FAISCA, ANTENAS, CHEFE_HP, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO } from './sim';
+import { ALCANCE_FAISCA, ANTENAS, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, etapaRuido } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -22,13 +22,17 @@ function medirPulo(segurar: number) {
 }
 
 type Alvo = (c: Corpo) => boolean;
-const ACOES: Omit<Entrada, 'puloApertado'>[] = [];
+const ACOES: (Omit<Entrada, 'puloApertado'> & { cor?: boolean })[] = [];
 for (const lado of [0, -1, 1])
   for (const v of [0, -1, 1])
     for (const pulo of [false, true])
       ACOES.push({ esq: lado < 0, dir: lado > 0, cima: v < 0, baixo: v > 0, pulo });
+// trocar de cor (no chão ou pulando, parada ou indo para um lado)
+const ACOES_COR: (Omit<Entrada, 'puloApertado'> & { cor?: boolean })[] = [];
+for (const lado of [0, -1, 1])
+  for (const pulo of [false, true]) ACOES_COR.push({ esq: lado < 0, dir: lado > 0, cima: false, baixo: false, pulo, cor: true });
 // com o Impulso: para um lado, pulando ou não
-const ACOES_IMPULSO = [...ACOES];
+const ACOES_IMPULSO: (Omit<Entrada, 'puloApertado'> & { cor?: boolean })[] = [...ACOES];
 for (const lado of [-1, 1])
   for (const pulo of [false, true])
     ACOES_IMPULSO.push({ esq: lado < 0, dir: lado > 0, cima: false, baixo: false, pulo, impulso: true });
@@ -37,6 +41,7 @@ interface Opcoes {
   gancho?: boolean;
   repique?: boolean;
   impulso?: boolean;
+  alternador?: boolean;
   /** ponto para onde procurar primeiro (só acelera a busca) */
   rumo?: { x: number; y: number };
 }
@@ -48,22 +53,27 @@ interface Opcoes {
 function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean }, alvo: Alvo, o: Opcoes = {}): boolean {
   // atalho aberto: é assim que a sala fica depois da alavanca
   const base = comAtalho(sala(id), true);
-  const vistas = [noRelogio(base, 0), noRelogio(base, 1)];
+  // a física vê a sala pela metade do relógio e pela polaridade
+  const vistas = [0, 1].map((f) => ({
+    R: naPolaridade(noRelogio(base, f as 0 | 1), 'R'), U: naPolaridade(noRelogio(base, f as 0 | 1), 'U'),
+  }));
   const faixas = ventos(base);
-  const temRelogio = vistas[0] !== base;
+  const temRelogio = noRelogio(base, 0) !== base;
   // na fase 4 ela já tem o Repique (da fase 3) e, depois da Plataforma de Manutenção, o Impulso
   const hab = { gancho: o.gancho ?? id >= 'F2', repique: o.repique ?? id >= 'F4', impulso: o.impulso ?? id >= 'F4-2' };
-  const acoes = hab.impulso ? ACOES_IMPULSO : ACOES;
+  // na fase 5 ela troca de cor (depois do Alternador da Sala de Polaridade)
+  const alternador = o.alternador ?? id >= 'F5-2';
+  const acoes = alternador ? [...(hab.impulso ? ACOES_IMPULSO : ACOES), ...ACOES_COR] : hab.impulso ? ACOES_IMPULSO : ACOES;
   // o vento muda com o tempo: o momento do ciclo entra na chave
   const cicloVento = base.vento && !base.vento.chefe ? base.vento.trechos.reduce((a, [, seg]) => a + Math.round(seg * 60), 0) : 0;
   const c0 = novoCorpo(inicio.x, inicio.y);
   c0.noChao = !inicio.naEscada;
   c0.naEscada = !!inicio.naEscada;
-  type No = { c: Corpo; segurando: boolean; t: number };
-  const chave = ({ c, segurando, t }: No) =>
+  type No = { c: Corpo; segurando: boolean; t: number; pol: Polaridade };
+  const chave = ({ c, segurando, t, pol }: No) =>
     [Math.round(c.x / 4), Math.round(c.y / 4), Math.round(c.vy / 60), +c.naEscada, +c.noChao, +c.pulando, +segurando,
       +c.repicou, Math.round(c.impulso / 40), temRelogio ? (t % 180) / 6 : '', c.dash, +c.dashou,
-      cicloVento ? Math.floor((t % cicloVento) / 10) : '',
+      cicloVento ? Math.floor((t % cicloVento) / 10) : '', pol,
       c.cabo ? `${c.cabo.ax}:${Math.round(c.cabo.ang * 8)}:${Math.round(c.cabo.w)}` : ''].join();
   const baldes: No[][] = [];
   let menor = 0;
@@ -73,7 +83,7 @@ function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean 
     (baldes[b] ??= []).push(n);
     menor = Math.min(menor, b);
   };
-  const raiz = { c: c0, segurando: false, t: 0 };
+  const raiz: No = { c: c0, segurando: false, t: 0, pol: 'R' };
   const vistos = new Set([chave(raiz)]);
   guardar(raiz);
   while (vistos.size < 700000) {
@@ -83,10 +93,11 @@ function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean 
     for (const a of acoes) {
       const c = { ...atual.c, cabo: atual.c.cabo && { ...atual.c.cabo! } };
       let t = atual.t;
+      const pol: Polaridade = a.cor ? (atual.pol === 'R' ? 'U' : 'R') : atual.pol;
       let achou = false;
       let fio = false;
       for (let p = 0; p < 6 && !achou && !fio; p++) {
-        const s = vistas[faseRelogio(++t)]!;
+        const s = vistas[faseRelogio(++t)]![pol];
         passoCorpo(s, c, { ...a, puloApertado: a.pulo && p === 0 && !atual.segurando, impulso: !!a.impulso && p === 0 }, hab);
         soprar(s, faixas, c);
         soprarVento(s, c, t);
@@ -97,7 +108,7 @@ function alcanca(id: string, inicio: { x: number; y: number; naEscada?: boolean 
       }
       if (achou) return true;
       if (fio) continue;
-      const no = { c, segurando: a.pulo, t };
+      const no: No = { c, segurando: a.pulo, t, pol };
       const k = chave(no);
       if (!vistos.has(k)) {
         vistos.add(k);
@@ -113,7 +124,7 @@ const entradas = (id: string) => {
   const s = comAtalho(sala(id), true);
   const p = marcas(s, 'P')[0];
   if (p) return [{ x: (p.col + 0.5) * T, y: (p.lin + 1) * T }];
-  return portas(id).filter((d) => !d.destino.endsWith('-S') && !d.destino.startsWith('F5')).map((d) => chegada(s, [d.lin, d.col]));
+  return portas(id).filter((d) => !d.destino.endsWith('-S')).map((d) => chegada(s, [d.lin, d.col]));
 };
 
 describe('descer da plataforma', () => {
@@ -169,8 +180,8 @@ describe('mapas das fases 1 a 3', () => {
     for (const s of ROOMS) for (const e of entradas(s.id)) expect(cabe(comAtalho(s, true), e.x, e.y), s.id).toBe(true);
   });
 
-  // a porta atrás da parede rachada precisa do Impulso, que só vem na fase 4 (testado à parte); a fase 5 ainda não existe
-  const fechada = (sala_: string, destino: string) => destino.endsWith('-S') || destino.startsWith('F5');
+  // a porta atrás da parede rachada precisa do Impulso, que só vem na fase 4 (testado à parte)
+  const fechada = (sala_: string, destino: string) => destino.endsWith('-S');
   // o item no alto à esquerda da Galeria só sai com o Repique, na fase 3
   const depois = (sala_: string, c: string) => sala_ === 'F2-3' && c === 'I';
   const casos = ROOMS.filter((s) => !s.id.endsWith('-S')).flatMap((s) => entradas(s.id).map((e, i) => ({ id: s.id, e, i })));
@@ -706,6 +717,23 @@ describe('fase 4', () => {
     expect(j.corpo.x).toBeLessThan(x - 20);
   });
 
+  it('o vento não joga a heroína de volta pela porta por onde ela entrou', () => {
+    const j = new Partida('F4-4');
+    j.inimigos = [];
+    const p = portas('F4-4').find((q) => q.destino === 'F4-5')!;
+    j.corpo.x = (p.col + 2.5) * T;
+    j.corpo.y = (p.lin + 1) * T;
+    j.corpo.noChao = true;
+    for (let i = 0; i < 120 && j.sala.id !== 'F4-5'; i++) j.passo({ ...PARADO, esq: true });
+    expect(j.sala.id).toBe('F4-5');
+    // a sala começa com 3 s de rajada para a esquerda, na direção da porta de entrada
+    for (let i = 0; i < 300; i++) {
+      j.invencivel = 99;
+      j.passo(PARADO);
+    }
+    expect(j.sala.id).toBe('F4-5');
+  });
+
   it('cair no abismo tira 2 de vida e volta para a entrada da sala', () => {
     const j = new Partida('F4-5');
     j.inimigos = [];
@@ -786,7 +814,7 @@ describe('fase 4', () => {
     expect(j.hp).toBe(j.hpMax - 2);
   });
 
-  it('o Gavião-Trovão escolhe o vento, mergulha 3 vezes, pousa, cai e a escada leva ao fim', () => {
+  it('o Gavião-Trovão escolhe o vento, mergulha 3 vezes, pousa, cai e a escada leva à fase 5', () => {
     const j = new Partida('F4-6');
     const b = j.chefe!;
     expect(b.tipo).toBe('gaviao');
@@ -812,14 +840,15 @@ describe('fase 4', () => {
     expect(pousou).toBeGreaterThan(1);
     expect(b.estado).toBe('morto');
     expect(j.ventoChefe).toBe(0);
-    // sobe a escada da direita: a fase 5 ainda não existe, então o jogo termina
+    // sobe a escada da direita até a fase 5
     j.corpo.x = 27.5 * T;
     j.corpo.y = 11 * T;
-    for (let i = 0; i < 600 && !j.fim; i++) {
+    for (let i = 0; i < 600 && j.sala.id === 'F4-6'; i++) {
       j.invencivel = 99;
       j.passo({ ...PARADO, cima: true });
     }
-    expect(j.fim).toBe(true);
+    expect(j.sala.id).toBe('F5-1');
+    expect(j.fim).toBe(false);
   });
 
   it('o mergulho do Gavião e os raios dele tiram 2 de vida', () => {
@@ -886,5 +915,145 @@ describe('fase 4', () => {
     expect(contar(40, true)).toBe(1);
     expect(contar(30, false)).toBe(0); // parada perto ou depois dele: não abre de novo
     expect(contar(60, false, true) + contar(60, true)).toBeGreaterThanOrEqual(1); // voltando e passando outra vez
+  });
+});
+
+describe('fase 5', () => {
+  it('cada cor segura só a plataforma dela', () => {
+    const s = sala('F5-2');
+    expect(naPolaridade(s, 'R').tiles[8]![21]).toBe('=');
+    expect(naPolaridade(s, 'R').tiles[5]![15]).toBe(' ');
+    expect(naPolaridade(s, 'U').tiles[8]![21]).toBe(' ');
+    expect(naPolaridade(s, 'U').tiles[5]![15]).toBe('=');
+  });
+
+  it('na Sala de Polaridade, sem o Alternador não se chega à saída', () => {
+    const s = sala('F5-2');
+    const p = portas('F5-2').find((d) => d.destino === 'F5-3')!;
+    // nem com pulo duplo e Impulso
+    expect(alcanca('F5-2', chegada(s, [10, 29]), (c) => naPorta(s, c, p), { alternador: false })).toBe(false);
+  }, 120000);
+
+  it('pegar o Alternador libera a troca de cor (F), e a plataforma da outra cor some', () => {
+    const j = new Partida('F5-2');
+    const it0 = j.itens.find((it) => it.tipo === 'alternador')!;
+    j.corpo.x = it0.x;
+    j.corpo.y = it0.y;
+    j.passo(PARADO);
+    expect(j.temAlternador).toBe(true);
+    expect(j.polaridade).toBe('R');
+    expect(j.sala.tiles[8]![21]).toBe('=');
+    expect(j.passo({ ...PARADO, alternarApertado: true }).some((e) => e.tipo === 'polaridade')).toBe(true);
+    expect(j.polaridade).toBe('U');
+    expect(j.sala.tiles[8]![21]).toBe(' ');
+    expect(j.sala.tiles[5]![15]).toBe('=');
+  });
+
+  it('o Eco repete o caminho da heroína com 2 s de atraso', () => {
+    const j = new Partida('F5-1');
+    const eco = j.inimigos.find((i) => i.tipo === 'eco')!;
+    j.inimigos = [eco];
+    const caminho: { x: number; y: number }[] = [];
+    j.corpo.x = 22 * T; // longe da porta e do bloco do meio
+    for (let i = 0; i < 300; i++) {
+      j.invencivel = 99;
+      j.passo({ ...PARADO, esq: i < 60, dir: i >= 60 && i < 160, pulo: i >= 200 && i < 230, puloApertado: i === 200 });
+      caminho.push({ x: j.corpo.x, y: j.corpo.y });
+    }
+    const antes = caminho[caminho.length - 1 - ECO.atraso]!;
+    expect(Math.abs(eco.x - antes.x)).toBeLessThan(4);
+    expect(Math.abs(eco.y - antes.y)).toBeLessThan(4);
+  });
+
+  it('o Polarizado só apanha quando ela está na cor dele', () => {
+    const j = new Partida('F5-3');
+    j.temAlternador = true;
+    const azul = j.inimigos.find((i) => i.tipo === 'polarizado' && i.cor === 'U')!;
+    expect(j.inimigos.filter((i) => i.tipo === 'polarizado').map((i) => i.cor).sort()).toEqual(['R', 'U']);
+    j.inimigos = [azul];
+    const bater = () => {
+      j.invencivel = 99;
+      j.corpo.x = azul.x - 24;
+      j.corpo.y = azul.y + 4;
+      j.corpo.lado = 1;
+      azul.dor = 0;
+      j.passo({ ...PARADO, golpeApertado: true });
+      for (let k = 0; k < 30; k++) {
+        j.invencivel = 99;
+        j.corpo.x = azul.x - 24;
+        j.corpo.y = azul.y + 4;
+        j.passo(PARADO);
+      }
+    };
+    const hp = azul.hp;
+    bater(); // vermelha: não apanha
+    expect(azul.hp).toBe(hp);
+    j.passo({ ...PARADO, alternarApertado: true });
+    expect(j.polaridade).toBe('U');
+    bater(); // azul: apanha
+    expect(azul.hp).toBe(hp - 1);
+  });
+
+  it('O Ruído passa pelas 3 etapas, troca a cor dela na última, ignora o pulso e cai: o jogo termina', () => {
+    const j = new Partida('F5-6');
+    j.temAlternador = true;
+    j.temPulso = true;
+    const b = j.chefe!;
+    expect(b.tipo).toBe('ruido');
+    const etapas = new Set<number>();
+    let pausas = 0;
+    let trocouCor = 0;
+    let ventou = false;
+    // o pulso não o machuca
+    for (let i = 0; i < 2000 && b.estado !== 'aberto'; i++) {
+      j.invencivel = 99;
+      j.passo(PARADO);
+    }
+    j.energia = 5;
+    j.corpo.x = b.x - 60;
+    j.corpo.y = b.y + 10;
+    j.passo({ ...PARADO, pulsoApertado: true });
+    for (let i = 0; i < 40; i++) {
+      j.invencivel = 99;
+      j.passo(PARADO);
+    }
+    expect(b.hp).toBe(CHEFE_HP.ruido);
+    for (let i = 0; i < 60000 && b.estado !== 'morto'; i++) {
+      j.invencivel = 99;
+      ventou = ventou || j.ventoChefe !== 0;
+      etapas.add(etapaRuido(b.hp));
+      const aberto = b.estado === 'aberto';
+      if (aberto) {
+        j.corpo.x = b.x - 26;
+        j.corpo.y = b.y + 12;
+        j.corpo.lado = 1;
+      } else {
+        j.corpo.x = 8 * T;
+        j.corpo.y = 11 * T;
+      }
+      const ev = j.passo({ ...PARADO, golpeApertado: aberto });
+      if (ev.some((e) => e.tipo === 'etapa')) pausas++;
+      if (ev.some((e) => e.tipo === 'polaridade')) trocouCor++;
+    }
+    expect(b.estado).toBe('morto');
+    expect([...etapas].sort()).toEqual([1, 2, 3]);
+    expect(pausas).toBe(2);
+    expect(ventou).toBe(true);
+    expect(trocouCor).toBeGreaterThan(0);
+    for (let i = 0; i < RUIDO.fim + 5 && !j.fim; i++) j.passo(PARADO);
+    expect(j.fim).toBe(true);
+  });
+
+  it('pegar o propulsor dá o Impulso e pegar o Alternador dá a troca de cor', () => {
+    for (const [id, tipo] of [['F4-2', 'impulso'], ['F5-2', 'alternador']] as const) {
+      const j = new Partida(id);
+      j.inimigos = [];
+      const it0 = j.itens.find((it) => it.tipo === tipo)!;
+      j.corpo.x = it0.x;
+      j.corpo.y = it0.y;
+      expect(tipo === 'impulso' ? j.temImpulso : j.temAlternador).toBe(false);
+      j.passo(PARADO);
+      expect(tipo === 'impulso' ? j.temImpulso : j.temAlternador, tipo).toBe(true);
+    }
   });
 });

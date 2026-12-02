@@ -2,11 +2,11 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
-import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoControles, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
+import { abrirInfo, infoAlternador, infoControles, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -17,16 +17,19 @@ const AVISO_ITEM: Record<TipoItem, string> = {
   repique: 'REPIQUE! APERTE PULO DE NOVO NO AR',
   fragmento: 'ENERGIA CHEIA',
   impulso: 'IMPULSO',
+  alternador: 'ALTERNADOR',
 };
 
 const NOME_FASE: Record<string, string> = { F1: 'FASE 1 · GALPÃO DE BASE', F2: 'FASE 2 · DUTOS SUBTERRÂNEOS', F3: 'FASE 3 · SALA DOS SERVIDORES',
-  F4: 'FASE 4 · TRELIÇA EXTERNA' };
+  F4: 'FASE 4 · TRELIÇA EXTERNA', F5: 'FASE 5 · ANTENA ZÊNITE' };
 const FOLHA_INIMIGO: Record<Inimigo['tipo'], string> = { faisca: 'faisca-anda', drone: 'drone-voa', rato: 'rato-corre', bobina: 'bobina-parada', pacote: 'pacote-anda',
-  pacotinho: 'pacote-anda', cooler: 'cooler', gaivota: 'gaivota-voa', pararaios: 'pararaios-parado' };
+  pacotinho: 'pacote-anda', cooler: 'cooler', gaivota: 'gaivota-voa', pararaios: 'pararaios-parado',
+  eco: 'eco-parado', polarizado: 'polarizado-r' };
 const FIM_CHEFE: Record<string, string> = {
   'F1-5': 'GERADOR RELIGADO! SIGA PELA PORTA',
   'F2-6': 'FIBRA RECONECTADA! SIGA PELA PORTA',
   'F4-6': 'ANTENAS NO AR! SUBA PELA ESCADA',
+  'F5-6': 'O RUÍDO SE CALOU!',
 };
 
 type Sprite = Phaser.GameObjects.Sprite;
@@ -49,6 +52,7 @@ export class PlayScene extends Phaser.Scene {
   private raiosImg: Phaser.GameObjects.Image[] = [];
   private textoAntenas!: Phaser.GameObjects.BitmapText;
   private relogios: { img: Phaser.GameObjects.Image; fase: 0 | 1 }[] = [];
+  private polares: { img: Phaser.GameObjects.TileSprite; cor: 'R' | 'U' }[] = [];
   private nucleo: Phaser.GameObjects.Image | null = null;
   private bolas: Phaser.GameObjects.Image[] = [];
   private repique = 0;
@@ -101,9 +105,10 @@ export class PlayScene extends Phaser.Scene {
     this.toque = new Toque(this, this.registry.get('toque') as boolean);
     this.toque.mostrarPulso(this.jogo.temPulso);
     this.toque.mostrarImpulso(this.jogo.temImpulso);
+    this.toque.mostrarAlternador(this.jogo.temAlternador);
 
     const teclado = this.input.keyboard!;
-    this.teclas = teclado.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,SPACE,Z,K,X,J,C,L,SHIFT,V') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.teclas = teclado.addKeys('LEFT,RIGHT,UP,DOWN,A,D,W,S,SPACE,Z,K,X,J,C,L,SHIFT,V,F,Q') as Record<string, Phaser.Input.Keyboard.Key>;
     const pausar = () => {
       if (this.info) return;
       this.pausado = !this.pausado;
@@ -123,11 +128,11 @@ export class PlayScene extends Phaser.Scene {
     bridge.sendStarted(this.runId);
     this.montarSala();
     this.mostrarAviso('RELIGUE O GERADOR DA TORRE', 3000);
-    // ?debug&info abre um painel logo de cara (=pulso, impulso, repique ou controles), para revisar sem jogar até ele
+    // ?debug&info abre um painel logo de cara (=pulso, impulso, repique, alternador ou controles), para revisar sem jogar até ele
     const q = new URLSearchParams(window.location.search);
     if (q.has('debug') && q.has('info')) {
       const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
-        pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles,
+        pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles, alternador: infoAlternador,
       };
       this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
     }
@@ -144,6 +149,7 @@ export class PlayScene extends Phaser.Scene {
     j.temGancho = inicio >= 'F2-3';
     j.temRepique = inicio > 'F3-6';
     j.temImpulso = inicio >= 'F4-3';
+    j.temAlternador = inicio >= 'F5-3';
     return j;
   }
 
@@ -223,6 +229,15 @@ export class PlayScene extends Phaser.Scene {
         .setOrigin(p.col === 0 ? 0 : 1, 1).setScale(0.5)));
     // a parede rachada fica na frente da porta do segredo
     for (const m of marcas(s, 'X')) add(this.add.image(ox + m.col * T, oy + m.lin * T, 'rachada').setOrigin(0).setDisplaySize(T, T));
+    this.polares = [];
+    s.tiles.forEach((linha, lin) => {
+      for (const t of linha.matchAll(/R+|U+/g)) {
+        const cor = t[0][0] as 'R' | 'U';
+        const img = add(this.add.tileSprite(ox + t.index * T, oy + lin * T, t[0].length * T, 9, 'plataforma5').setOrigin(0).setTileScale(0.5));
+        img.setTint(cor === 'R' ? 0xff6a7a : 0x6ab8ff);
+        this.polares.push({ img, cor });
+      }
+    });
     this.relogios = [];
     s.tiles.forEach((linha, lin) => {
       for (const t of linha.matchAll(/O+|o+/g)) {
@@ -282,6 +297,10 @@ export class PlayScene extends Phaser.Scene {
     if (nova('L')) this.pendentes.add('pulso');
     if (nova('C')) this.pendentes.add('mira'); // toque rápido entre dois passos também conta
     if (nova('UP', 'W')) this.pendentes.add('cima');
+    if (nova('F', 'Q')) {
+      this.pendentes.add('alternar');
+      if (!this.jogo.temAlternador && !this.info) this.mostrarAviso('POLARIDADE: PEGUE O ALTERNADOR NA FASE 5', 1800);
+    }
     if (nova('SHIFT', 'V')) {
       this.pendentes.add('impulso');
       // antes de pegar o propulsor, o Shift não faz nada: avisa em vez de ficar mudo
@@ -312,6 +331,7 @@ export class PlayScene extends Phaser.Scene {
         miraSegurada: tecla('C') || dedos.has('pulso') || this.pendentes.has('mira'),
         trocaApertada: this.pendentes.has('cima'),
         impulsoApertado: this.pendentes.has('impulso'),
+        alternarApertado: this.pendentes.has('alternar'),
       });
       this.pendentes.clear();
       for (const e of eventos) this.reagir(e);
@@ -377,6 +397,9 @@ export class PlayScene extends Phaser.Scene {
       } else if (e.item === 'repique') {
         // o Firewall cai e, depois das explosões, o painel explica o pulo duplo
         this.time.delayedCall(1300, () => this.abrirInfo(infoRepique));
+      } else if (e.item === 'alternador') {
+        this.toque.mostrarAlternador(true);
+        this.abrirInfo(infoAlternador);
       } else if (e.item === 'impulso') {
         this.toque.mostrarImpulso(true);
         this.abrirInfo(infoImpulso);
@@ -410,6 +433,12 @@ export class PlayScene extends Phaser.Scene {
       this.efeito('fx-pulso', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.8);
     } else if (e.tipo === 'antenas') this.mostrarAviso(`REALINHE AS ${ANTENAS} ANTENAS (${this.jogo.antenas.size}/${ANTENAS})`, 2200);
     else if (e.tipo === 'raio') this.cameras.main.shake(90, 0.004);
+    else if (e.tipo === 'polaridade') this.efeito('fx-brilho', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.6);
+    else if (e.tipo === 'etapa') {
+      this.cameras.main.shake(300, 0.008);
+      const etapa = this.jogo.chefe ? etapaRuido(this.jogo.chefe.hp) : 1;
+      this.mostrarAviso(etapa === 2 ? 'O RUÍDO CHAMA O VENTO' : 'O RUÍDO MEXE NA POLARIDADE', 2500);
+    }
     else if (e.tipo === 'fase') this.mostrarAviso(NOME_FASE[this.jogo.sala.id.slice(0, 2)] ?? '', 3500);
     else if (e.tipo === 'fim') this.terminar();
   }
@@ -422,7 +451,7 @@ export class PlayScene extends Phaser.Scene {
     telaFimDeJogo(this, {
       largura: LARGURA_TELA,
       altura: ALTURA_TELA,
-      titulo: 'FASE 3 CONCLUÍDA',
+      titulo: j.vencidos.has('F5-6') ? 'SINAL PURIFICADO!' : `FASE ${j.sala.id[1]} CONCLUÍDA`,
       pontos: j.pontos,
       linhas: [{ texto: `TEMPO ${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')} · QUEDAS ${j.mortes}` }],
       botao: 'JOGAR DE NOVO',
@@ -465,6 +494,8 @@ export class PlayScene extends Phaser.Scene {
     else if (c.vx !== 0) h.play('corrida', true);
     else h.play('parada', true);
     h.setAlpha(j.invencivel > 0 && j.morta === 0 && j.passos % 8 < 4 ? 0.35 : 1);
+    if (j.temAlternador) h.setTint(j.polaridade === 'R' ? 0xffc4c4 : 0xc4dcff);
+    else h.clearTint();
 
     const fechadas = j.portasFechadas();
     for (const p of this.portas) p.setTexture(!fechadas && Math.abs(ox + c.x - p.x) < 48 ? 'porta-aberta' : 'porta-fechada');
@@ -475,6 +506,7 @@ export class PlayScene extends Phaser.Scene {
     // plataformas de relógio: acesas, piscando antes de trocar, ou apagadas
     const fase = faseRelogio(j.relogio);
     const piscando = j.relogio % RELOGIO >= RELOGIO - AVISO_RELOGIO && j.relogio % 10 < 5;
+    for (const p of this.polares) p.img.setAlpha(p.cor === j.polaridade ? 1 : 0.22);
     for (const r of this.relogios) {
       const letra = r.fase ? 'b' : 'a';
       const ligada = r.fase === fase;
@@ -558,7 +590,8 @@ export class PlayScene extends Phaser.Scene {
       let s = this.inimigos.get(i.id);
       if (!s) {
         s = this.add.sprite(0, 0, FOLHA_INIMIGO[i.tipo]).setOrigin(0.5, 1).setScale(0.5).setDepth(18);
-        if (i.tipo !== 'bobina' && i.tipo !== 'pararaios') s.play(i.tipo === 'pacotinho' ? 'pacote' : i.tipo);
+        if (i.tipo !== 'bobina' && i.tipo !== 'pararaios' && i.tipo !== 'eco' && i.tipo !== 'polarizado') s.play(i.tipo === 'pacotinho' ? 'pacote' : i.tipo);
+        if (i.tipo === 'polarizado') s.play(i.cor === 'U' ? 'polarizado-u' : 'polarizado-r');
         if (i.tipo === 'pacotinho') s.setScale(0.34);
         this.inimigos.set(i.id, s);
       }
@@ -566,6 +599,18 @@ export class PlayScene extends Phaser.Scene {
       s.setPosition(this.ox + i.x, this.oy + i.y + 1).setFlipX(i.lado < 0);
       if (i.tipo === 'bobina') this.desenharBobina(i, s);
       if (i.tipo === 'gaivota') this.desenharGaivota(i, s);
+      if (i.tipo === 'eco') {
+        // o Eco anda quando o caminho dela anda; pisca como sinal ruim
+        if (i.andando) {
+          if (s.anims.currentAnim?.key !== 'eco' || !s.anims.isPlaying) s.play('eco');
+        } else s.anims.stop(), s.setTexture('eco-parado');
+        s.setAlpha(this.jogo.passos % 14 < 2 ? 0.45 : 0.85);
+      }
+      if (i.tipo === 'polarizado') {
+        s.setFlipX(false);
+        // na cor errada ele fica opaco: dá para ver que não vai apanhar
+        s.setAlpha(i.cor === this.jogo.polaridade ? 1 : 0.6);
+      }
       if (i.tipo === 'pararaios') {
         const f = i.t % PARARAIOS.ciclo;
         s.setTexture(f >= PARARAIOS.marca - 30 && f < PARARAIOS.marca + RAIO.aviso ? 'pararaios-aviso' : 'pararaios-parado').setFlipX(false);
@@ -601,6 +646,20 @@ export class PlayScene extends Phaser.Scene {
     else if (b.estado === 'salto') s.setTexture('gaviao-mergulho');
     else s.setTexture(furioso ? 'gaviao-furia' : 'gaviao-voa');
     if (b.estado === 'aberto' && b.t > 100 && this.jogo.passos % 8 < 4) s.setTint(0xffd0d0); // vai levantar voo
+  }
+
+  private desenharRuido(b: Chefe): void {
+    this.chefe ??= this.add.sprite(0, 0, 'ruido-parado').setOrigin(0.5, 1).setScale(0.5).setDepth(17);
+    const s = this.chefe;
+    s.setPosition(this.ox + b.x, this.oy + b.y + 1).setFlipX(b.lado < 0).setAlpha(1);
+    if (b.estado === 'morto') s.setTexture('ruido-morto').setAlpha(Math.max(0.2, 1 - b.t / 160));
+    else if (b.dor > 8) s.setTexture('ruido-dano');
+    else if (b.estado === 'toca') s.setTexture('ruido-furia').setAlpha(this.jogo.passos % 10 < 5 ? 0.7 : 1);
+    else if (b.estado === 'aberto') s.setTexture('ruido-aberto');
+    else if (b.estado === 'aviso') s.setTexture('ruido-aviso');
+    else if (b.estado === 'salto') s.setTexture('ruido-ataque');
+    else if (b.estado === 'pouso') s.setTexture('ruido-move');
+    else s.setTexture('ruido-parado');
   }
 
   private desenharBobina(i: Inimigo, s: Sprite): void {
@@ -667,6 +726,10 @@ export class PlayScene extends Phaser.Scene {
     if (!b) return;
     if (b.tipo === 'matriarca') {
       this.desenharMatriarca(b);
+      return;
+    }
+    if (b.tipo === 'ruido') {
+      this.desenharRuido(b);
       return;
     }
     if (b.tipo === 'gaviao') {
@@ -779,6 +842,11 @@ export class PlayScene extends Phaser.Scene {
     for (let i = 0; i < j.hpMax; i++) g.fillStyle(i < j.hp ? 0xff4d5e : 0x3a2430, 1).fillRect(6 + i * 8, 4, 6, 7);
     if (energia) {
       for (let i = 0; i < ENERGIA_MAX; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * 8, 13, 6, 5);
+    }
+    if (j.temAlternador) {
+      const x = 10 + Math.max(j.hpMax, ENERGIA_MAX) * 8;
+      g.fillStyle(0x04070f, 0.65).fillRect(x - 2, 2, 14, 18);
+      g.fillStyle(j.polaridade === 'R' ? 0xff4d5e : 0x4da6ff, 1).fillRect(x, 4, 10, 14);
     }
     const b = j.chefe;
     if (b && b.estado !== 'morto') {

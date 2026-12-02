@@ -211,6 +211,15 @@ export function ventos(s: RoomDef): { x0: number; x1: number; y0: number; y1: nu
     });
 }
 
+/** Polaridade da heroína: 'R' (vermelha) ou 'U' (azul). */
+export type Polaridade = 'R' | 'U';
+
+/** A sala vista na polaridade dada: a plataforma da mesma cor segura como as outras vazadas; a da outra cor some. */
+export function naPolaridade(s: RoomDef, pol: Polaridade): RoomDef {
+  if (!s.tiles.some((l) => /[RU]/.test(l))) return s;
+  return { ...s, tiles: s.tiles.map((l) => l.replace(/[RU]/g, (c) => (c === pol ? '=' : ' '))) };
+}
+
 /** px/s de empurrão por ponto de força do vento da sala */
 export const VENTO_FORCA = 22;
 /** as bandeirolas avisam 1 s antes da rajada */
@@ -240,7 +249,20 @@ export function ventoAgora(s: RoomDef, passos: number, ladoChefe: -1 | 0 | 1 = 0
 export function soprarVento(s: RoomDef, c: Corpo, passos: number, ladoChefe: -1 | 0 | 1 = 0): void {
   if (c.naEscada || c.cabo || c.dash > 0) return;
   const v = ventoAgora(s, passos, ladoChefe);
-  if (v.lado) moverX(s, c, v.lado * v.forca * VENTO_FORCA * DT);
+  // na sala do chefe a porta fica trancada na luta: lá não há abrigo
+  if (v.lado && (s.vento?.chefe || !abrigada(s, c, v.lado))) moverX(s, c, v.lado * v.forca * VENTO_FORCA * DT);
+}
+
+/** Tiles junto de cada porta lateral onde o vento não empurra para ela: assim ele não joga a heroína porta afora. */
+export const ABRIGO_PORTA = 3;
+
+/** A heroína está no abrigo da porta para onde o vento sopra? */
+function abrigada(s: RoomDef, c: Corpo, lado: -1 | 1): boolean {
+  const col = lado < 0 ? 0 : s.width - 1;
+  return portas(s.id).some((p) => {
+    if (p.col !== col || vertical(s, p.lin) || Math.abs(c.y - (p.lin + 1) * T) > 3 * T) return false;
+    return lado < 0 ? c.x < (ABRIGO_PORTA + 1) * T : c.x > (s.width - 1 - ABRIGO_PORTA) * T;
+  });
 }
 
 export function soprar(s: RoomDef, faixas: ReturnType<typeof ventos>, c: Corpo): void {
