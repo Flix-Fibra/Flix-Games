@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { desenharPlacaArcade, hudText } from '@flix/game-kit/src/phaserHud';
 import { abrirGuia, botaoGuia } from '../guia';
+import { abrirLoja } from '../loja';
+import { acessarCarteira, criarCarteira } from '../economia';
 import { SPEED_BASE } from '../logic';
 import { prepararPrimeiroVideo, type EntradaDaPartida } from '../preparacaoDeVideos';
 import { capaComercial, arquivoPercurso } from '../cenarioEmVideo';
@@ -36,45 +38,55 @@ export class MenuScene extends Phaser.Scene {
     const toque = this.sys.game.device.input.touch;
     const centro = GAME_W / 2 - 140;
     const jogar = () => this.start();
-    const alternar = () => {
-      if (this.guia) {
-        this.guia.destroy();
-        this.guia = undefined;
-      } else {
-        this.guia = abrirGuia(this, alternar);
-      }
+    const fechar = () => {
+      this.guia?.destroy();
+      this.guia = undefined;
     };
+    const ajuda = () => { if (!this.guia) this.guia = abrirGuia(this, fechar); };
+    const loja = () => { if (!this.guia) this.guia = abrirLoja(this, fechar); };
     this.add.zone(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H).setInteractive().on('pointerdown', jogar);
-    const inicio = botaoGuia(this, centro - 34, 384, 154, 56, 'JOGAR', jogar, true, 3);
-    const ajuda = botaoGuia(this, centro + 83, 384, 56, 56, '?', alternar, false, 3);
-    const placa = ajuda.getAt(0) as Phaser.GameObjects.Graphics;
-    const icone = ajuda.getAt(1) as Phaser.GameObjects.BitmapText;
-    const nome = hudText(this, 0, -1, '', 3).setOrigin(0, .5);
-    ajuda.add(nome);
-    const expansao = { valor: 0 };
-    const animarAjuda = (valor: number) => {
-      this.tweens.killTweensOf(expansao);
-      this.tweens.add({ targets: expansao, valor, duration: 200, ease: 'Sine.easeInOut',
-        onUpdate: () => {
-          const extra = Math.round(198 * expansao.valor);
-          const largura = 56 + extra;
-          inicio.x = centro - 34 - extra / 2;
-          ajuda.setSize(largura, 56);
-          ajuda.input!.hitArea.setTo(0, 0, largura, 56);
-          desenharPlacaArcade(placa, largura, 56, 3, true, -28);
-          icone.x = extra / 2;
-          nome.setX(-largura / 2 + 15).setText('COMO JOGAR'.slice(0, Math.floor(expansao.valor * 10)));
-        },
-      });
+    botaoGuia(this, centro, 384, 154, 56, 'JOGAR', jogar, true, 3);
+    const atalho = (lado: number, legenda: string, abrir: () => void) => {
+      const borda = centro + lado * 89;
+      const botao = botaoGuia(this, borda + lado * 28, 384, 56, 56, lado > 0 ? '?' : '', abrir, false, 3);
+      botao.setName(lado > 0 ? 'abrir-guia' : 'abrir-loja');
+      const placa = botao.getAt(0) as Phaser.GameObjects.Graphics;
+      const icone = lado > 0 ? botao.getAt(1) as Phaser.GameObjects.BitmapText :
+        this.add.image(0, 0, 'moeda').setDisplaySize(34, 34);
+      if (lado < 0) botao.add(icone);
+      const nome = hudText(this, 0, -1, '', 2.3).setOrigin(lado > 0 ? 0 : 1, .5);
+      botao.add(nome);
+      const tamanho = hudText(this, 0, 0, legenda, 2.3);
+      const extra = tamanho.width + 12;
+      tamanho.destroy();
+      const animacao = { t: 0 };
+      const expandir = (t: number) => {
+        this.tweens.killTweensOf(animacao);
+        this.tweens.add({ targets: animacao, t, duration: 165, ease: 'Sine.easeInOut', onUpdate: () => {
+          const w = 56 + Math.round(extra * animacao.t);
+          botao.setX(borda + lado * w / 2).setSize(w, 56);
+          botao.input!.hitArea.setTo(0, 0, w, 56);
+          desenharPlacaArcade(placa, w, 56, 3, true, -28);
+          icone.x = lado * (28 - w / 2);
+          nome.setX(icone.x + lado * 22).setText(legenda.slice(0, Math.round(legenda.length * animacao.t)));
+        } });
+      };
+      botao.on('pointerover', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) expandir(1); });
+      botao.on('pointerout', () => expandir(0));
     };
-    ajuda.on('pointerover', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) animarAjuda(1); });
-    ajuda.on('pointerout', () => animarAjuda(0));
+    atalho(-1, 'LOJA', loja);
+    atalho(1, 'COMO JOGAR', ajuda);
     hudText(this, centro, 433, toque ? 'ARRASTE ▲ PARA PULAR  /  ▼ PARA ABAIXAR' : 'ESPAÇO INICIA   W / ▲ PULA   S / ▼ ABAIXA', 1.65).setOrigin(.5);
     const kb = this.input.keyboard!;
     kb.addCapture([Phaser.Input.Keyboard.KeyCodes.SPACE]);
     const teclado = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.key === '?' || e.code === 'KeyH' || (e.code === 'Escape' && this.guia)) alternar();
+      if (this.guia) {
+        if (e.code === 'Escape' || (this.guia.name === 'guia' && (e.code === 'KeyH' || e.key === '?'))) fechar();
+        return;
+      }
+      if (e.key === '?' || e.code === 'KeyH') ajuda();
+      else if (e.code === 'KeyL') loja();
       else if (e.code === 'Space' || e.code === 'Enter') jogar();
     };
     kb.on('keydown', teclado);
@@ -89,9 +101,12 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
-  private start(force = false): void {
+  private async start(force = false): Promise<void> {
     if (this.starting || (this.guia && !force) || (!force && this.time.now - this.openedAt < ACCEPT_AFTER_MS)) return;
     this.starting = true;
+    try { this.registry.set('carteira', (await acessarCarteira()).carteira); }
+    catch { this.registry.set('carteira', criarCarteira()); }
+    if (!this.sys.isActive()) return;
     const entrada = this.entrada;
     this.entrada = undefined;
     this.scene.start('Play', entrada);

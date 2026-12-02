@@ -15,12 +15,14 @@ import { criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
 import { abrirPainelMelhoria } from '../painelMelhoria';
 import { ajustarCamera } from '../camera';
 import { registrarChefeVencido } from '../chefesVencidos';
+import { acessarCarteira, criarCarteira, type Carteira } from '../economia';
+import { MoedasNaPista } from '../moedasNaPista';
 import { abrirGuia } from '../guia';
 import { DueloChefe } from '../chefe';
 import { posicaoJulyaNaArena } from '../progressaoChefes';
 import { desenharPlacaArcade, hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import {
-  criarMelhorias, melhorarItem, danoArma, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
+  criarMelhorias, melhorarItem, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
   addKill, distanceM, custoDeContinuar, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
   nextPickupGap, nextPickupHeight, nextVirusGap, nextVirusHeight, virusDensityAt, onGround, pickPickupKind, speedAt, stepPlayer, tickRun,
   encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, ACELERACAO_MANUAL, type Controls, type Melhoria, type PickupKind,
@@ -70,7 +72,7 @@ interface Wave {
 }
 interface Pickup { kind: PickupKind; x: number; h: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }
 /** Inimigo (o nome interno continua "vírus": a regra é a mesma; só o desenho mudou). `chao`: anda no chão, sem flutuar. */
-interface Virus { vida: number; x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
+interface Virus { x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
 /**
  * Quanto cada inimigo de chão desce no desenho para as patas pisarem na linha do chão, em cima da sombra (medido na
  * arte: o Pacote Corrompido tem mais espaço vazio embaixo). A colisão continua no mesmo lugar.
@@ -96,6 +98,7 @@ let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direit
 const GOMO_W = 11;
 const GOMO_GAP = 3;
 const BAR_W = GOMOS * GOMO_W + (GOMOS - 1) * GOMO_GAP;
+const LARGURA_PLACAR_DIREITO = 202;
 const LINHA_Y = 24; // centro da primeira linha de barras
 const LINHA_H = 26;
 
@@ -195,6 +198,10 @@ export class PlayScene extends Phaser.Scene {
   /** Dedos na tela (fora do botão de tiro): ponto de referência do arrasto e o gesto atual. */
   private gestos = new Map<number, { ref: number; modo: 'cima' | 'baixo' | null }>();
 
+  private carteira: Carteira = criarCarteira();
+  private moedasNaPista!: MoedasNaPista;
+  private moedasDaCorrida = 0;
+  private hudMoedas!: Phaser.GameObjects.BitmapText;
   private hudScore!: Phaser.GameObjects.BitmapText;
   private hudMult!: Phaser.GameObjects.BitmapText;
   private hudDist!: Phaser.GameObjects.BitmapText;
@@ -209,7 +216,9 @@ export class PlayScene extends Phaser.Scene {
   create(entrada?: EntradaDaPartida): void {
     versionarFila(this.load);
     FIRE_BTN = { ...FIRE_BTN, x: GAME_W - MARGEM_X - 66 };
-    BAR_X = GAME_W / 2 - 84;
+    // Reserva espaço para o texto de munição e o ícone de ouro em telas estreitas.
+    const limiteDaBarra = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO - BAR_W - 186;
+    BAR_X = Math.min(GAME_W / 2 - 84, limiteDaBarra);
     this.bridge = this.registry.get('bridge') as HubBridge;
     this.state = 'playing';
     this.audio = new RunnerAudio(this);
@@ -226,6 +235,12 @@ export class PlayScene extends Phaser.Scene {
     this.portais = this.chefes = this.jetReservado = 0;
     this.reacaoRestante = this.protecaoRestante = 0;
     this.melhorias = criarMelhorias();
+    this.carteira = this.registry.get('carteira') ?? criarCarteira();
+    this.run.gunAmmo = this.carteira.niveis.municao * 2;
+    this.melhorias.vida += this.carteira.niveis.vida;
+    this.melhorias.router = this.carteira.niveis.jet;
+    this.moedasNaPista = new MoedasNaPista(this, this.carteira.niveis.ima);
+    this.moedasDaCorrida = 0;
     this.portalPremio = this.painelMelhoria = undefined;
     this.duelo = undefined;
     this.toqueSoco = this.firePressed = false;
@@ -327,6 +342,11 @@ export class PlayScene extends Phaser.Scene {
     this.hudMult = hudText(this, 0, 28, 'x3', 2).setTint(0x5cff9a).setDepth(DEPTH.hud).setVisible(false);
     hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
     this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
+
+    const ouroX = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO;
+    this.add.image(ouroX, 31, 'moeda').setOrigin(0, .5).setDisplaySize(42, 42).setDepth(DEPTH.hud);
+    hudText(this, ouroX + 46, 6, 'OURO', 2).setDepth(DEPTH.hud);
+    this.hudMoedas = hudText(this, ouroX + 44, 22, '0', 3.5).setDepth(DEPTH.hud);
 
     // uma linha por bônus ativo, empilhadas no topo, no centro: [ícone] [gomos] [texto]
     this.bars = BARS.map((b) => {
@@ -552,7 +572,7 @@ export class PlayScene extends Phaser.Scene {
 
     if (this.duelo) {
       this.orla?.animarPortal(this.ladoPortal, dt);
-      this.atualizarDuelo(dt);
+      this.atualizarDuelo(dt, deltaMs / 1000);
       if (this.duelo?.fase !== 'soco') this.desenharImpacto(dt);
       return;
     }
@@ -600,9 +620,12 @@ export class PlayScene extends Phaser.Scene {
     this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
+    this.moedasNaPista.tentarGerar(speed * dt, this.portalX(), this.pickups, this.nextPickupIn);
     this.updateGun(dt, fire);
     this.updateShots(dt);
     this.updatePickups(speed, dt);
+    const moedas = this.moedasNaPista.atualizar(this.player, speed * dt, dt);
+    if (moedas) this.ganharMoedas(moedas);
     this.updateViruses(speed, dt);
     this.updatePlayerSprite(dt);
     this.desenharImpacto(dt);
@@ -660,6 +683,7 @@ export class PlayScene extends Phaser.Scene {
     this.state = 'portal';
     this.audio.play('portal', .87);
     this.ladoPortal = 'fim';
+    this.moedasNaPista.limpar();
     this.orla?.animarPortal(this.ladoPortal, 0);
     for (const v of this.viruses) { v.img.destroy(); v.sombra.destroy(); }
     this.viruses = [];
@@ -730,7 +754,10 @@ export class PlayScene extends Phaser.Scene {
       this.nextVirusIn = Math.max(this.nextVirusIn, 250);
       this.nextPickupIn = Math.max(this.nextPickupIn, 400);
       this.state = 'playing';
-      if (!vitoria) this.portais++;
+      if (!vitoria) {
+        this.portais++;
+        this.ganharMoedas(5, 'PORTAL');
+      }
       if (arena) {
         this.portalIndo?.destroy();
         this.portalIndo = null;
@@ -841,7 +868,7 @@ export class PlayScene extends Phaser.Scene {
       || this.duckPointers.size > 0 || this.agachouNoToque;
   }
 
-  private atualizarDuelo(dt: number): void {
+  private atualizarDuelo(dt: number, segundosAtivos: number): void {
     const duelo = this.duelo!;
     const k = this.keys;
     const espaco = this.teclasDoQuadro.has(k.space);
@@ -861,7 +888,8 @@ export class PlayScene extends Phaser.Scene {
       if (noChao && !onGround(this.player)) this.audio.play('salto');
       levantando = duelo.pintarJulya(dt, this.player, this.sprite, this.shadow);
     }
-    const resultado = duelo.atualizar(dt, this.player, this.sprite, this.shadow, socar,
+    const passo = duelo.fase === 'vulneravel' ? segundosAtivos : dt;
+    const resultado = duelo.atualizar(passo, this.player, this.sprite, this.shadow, socar,
       impacto => this.audio.play(impacto ? 'abate' : 'laser', impacto ? .8 : .68), levantando, this.absorverImpacto);
     if (resultado === 'continua') return;
     this.duelo = undefined;
@@ -874,6 +902,7 @@ export class PlayScene extends Phaser.Scene {
     registrarChefeVencido(duelo.nivel.chefe);
     duelo.destroy();
     this.chefes++;
+    this.ganharMoedas(25 * this.chefes, 'BOSS');
     addKill(this.run);
     this.player.jetMs = this.jetReservado;
     this.jetReservado = 0;
@@ -1169,7 +1198,7 @@ export class PlayScene extends Phaser.Scene {
     }
     if (!livre) return;
     if (this.nextPickupIn <= 0) {
-      if (this.clearAtSpawn()) {
+      if (this.clearAtSpawn() && this.moedasNaPista.livreParaItem(GAME_W + 60)) {
         this.spawnPickup(pickPickupKind(this.rng));
         this.nextPickupIn = nextPickupGap(this.rng);
       } else {
@@ -1249,6 +1278,18 @@ export class PlayScene extends Phaser.Scene {
     this.scene.start('Menu');
   }
 
+  private ganharMoedas(base: number, motivo?: string): void {
+    const partida = this.runId;
+    void acessarCarteira({ acao: 'creditar', base }).then(({ ganho }) => {
+      if (!this.sys.isActive() || this.runId !== partida) return;
+      this.moedasDaCorrida += ganho;
+      this.hudMoedas.setText(String(this.moedasDaCorrida));
+      if (motivo) this.showToast(motivo + ' +' + ganho + ' MOEDAS');
+    }).catch(() => {
+      if (this.sys.isActive() && this.runId === partida) this.showToast('FALHA AO SALVAR MOEDAS');
+    });
+  }
+
   private showToast(text: string): void {
     this.toast.setText(text).setAlpha(1).setScale(0.6);
     this.tweens.killTweensOf(this.toast);
@@ -1265,7 +1306,7 @@ export class PlayScene extends Phaser.Scene {
     this.audio.play('laser');
     this.fireTimer = FIRE_COOLDOWN;
     const m = this.muzzle();
-    const img = this.add.image(m.x, m.y, 'wifi_wave').setAngle(-90).setScale(0.45).setDepth(DEPTH.shot).setBlendMode(Phaser.BlendModes.ADD);
+    const img = this.add.image(m.x, m.y, this.carteira.violeta ? 'disparo-violeta' : 'wifi_wave').setAngle(-90).setScale(0.45).setDepth(DEPTH.shot).setBlendMode(Phaser.BlendModes.ADD);
     this.shots.push({ x: m.x, y: m.y, img });
   }
 
@@ -1276,7 +1317,7 @@ export class PlayScene extends Phaser.Scene {
       s.img.setPosition(s.x, s.y).setScale(0.45 + (s.x - PLAYER_X) / 2400);
       const hit = this.viruses.findIndex((v) => circlesOverlap(s.x, s.y, SHOT_R, v.x, GROUND_Y - v.h, VIRUS_R));
       if (hit >= 0) {
-        this.atingirInimigo(hit, danoArma(this.melhorias.gun));
+        this.atingirInimigo(hit);
         s.img.destroy();
         this.shots.splice(i, 1);
       } else if (s.x > GAME_W + 60) {
@@ -1297,7 +1338,7 @@ export class PlayScene extends Phaser.Scene {
     img.play({ key: e.key, startFrame: Math.floor(this.rng() * 4) });
     // sombra no chão, como a da personagem: sem ela o inimigo parece flutuar (a do que voa é menor e mais fraca)
     const sombra = this.add.ellipse(x, GROUND_Y + 3, chao ? 72 : 46, chao ? 14 : 9, 0x000000, chao ? 0.42 : 0.2).setDepth(DEPTH.shadow);
-    this.viruses.push({ vida: 1 + this.chefes, x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
+    this.viruses.push({ x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
   }
 
   private updateViruses(speed: number, dt: number): void {
@@ -1325,14 +1366,8 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private atingirInimigo(i: number, dano = 1): void {
+  private atingirInimigo(i: number): void {
     const v = this.viruses[i]!;
-    v.vida -= dano;
-    if (v.vida > 0) {
-      v.img.setTintFill(0xffd49b);
-      this.time.delayedCall(85, () => { if (v.img.active) v.img.clearTint(); });
-      return;
-    }
     this.audio.play('abate');
     const pts = addKill(this.run);
     this.viruses.splice(i, 1);
@@ -1486,7 +1521,7 @@ export class PlayScene extends Phaser.Scene {
       largura: GAME_W,
       altura: GAME_H,
       pontos: this.score,
-      linhas: [{ texto: `${distanceM(this.run)} m · ${k} ${k === 1 ? 'ABATE' : 'ABATES'}` }],
+      linhas: [{ texto: `${distanceM(this.run)} m · ${k} ${k === 1 ? 'ABATE' : 'ABATES'}` }, { texto: `${this.moedasDaCorrida} MOEDAS` }],
       px: { titulo: 3.5, pontos: 6, texto: 2, botao: 2.5 },
       depth: DEPTH.over,
       continuacao: this.podeContinuar() ? {
