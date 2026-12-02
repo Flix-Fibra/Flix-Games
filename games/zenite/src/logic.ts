@@ -96,6 +96,13 @@ export function rachadasNoCorpo(s: RoomDef, c: { x: number; y: number }): [numbe
   return out;
 }
 
+/** Há parede rachada em algum tile do retângulo (x0..x1, y0..y1)? */
+export function rachadaEm(s: RoomDef, x0: number, x1: number, y0: number, y1: number): boolean {
+  for (let l = Math.floor(y0 / T); l <= Math.floor((y1 - 0.001) / T); l++)
+    for (let col = Math.floor(x0 / T); col <= Math.floor((x1 - 0.001) / T); col++) if (letra(s, col, l) === 'X') return true;
+  return false;
+}
+
 /** A sala sem as paredes rachadas que já foram quebradas. */
 export function semRachadas(s: RoomDef, quebradas: [number, number][]): RoomDef {
   if (!quebradas.length) return s;

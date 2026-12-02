@@ -4,7 +4,7 @@
  */
 import {
   ALTURA, DT, GRAVIDADE, LARGURA, SEM_ENTRADA, T, chegada, comAtalho, marcas, moverX, moverY, naPorta, novoCorpo,
-  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, soprarVento, naPolaridade,
+  passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, rachadaEm, soprarVento, naPolaridade,
   type Polaridade,
   type Corpo, type Entrada, type Porta,
 } from './logic';
@@ -25,9 +25,12 @@ export type TipoChefe = 'transformador' | 'matriarca' | 'firewall' | 'gaviao' | 
 export const CHEFE_HP: Record<TipoChefe, number> = { transformador: 12, matriarca: 14, firewall: 12, gaviao: 14, ruido: 15 };
 /** buracos de onde a Matriarca sai (o meio da arena é o fio) */
 export const BOCAS = [5.5 * T, 22.5 * T, 26 * T];
-/** os golpes de cada chefe somem a duas larguras do desenho dele, contadas do ponto de onde saíram */
+/**
+ * Os golpes de cada chefe somem a duas larguras do desenho dele, contadas do ponto de onde saíram.
+ * Os do Firewall atravessam a arena inteira (30 tiles) até bater numa parede ou sair da tela.
+ */
 export const ALCANCE_FAISCA: Record<TipoChefe, number> = {
-  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 2 * 74, gaviao: 2 * 58, ruido: 2 * 79,
+  transformador: 2 * 41.5, matriarca: 2 * 91.5, firewall: 30 * T, gaviao: 2 * 58, ruido: 2 * 79,
 };
 /** O Ruído: passos de cada momento do ciclo, da pausa entre etapas e de quando o jogo termina depois que ele cai */
 export const RUIDO = { parado: 70, aviso: 40, ataque: 36, aberto: 120, pausa: 180, fim: 180 };
@@ -171,6 +174,8 @@ export interface Item { chave: string; tipo: TipoItem; x: number; y: number }
 export type Evento =
   | { tipo: 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'polaridade' | 'etapa' }
   | { tipo: 'esquiva'; x: number; y: number }
+  /** a heroína tentou passar ou bater numa parede rachada sem ter o Impulso */
+  | { tipo: 'parede-trancada'; x: number; y: number }
   | { tipo: 'ajuda' }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
@@ -183,6 +188,10 @@ export class Partida {
   hp = HP_INICIAL;
   hpMax = HP_INICIAL;
   energia = 0;
+  /** energia total: dobra com o fragmento do Arquivo Morto (segredo da fase 3) */
+  energiaMax = ENERGIA_MAX;
+  /** pegou o fragmento: energia total dobrada e o dobro de energia por inimigo pequeno */
+  temFragmento = false;
   temPulso = false;
   temGancho = false;
   temRepique = false;
@@ -214,6 +223,8 @@ export class Partida {
   /** alvo escolhido na mira (id do inimigo ou CHEFE); null = o mais perto */
   private alvo: number | null = null;
   invencivel = 0;
+  /** passos até poder avisar de novo da parede rachada trancada */
+  private esperaAvisoParede = 0;
   recuo = 0;
   morta = 0;
   fim = false;
@@ -324,6 +335,24 @@ export class Partida {
     return caixa(this.corpo.x, this.corpo.y, LARGURA, ALTURA - 2);
   }
 
+  /**
+   * Sem o Impulso, a parede rachada é uma parede comum. Se a heroína empurra uma ou acerta uma com o golpe,
+   * avisa o que falta (no máximo a cada 3 s), em vez de deixar a pessoa sem saber por que não passa.
+   */
+  private avisarParedeTrancada(c: Controles): void {
+    if (this.esperaAvisoParede > 0) this.esperaAvisoParede--;
+    if (this.temImpulso || this.esperaAvisoParede > 0) return;
+    const { x, y } = this.corpo;
+    const lado = c.dir && !c.esq ? 1 : c.esq && !c.dir ? -1 : 0;
+    const empurra = lado !== 0 && rachadaEm(this.sala, x - LARGURA / 2 + lado * 2, x + LARGURA / 2 + lado * 2, y - ALTURA, y);
+    const g = this.golpe === GOLPE_PREPARO ? this.caixaGolpe() : null;
+    const bate = !!g && rachadaEm(this.sala, g.x0, g.x1, g.y0, g.y1);
+    if (!empurra && !bate) return;
+    this.esperaAvisoParede = 180;
+    const l = empurra ? lado : this.corpo.lado;
+    this.eventos.push({ tipo: 'parede-trancada', x: x + l * 10, y: y - 14 });
+  }
+
   caixaGolpe(): Retangulo | null {
     if (this.golpe < GOLPE_PREPARO || this.golpe >= GOLPE_PREPARO + GOLPE_ATIVO) return null;
     const { x, y, lado } = this.corpo;
@@ -407,6 +436,7 @@ export class Partida {
       this.sala = this.vista();
       this.eventos.push({ tipo: 'rachou' });
     }
+    this.avisarParedeTrancada(c);
     soprar(this.sala, this.faixas, corpo);
     if (r.agarrou) this.eventos.push({ tipo: 'gancho', x: corpo.x, y: corpo.y });
     if (this.golpe >= 0) corpo.lado = lado;
@@ -872,7 +902,7 @@ export class Partida {
       // bolas de fogo na altura dos pés da heroína, saindo da frente do muro
       const limite = { origem: b.x, ate: ALCANCE_FAISCA.firewall };
       for (let n = 0; n < (furioso ? 2 : 1); n++) {
-        this.faiscas.push({ x: b.x + 4, y: this.corpo.y - 3, vx: 95, espera: n * 34, vida: 300, limite });
+        this.faiscas.push({ x: b.x + 4, y: this.corpo.y - 3, vx: 95, espera: n * 34, vida: 420, limite });
       }
       this.eventos.push({ tipo: 'pulso', x: b.x, y: this.corpo.y });
     }
@@ -999,8 +1029,8 @@ export class Partida {
     if (i.hp > 0) return;
     this.inimigos = this.inimigos.filter((o) => o !== i);
     this.pontos += i.tipo === 'faisca' ? 100 : 150;
-    // cada inimigo pequeno derrubado vale 1 de energia para o pulso
-    this.energia = Math.min(ENERGIA_MAX, this.energia + 1);
+    // cada inimigo pequeno derrubado vale 1 de energia para o pulso (2 com o fragmento)
+    this.energia = Math.min(this.energiaMax, this.energia + (this.temFragmento ? 2 : 1));
     this.eventos.push({ tipo: 'inimigo-morto', x: i.x, y: i.y, alvo: i });
     if (i.tipo === 'pacote') {
       // o pacote se divide em dois menores, que demoram um instante para valer
@@ -1150,16 +1180,22 @@ export class Partida {
       this.itens = this.itens.filter((o) => o !== it);
       this.pontos += 50;
       if (it.tipo === 'cura') this.hp = Math.min(this.hpMax, this.hp + 4);
-      if (it.tipo === 'lampada') this.energia = ENERGIA_MAX;
+      // o bônus de energia das salas enche a barra inteira (a dobrada também)
+      if (it.tipo === 'lampada') this.energia = this.energiaMax;
       if (it.tipo === 'pulso') {
         this.temPulso = true;
-        this.energia = ENERGIA_MAX;
+        this.energia = this.energiaMax;
       }
-      if (it.tipo === 'nucleo') this.hp = ++this.hpMax;
+      // núcleo de vida: +25% na vida máxima (arredondado) e vida cheia; com os dois do jogo, 8 -> 10 -> 13
+      if (it.tipo === 'nucleo') this.hp = this.hpMax = Math.round(this.hpMax * 1.25);
       if (it.tipo === 'gancho') this.temGancho = true;
       if (it.tipo === 'impulso') this.temImpulso = true;
       if (it.tipo === 'alternador') this.temAlternador = true;
-      if (it.tipo === 'fragmento') this.energia = ENERGIA_MAX;
+      if (it.tipo === 'fragmento') {
+        this.temFragmento = true;
+        this.energiaMax = 2 * ENERGIA_MAX;
+        this.energia = this.energiaMax;
+      }
       this.eventos.push({ tipo: 'item', x: it.x, y: it.y, item: it.tipo });
     }
 

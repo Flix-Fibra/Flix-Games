@@ -1,7 +1,8 @@
 /** Efeitos curtos sintetizados na hora (sem arquivos de áudio). O navegador só libera o som depois de um toque ou tecla. */
 type Nome = 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'acerto' | 'bloqueado' | 'dano' | 'morte' | 'item' | 'salva' | 'sala'
   | 'inimigo-morto' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'gancho' | 'alavanca' | 'fase'
-  | 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'esquiva' | 'ajuda' | 'polaridade' | 'etapa';
+  | 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'esquiva' | 'ajuda' | 'polaridade' | 'etapa'
+  | 'parede-trancada';
 
 /** [frequência inicial, final, duração em s, onda, volume] de cada nota, tocadas em sequência */
 type Nota = [number, number, number, OscillatorType, number];
@@ -24,6 +25,7 @@ const SONS: Record<Nome, Nota[]> = {
   pulso: [[300, 900, 0.14, 'square', 0.05]],
   acerto: [[520, 180, 0.08, 'square', 0.08]],
   bloqueado: [[180, 160, 0.05, 'triangle', 0.08]],
+  'parede-trancada': [[180, 160, 0.05, 'triangle', 0.08], [140, 120, 0.08, 'triangle', 0.08]],
   dano: [[300, 80, 0.22, 'sawtooth', 0.09]],
   morte: [[330, 60, 0.6, 'sawtooth', 0.1]],
   item: [[660, 660, 0.06, 'square', 0.05], [990, 990, 0.1, 'square', 0.05]],
