@@ -1,3 +1,6 @@
+import { MinasNativa } from '../minasNativa';
+import { ResendeNativa } from '../resendeNativa';
+import { extensaoDaCorrida, paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { RunnerAudio } from '../audio';
@@ -12,15 +15,17 @@ import { criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
 import { abrirPainelMelhoria } from '../painelMelhoria';
 import { ajustarCamera } from '../camera';
 import { registrarChefeVencido } from '../chefesVencidos';
+import { acessarCarteira, criarCarteira, type Carteira } from '../economia';
+import { MoedasNaPista } from '../moedasNaPista';
 import { abrirGuia } from '../guia';
 import { DueloChefe } from '../chefe';
 import { posicaoJulyaNaArena } from '../progressaoChefes';
 import { desenharPlacaArcade, hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import {
-  criarMelhorias, melhorarItem, danoArma, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
+  criarMelhorias, melhorarItem, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
   addKill, distanceM, custoDeContinuar, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
   nextPickupGap, nextPickupHeight, nextVirusGap, nextVirusHeight, virusDensityAt, onGround, pickPickupKind, speedAt, stepPlayer, tickRun,
-  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, type Controls, type Melhoria, type PickupKind,
+  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, ACELERACAO_MANUAL, type Controls, type Melhoria, type PickupKind,
 } from '../logic';
 import {
   BRIDGE, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
@@ -67,7 +72,7 @@ interface Wave {
 }
 interface Pickup { kind: PickupKind; x: number; h: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }
 /** Inimigo (o nome interno continua "vírus": a regra é a mesma; só o desenho mudou). `chao`: anda no chão, sem flutuar. */
-interface Virus { vida: number; x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
+interface Virus { x: number; h: number; phase: number; img: Phaser.GameObjects.Sprite; sombra: Phaser.GameObjects.Ellipse; chao: boolean; pisar: number }
 /**
  * Quanto cada inimigo de chão desce no desenho para as patas pisarem na linha do chão, em cima da sombra (medido na
  * arte: o Pacote Corrompido tem mais espaço vazio embaixo). A colisão continua no mesmo lugar.
@@ -93,6 +98,7 @@ let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direit
 const GOMO_W = 11;
 const GOMO_GAP = 3;
 const BAR_W = GOMOS * GOMO_W + (GOMOS - 1) * GOMO_GAP;
+const LARGURA_PLACAR_DIREITO = 202;
 const LINHA_Y = 24; // centro da primeira linha de barras
 const LINHA_H = 26;
 
@@ -145,9 +151,9 @@ export class PlayScene extends Phaser.Scene {
     this.dedoAcelerador = undefined;
     this.botaoAcelerar?.setVisible(false);
   };
-  private tempoAdiantado = 0;
-  private orla: CenarioPanoramico | CenarioEmVideo | null = null;
-  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo;
+  private resendePreparada?: ResendeNativa;
+  private orla: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa | null = null;
+  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa;
 
   private player = createPlayer();
   private run = createRun();
@@ -192,6 +198,10 @@ export class PlayScene extends Phaser.Scene {
   /** Dedos na tela (fora do botão de tiro): ponto de referência do arrasto e o gesto atual. */
   private gestos = new Map<number, { ref: number; modo: 'cima' | 'baixo' | null }>();
 
+  private carteira: Carteira = criarCarteira();
+  private moedasNaPista!: MoedasNaPista;
+  private moedasDaCorrida = 0;
+  private hudMoedas!: Phaser.GameObjects.BitmapText;
   private hudScore!: Phaser.GameObjects.BitmapText;
   private hudMult!: Phaser.GameObjects.BitmapText;
   private hudDist!: Phaser.GameObjects.BitmapText;
@@ -206,12 +216,15 @@ export class PlayScene extends Phaser.Scene {
   create(entrada?: EntradaDaPartida): void {
     versionarFila(this.load);
     FIRE_BTN = { ...FIRE_BTN, x: GAME_W - MARGEM_X - 66 };
-    BAR_X = GAME_W / 2 - 84;
+    // Reserva espaço para o texto de munição e o ícone de ouro em telas estreitas.
+    const limiteDaBarra = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO - BAR_W - 186;
+    BAR_X = Math.min(GAME_W / 2 - 84, limiteDaBarra);
     this.bridge = this.registry.get('bridge') as HubBridge;
     this.state = 'playing';
     this.audio = new RunnerAudio(this);
     this.portalVindo = this.portalIndo = null;
     this.orla = null;
+    this.resendePreparada = undefined;
     this.entradaAposChefe = undefined;
     this.helpOpen = false;
     this.overShown = false;
@@ -222,13 +235,18 @@ export class PlayScene extends Phaser.Scene {
     this.portais = this.chefes = this.jetReservado = 0;
     this.reacaoRestante = this.protecaoRestante = 0;
     this.melhorias = criarMelhorias();
+    this.carteira = this.registry.get('carteira') ?? criarCarteira();
+    this.run.gunAmmo = this.carteira.niveis.municao * 2;
+    this.melhorias.vida += this.carteira.niveis.vida;
+    this.melhorias.router = this.carteira.niveis.jet;
+    this.moedasNaPista = new MoedasNaPista(this, this.carteira.niveis.ima);
+    this.moedasDaCorrida = 0;
     this.portalPremio = this.painelMelhoria = undefined;
     this.duelo = undefined;
     this.toqueSoco = this.firePressed = false;
     this.seconds = this.stride = this.animT = this.jumpBuffer = this.waveTimer = this.fireTimer = 0;
     this.rota = this.rotaDaUltimaPartidaPerdida ?? new Rota();
     this.soltarAcelerador();
-    this.tempoAdiantado = 0;
     this.bgX = START_OFFSET;
     this.waves = [];
     this.wavePool = [];
@@ -240,7 +258,7 @@ export class PlayScene extends Phaser.Scene {
     this.duckPointers.clear();
     this.nextPickupIn = 500; // o primeiro bônus aparece cedo
     this.nextVirusIn = 900;
-    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
 
     this.cities = [];
     this.towers = [];
@@ -324,6 +342,11 @@ export class PlayScene extends Phaser.Scene {
     this.hudMult = hudText(this, 0, 28, 'x3', 2).setTint(0x5cff9a).setDepth(DEPTH.hud).setVisible(false);
     hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
     this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
+
+    const ouroX = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO;
+    this.add.image(ouroX, 31, 'moeda').setOrigin(0, .5).setDisplaySize(42, 42).setDepth(DEPTH.hud);
+    hudText(this, ouroX + 46, 6, 'OURO', 2).setDepth(DEPTH.hud);
+    this.hudMoedas = hudText(this, ouroX + 44, 22, '0', 3.5).setDepth(DEPTH.hud);
 
     // uma linha por bônus ativo, empilhadas no topo, no centro: [ícone] [gomos] [texto]
     this.bars = BARS.map((b) => {
@@ -549,15 +572,14 @@ export class PlayScene extends Phaser.Scene {
 
     if (this.duelo) {
       this.orla?.animarPortal(this.ladoPortal, dt);
-      this.atualizarDuelo(dt);
+      this.atualizarDuelo(dt, deltaMs / 1000);
       if (this.duelo?.fase !== 'soco') this.desenharImpacto(dt);
       return;
     }
     this.seconds += dt;
-    const ritmo = speedAt(this.seconds + this.tempoAdiantado);
+    const ritmo = speedAt(this.seconds);
     const speed = this.velocidadeDaCorrida(ritmo);
     if (speed > ritmo) this.acelerouNaFase = true;
-    this.tempoAdiantado += dt * (speed / ritmo - 1);
 
     // controles
     const k = this.keys;
@@ -598,9 +620,12 @@ export class PlayScene extends Phaser.Scene {
     this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
+    this.moedasNaPista.tentarGerar(speed * dt, this.portalX(), this.pickups, this.nextPickupIn);
     this.updateGun(dt, fire);
     this.updateShots(dt);
     this.updatePickups(speed, dt);
+    const moedas = this.moedasNaPista.atualizar(this.player, speed * dt, dt);
+    if (moedas) this.ganharMoedas(moedas);
     this.updateViruses(speed, dt);
     this.updatePlayerSprite(dt);
     this.desenharImpacto(dt);
@@ -658,6 +683,7 @@ export class PlayScene extends Phaser.Scene {
     this.state = 'portal';
     this.audio.play('portal', .87);
     this.ladoPortal = 'fim';
+    this.moedasNaPista.limpar();
     this.orla?.animarPortal(this.ladoPortal, 0);
     for (const v of this.viruses) { v.img.destroy(); v.sombra.destroy(); }
     this.viruses = [];
@@ -694,7 +720,7 @@ export class PlayScene extends Phaser.Scene {
           this.orla.exibirEntrada();
         }
         this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET;
-        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
         this.ladoPortal = 'inicio';
         this.positionScenery();
       }
@@ -728,7 +754,10 @@ export class PlayScene extends Phaser.Scene {
       this.nextVirusIn = Math.max(this.nextVirusIn, 250);
       this.nextPickupIn = Math.max(this.nextPickupIn, 400);
       this.state = 'playing';
-      if (!vitoria) this.portais++;
+      if (!vitoria) {
+        this.portais++;
+        this.ganharMoedas(5, 'PORTAL');
+      }
       if (arena) {
         this.portalIndo?.destroy();
         this.portalIndo = null;
@@ -839,7 +868,7 @@ export class PlayScene extends Phaser.Scene {
       || this.duckPointers.size > 0 || this.agachouNoToque;
   }
 
-  private atualizarDuelo(dt: number): void {
+  private atualizarDuelo(dt: number, segundosAtivos: number): void {
     const duelo = this.duelo!;
     const k = this.keys;
     const espaco = this.teclasDoQuadro.has(k.space);
@@ -859,7 +888,8 @@ export class PlayScene extends Phaser.Scene {
       if (noChao && !onGround(this.player)) this.audio.play('salto');
       levantando = duelo.pintarJulya(dt, this.player, this.sprite, this.shadow);
     }
-    const resultado = duelo.atualizar(dt, this.player, this.sprite, this.shadow, socar,
+    const passo = duelo.fase === 'vulneravel' ? segundosAtivos : dt;
+    const resultado = duelo.atualizar(passo, this.player, this.sprite, this.shadow, socar,
       impacto => this.audio.play(impacto ? 'abate' : 'laser', impacto ? .8 : .68), levantando, this.absorverImpacto);
     if (resultado === 'continua') return;
     this.duelo = undefined;
@@ -872,6 +902,7 @@ export class PlayScene extends Phaser.Scene {
     registrarChefeVencido(duelo.nivel.chefe);
     duelo.destroy();
     this.chefes++;
+    this.ganharMoedas(25 * this.chefes, 'BOSS');
     addKill(this.run);
     this.player.jetMs = this.jetReservado;
     this.jetReservado = 0;
@@ -879,7 +910,9 @@ export class PlayScene extends Phaser.Scene {
     this.state = 'vitoria';
     const chave = this.rota.cenario(this.proximoEstado() / SCENE_REPEAT).key;
     const proxima = chave.slice(4);
-    if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
+    if (proxima === 'mg') this.entradaAposChefe = new MinasNativa(this, true);
+    else if (proxima === 'resende') this.entradaAposChefe = new ResendeNativa(this, true);
+    else if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
     else {
       const uf = estadoPanoramico(chave);
       if (uf) this.entradaAposChefe = new CenarioPanoramico(this, DEPTH.tower, uf, true, this.videosDaRota);
@@ -927,7 +960,7 @@ export class PlayScene extends Phaser.Scene {
 
   private velocidadeDaCorrida(base: number): number {
     const teclado = this.acelerar && (this.keys.d.isDown || this.keys.right.isDown);
-    return teclado || this.dedoAcelerador?.isDown ? base * 2.5 : base;
+    return teclado || this.dedoAcelerador?.isDown ? base * ACELERACAO_MANUAL : base;
   }
 
   private scrollScenery(dx: number, velocidade: number): void {
@@ -937,7 +970,7 @@ export class PlayScene extends Phaser.Scene {
 
   private percursoDaEtapa(etapa: number, uf: Parameters<typeof arquivoPercurso>[0]): string {
     return this.proximoPercurso?.etapa === etapa
-      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds + this.tempoAdiantado));
+      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds));
   }
 
   private prepararTransicao(etapa: number, atual: string, velocidade: number): void {
@@ -946,16 +979,17 @@ export class PlayScene extends Phaser.Scene {
     const seguinte = this.rota.cenario(etapa + 1).key;
     const uf = seguinte.slice(4);
     const arquivos: string[] = [];
+    if (uf === 'resende' && atual === 'mg' && !this.resendePreparada) this.resendePreparada = new ResendeNativa(this, true);
     if (temFilme(atual)) arquivos.push(arquivoPortal(atual, 'fim'));
     this.proximoPercurso = undefined;
     if (temFilme(uf)) {
       arquivos.push(arquivoPortal(uf, 'inicio'));
-      const tempo = this.seconds + this.tempoAdiantado;
+      const tempo = this.seconds;
       const base = speedAt(tempo);
-      // O relógio da dificuldade também avança com D. Projeta o ritmo no portal
+      // Estima o tempo até o portal com a velocidade atual
       // e escolhe uma única edição para toda a fase seguinte.
-      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / base;
-      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? 2.5 : Math.max(1, velocidade / base));
+      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / velocidade;
+      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? ACELERACAO_MANUAL : Math.max(1, velocidade / base));
       const arquivo = arquivoPercurso(uf, ritmo);
       this.proximoPercurso = { etapa: etapa + 1, arquivo };
       arquivos.push(arquivo);
@@ -968,13 +1002,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Posiciona as três imagens visíveis e a torre 5G no início de cada uma. */
-  private positionScenery(velocidade = speedAt(this.seconds + this.tempoAdiantado)): void {
+  private positionScenery(velocidade = speedAt(this.seconds)): void {
     const off = Math.floor(this.bgX);
     const first = Math.floor(off / SCENE_W);
     const estado = Math.floor(first / SCENE_REPEAT);
     const key = this.rota.cenario(estado).key;
     const id = key.slice(4);
-    const uf = temFilme(id) ? id : estadoPanoramico(key);
+    const uf = paisagemEmCamadas(id) || temFilme(id) ? id : estadoPanoramico(key);
     if (this.orla && this.orla.estado !== uf) {
       this.orla.destroy();
       this.orla = null;
@@ -983,9 +1017,14 @@ export class PlayScene extends Phaser.Scene {
     if (uf) {
       if (!this.orla) {
         for (const layer of [...this.skies, ...this.cities, ...this.towers, ...this.bridges]) layer.setVisible(false);
-        this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
+        if (uf === 'mg') this.orla = new MinasNativa(this);
+        else if (uf === 'resende') {
+          this.orla = this.resendePreparada ?? new ResendeNativa(this);
+          this.resendePreparada = undefined;
+          this.orla.exibirEntrada();
+        } else this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
       }
-      const extensao = SCENE_REPEAT * SCENE_W - START_OFFSET - GAME_W - 80;
+      const extensao = extensaoDaCorrida();
       const deslocamento = this.bgX - estado * SCENE_REPEAT * SCENE_W - START_OFFSET;
       this.prepararTransicao(estado, id, velocidade);
       this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), velocidade / extensao, this.state === 'playing');
@@ -1153,13 +1192,13 @@ export class PlayScene extends Phaser.Scene {
       if ((this.fimDoPercurso() - this.bgX) / speed < chegada + comprimento / velocidadeInimigo + .4) return;
       for (const { h, deslocamento } of grupo) this.spawnVirus(h, frente + deslocamento);
       const respiro = speed * (comprimento / velocidadeInimigo + .85);
-      this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds + this.tempoAdiantado)) * .5;
+      this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds)) * .5;
       this.nextPickupIn = Math.max(this.nextPickupIn, respiro);
       return;
     }
     if (!livre) return;
     if (this.nextPickupIn <= 0) {
-      if (this.clearAtSpawn()) {
+      if (this.clearAtSpawn() && this.moedasNaPista.livreParaItem(GAME_W + 60)) {
         this.spawnPickup(pickPickupKind(this.rng));
         this.nextPickupIn = nextPickupGap(this.rng);
       } else {
@@ -1169,7 +1208,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.nextVirusIn <= 0) {
       if (this.clearAtSpawn()) {
         this.spawnVirus();
-        this.nextVirusIn = nextVirusGap(this.rng, virusDensityAt(this.seconds + this.tempoAdiantado));
+        this.nextVirusIn = nextVirusGap(this.rng, virusDensityAt(this.seconds));
       } else {
         this.nextVirusIn = 150;
       }
@@ -1239,6 +1278,18 @@ export class PlayScene extends Phaser.Scene {
     this.scene.start('Menu');
   }
 
+  private ganharMoedas(base: number, motivo?: string): void {
+    const partida = this.runId;
+    void acessarCarteira({ acao: 'creditar', base }).then(({ ganho }) => {
+      if (!this.sys.isActive() || this.runId !== partida) return;
+      this.moedasDaCorrida += ganho;
+      this.hudMoedas.setText(String(this.moedasDaCorrida));
+      if (motivo) this.showToast(motivo + ' +' + ganho + ' MOEDAS');
+    }).catch(() => {
+      if (this.sys.isActive() && this.runId === partida) this.showToast('FALHA AO SALVAR MOEDAS');
+    });
+  }
+
   private showToast(text: string): void {
     this.toast.setText(text).setAlpha(1).setScale(0.6);
     this.tweens.killTweensOf(this.toast);
@@ -1255,7 +1306,7 @@ export class PlayScene extends Phaser.Scene {
     this.audio.play('laser');
     this.fireTimer = FIRE_COOLDOWN;
     const m = this.muzzle();
-    const img = this.add.image(m.x, m.y, 'wifi_wave').setAngle(-90).setScale(0.45).setDepth(DEPTH.shot).setBlendMode(Phaser.BlendModes.ADD);
+    const img = this.add.image(m.x, m.y, this.carteira.violeta ? 'disparo-violeta' : 'wifi_wave').setAngle(-90).setScale(0.45).setDepth(DEPTH.shot).setBlendMode(Phaser.BlendModes.ADD);
     this.shots.push({ x: m.x, y: m.y, img });
   }
 
@@ -1266,7 +1317,7 @@ export class PlayScene extends Phaser.Scene {
       s.img.setPosition(s.x, s.y).setScale(0.45 + (s.x - PLAYER_X) / 2400);
       const hit = this.viruses.findIndex((v) => circlesOverlap(s.x, s.y, SHOT_R, v.x, GROUND_Y - v.h, VIRUS_R));
       if (hit >= 0) {
-        this.atingirInimigo(hit, danoArma(this.melhorias.gun));
+        this.atingirInimigo(hit);
         s.img.destroy();
         this.shots.splice(i, 1);
       } else if (s.x > GAME_W + 60) {
@@ -1287,7 +1338,7 @@ export class PlayScene extends Phaser.Scene {
     img.play({ key: e.key, startFrame: Math.floor(this.rng() * 4) });
     // sombra no chão, como a da personagem: sem ela o inimigo parece flutuar (a do que voa é menor e mais fraca)
     const sombra = this.add.ellipse(x, GROUND_Y + 3, chao ? 72 : 46, chao ? 14 : 9, 0x000000, chao ? 0.42 : 0.2).setDepth(DEPTH.shadow);
-    this.viruses.push({ vida: 1 + this.chefes, x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
+    this.viruses.push({ x, h, phase: this.rng() * 6.28, img, sombra, chao, pisar: chao ? (PISAR[e.key] ?? 8) : 0 });
   }
 
   private updateViruses(speed: number, dt: number): void {
@@ -1315,14 +1366,8 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  private atingirInimigo(i: number, dano = 1): void {
+  private atingirInimigo(i: number): void {
     const v = this.viruses[i]!;
-    v.vida -= dano;
-    if (v.vida > 0) {
-      v.img.setTintFill(0xffd49b);
-      this.time.delayedCall(85, () => { if (v.img.active) v.img.clearTint(); });
-      return;
-    }
     this.audio.play('abate');
     const pts = addKill(this.run);
     this.viruses.splice(i, 1);
@@ -1476,7 +1521,7 @@ export class PlayScene extends Phaser.Scene {
       largura: GAME_W,
       altura: GAME_H,
       pontos: this.score,
-      linhas: [{ texto: `${distanceM(this.run)} m · ${k} ${k === 1 ? 'ABATE' : 'ABATES'}` }],
+      linhas: [{ texto: `${distanceM(this.run)} m · ${k} ${k === 1 ? 'ABATE' : 'ABATES'}` }, { texto: `${this.moedasDaCorrida} MOEDAS` }],
       px: { titulo: 3.5, pontos: 6, texto: 2, botao: 2.5 },
       depth: DEPTH.over,
       continuacao: this.podeContinuar() ? {

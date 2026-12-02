@@ -205,6 +205,23 @@ describe('física', () => {
     expect(stepStone(st, 1 / 60, nest).entered).toBe(true);
   });
 
+  it('a pedra que entra de lado, abaixo da boca e entre as bordas, também cai no ninho', () => {
+    const nest = { x: 300, y: 500 };
+    // começa fora, à esquerda, abaixo da linha da boca, descendo em diagonal por cima da borda esquerda
+    const st: Stone = { x: 300 - 100, y: nest.y + NEST_MOUTH_Y + 2, vx: 520, vy: 40 };
+    let entered = false;
+    for (let i = 0; i < 120 && !entered; i++) entered = stepStone(st, 1 / 240, nest).entered;
+    expect(entered).toBe(true);
+  });
+
+  it('a pedra que passa subindo por cima da borda e cai dentro conta', () => {
+    const nest = { x: 300, y: 500 };
+    const st: Stone = { x: 300 - 85, y: nest.y - 85, vx: 250, vy: -200 };
+    let entered = false;
+    for (let i = 0; i < 480 && !entered; i++) entered = stepStone(st, 1 / 240, nest).entered;
+    expect(entered).toBe(true);
+  });
+
   it('a pedra que vem por baixo passa direto pelo apoio e pelo ninho, e não vale cair de volta nele', () => {
     const nest = { x: 300, y: 500 };
     const st: Stone = { x: 300, y: 560, vx: 0, vy: -900 };

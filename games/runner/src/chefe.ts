@@ -10,6 +10,7 @@ import {
 } from './progressaoChefes';
 
 type Fase = 'entrada' | 'ataque' | 'vulneravel' | 'soco';
+const JANELA_DO_SOCO = 5;
 
 export class DueloChefe {
   readonly inimigo: Phaser.GameObjects.Sprite;
@@ -104,8 +105,14 @@ export class DueloChefe {
     this.inimigo.setTexture('pose_' + chefe).setOrigin(.5)
       .setPosition(this.arena.centroChefe, this.topo + pose.y * ESCALA_CHEFE).setTint(0xffdc90);
     this.placa.setVisible(true);
-    this.dica.setTint(0xffdf68).setVisible(true)
-      .setText(this.scene.sys.game.device.input.touch ? 'TOQUE PARA SOCAR' : 'ESPAÇO PARA SOCAR');
+    this.dica.setTint(0xffdf68).setVisible(true);
+    this.mostrarPrazo(JANELA_DO_SOCO);
+    this.placa.setSize(this.dica.width + 32, 40);
+  }
+
+  private mostrarPrazo(segundos: number): void {
+    const comando = this.scene.sys.game.device.input.touch ? 'TOQUE' : 'ESPAÇO';
+    this.dica.setText(`${comando} PARA SOCAR  ${segundos}s`);
   }
 
   pintarJulya(dt: number, jogador: Player, julya: Phaser.GameObjects.Image, sombra: Phaser.GameObjects.Ellipse): boolean {
@@ -158,6 +165,16 @@ export class DueloChefe {
       return 'continua';
     }
     if (this.fase === 'vulneravel') {
+      if (this.tempo >= JANELA_DO_SOCO) {
+        this.placa.setVisible(false);
+        this.dica.setVisible(false);
+        this.desviados = this.socosDados = 0;
+        this.ataque = undefined;
+        this.repeticoes = 0;
+        this.iniciarAtaque();
+        return 'continua';
+      }
+      this.mostrarPrazo(Math.ceil(JANELA_DO_SOCO - this.tempo));
       this.inimigo.setAngle(Math.sin(this.tempo * 7) * 3);
       if (socar) {
         this.descida = this.tempoParaLevantar = this.tempoGuarda = 0;

@@ -70,6 +70,12 @@ export const NEST_SEGMENTS: ReadonlyArray<readonly [number, number, number, numb
   [-74, -58, -64, -34],
   [64, -34, 74, -58],
 ];
+/**
+ * Dentro do ninho: a pedra que está descendo nesta área (entre as bordas, da boca até um pouco abaixo delas) caiu no ninho,
+ * mesmo que tenha entrado de lado, abaixo da linha da boca (antes ela atravessava o fundo, que não tem física, e caía fora).
+ */
+export const NEST_BOWL_HALF = 60;
+export const NEST_BOWL_BOTTOM = -40;
 /** Onde a pedra fica depois de cair no ninho (no meio dos ovos), relativo à base. */
 export const NEST_STONE_Y = -86;
 /** O ninho fica alguns px abaixo da superfície do apoio (encaixado, sem parecer flutuar). */
@@ -467,10 +473,16 @@ export function stepStone(
     const mouthY = nest.y + NEST_MOUTH_Y;
     const inColumn = Math.abs(st.x - nest.x) < NEST_W / 2 + STONE_R;
     if (!inColumn) st.fromBelow = false;
-    else if (st.vy < 0 && st.y > mouthY && st.y < nest.y + 20) st.fromBelow = true;
-    if (!st.fromBelow && st.vy > 0 && prevY < mouthY && st.y >= mouthY && Math.abs(st.x - nest.x) < NEST_MOUTH_HALF) {
-      ev.entered = true;
-      return ev;
+    // veio de baixo: subindo por dentro do ninho abaixo das bordas (atravessou o fundo). Passar subindo por cima da borda não conta.
+    else if (st.vy < 0 && st.y > nest.y + NEST_BOWL_BOTTOM && st.y < nest.y + 20) st.fromBelow = true;
+    if (!st.fromBelow && st.vy > 0) {
+      const dx = Math.abs(st.x - nest.x);
+      const cruzouBoca = prevY < mouthY && st.y >= mouthY && dx < NEST_MOUTH_HALF;
+      const dentro = st.y >= mouthY && st.y <= nest.y + NEST_BOWL_BOTTOM && dx < NEST_BOWL_HALF;
+      if (cruzouBoca || dentro) {
+        ev.entered = true;
+        return ev;
+      }
     }
     for (const r of NEST_RIMS) if (collidePoint(st, nest.x + r.x, nest.y + r.y, r.r, NEST_RESTITUTION)) ev.nestTouch = true;
     for (const [ax, ay, bx, by] of nestSides ? NEST_SEGMENTS : []) {

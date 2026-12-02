@@ -3,13 +3,11 @@ import { ImagemDecodificada } from './imagemDecodificada';
 import type { PreparacaoDeVideos } from './preparacaoDeVideos';
 import { urlDoRecurso } from './recursosVersionados';
 import { RENDER } from './camera';
-import { GAME_H, GAME_W, GROUND_Y } from './theme';
+import { GAME_H, GAME_W, GROUND_Y, extensaoDaCorrida } from './theme';
 
 // Enquadramento do filme sobre o panorama de 5580 x 540. O ponto fixo é a calçada onde Júlia pisa.
-const VIEW = 960;
-const FIRST_X = 92;
-const LAST_X = 4606;
-const zoom = () => Math.max(1, GAME_W / VIEW);
+const MARGEM_PANORAMA = 92;
+const zoom = () => (GAME_W + extensaoDaCorrida()) / (3 * LARGURA_TRECHO - 2 * MARGEM_PANORAMA);
 const DURACAO = 22;
 const LARGURA_TRECHO = 1860;
 const PISTA = [
@@ -118,7 +116,7 @@ export class DetalhesDaRota {
 }
 
 function posicaoPanorama(progresso: number): number {
-  return GAME_W / 2 - (VIEW / 2 + Phaser.Math.Linear(FIRST_X, LAST_X, progresso)) * zoom();
+  return -MARGEM_PANORAMA * zoom() - progresso * extensaoDaCorrida();
 }
 
 function panoramaOrla(scene: Phaser.Scene, estado: EstadoPanoramico) {

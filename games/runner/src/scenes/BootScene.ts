@@ -1,3 +1,6 @@
+import { carregarMinas } from '../minasNativa';
+import { carregarResende } from '../resendeNativa';
+import { paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubToGame } from '@flix/game-sdk';
 import { makeItemTextures } from '../art';
@@ -47,7 +50,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', desenhar);
     preloadAudio(this);
     for (const [key, file] of IMAGES) this.load.image(key, `img/${file}`);
-    const estaticos = SCENES.filter(s => !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
+    const estaticos = SCENES.filter(s => !paisagemEmCamadas(s.key.slice(4)) && !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
     for (const s of estaticos) {
       this.load.image(s.key, 'img/' + s.file);
       this.load.image(s.key + '_ceu', 'img/' + s.file.replace('.webp', '-ceu.webp'));
@@ -67,6 +70,7 @@ export class BootScene extends Phaser.Scene {
       }
     }
     const ring = PORTAL.girando;
+    this.load.spritesheet('moeda-giro', 'img/loja/moeda-giro.png', { frameWidth: 104, frameHeight: 104 });
     this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });
     this.load.spritesheet('pl_soco', 'img/personagem/soco.png', { frameWidth: 288, frameHeight: 256 });
     this.load.spritesheet('pl_duelo', 'img/personagem/duelo.png', { frameWidth: 200, frameHeight: 256 });
@@ -79,6 +83,8 @@ export class BootScene extends Phaser.Scene {
     }
     carregarOrla(this);
     carregarFilmes(this);
+    carregarMinas(this);
+    carregarResende(this);
   }
 
   create(): void {
@@ -91,6 +97,7 @@ export class BootScene extends Phaser.Scene {
     };
     anim('portal_abre', P.girando.key, P.girando.abrir[0], P.girando.abrir[1], P.girando.fps);
     anim('portal_gira', P.girando.key, P.girando.girar[0], P.girando.girar[1], P.girando.fps, -1);
+    anim('giro-da-moeda', 'moeda-giro', 0, 15, 12.5, -1);
     // Animação de cada inimigo (4 quadros em loop, no ritmo do GIF original)
     for (const e of ENEMIES) {
       if (!this.anims.exists(e.key)) {
