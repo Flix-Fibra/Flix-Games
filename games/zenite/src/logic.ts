@@ -28,6 +28,11 @@ export interface Entrada {
   puloApertado: boolean;
   /** botão do Impulso apertado neste passo */
   impulso?: boolean;
+  /**
+   * o pulo vem da seta para cima (a mesma tecla da escada): perto de uma escada ela sobe em vez de pular,
+   * e na escada a seta para cima só sobe (sai pelos lados ou por outra tecla de pulo)
+   */
+  cimaPula?: boolean;
 }
 
 export const SEM_ENTRADA: Entrada = { esq: false, dir: false, cima: false, baixo: false, pulo: false, puloApertado: false };
@@ -203,7 +208,7 @@ export function noRelogio(s: RoomDef, fase: 0 | 1): RoomDef {
   return { ...s, tiles: s.tiles.map((l) => l.replace(/[Oo]/g, (c) => (c === ligada ? '=' : ' '))) };
 }
 
-/** empurrão do ventilador desgovernado, para a esquerda (2 tiles/s) */
+/** empurrão do ventilador desgovernado (invisível: só o vento aparece), para a esquerda (2 tiles/s) */
 export const VENTO = 32;
 
 /** Faixas sopradas pelos ventiladores da sala. */
@@ -229,7 +234,7 @@ export function naPolaridade(s: RoomDef, pol: Polaridade): RoomDef {
 
 /** px/s de empurrão por ponto de força do vento da sala */
 export const VENTO_FORCA = 22;
-/** as bandeirolas avisam 1 s antes da rajada */
+/** aviso 1 s antes da rajada (as bandeirolas que o mostravam saíram em 02/12/2026; só a lógica usa) */
 export const AVISO_VENTO = 60;
 
 /** Vento da sala neste passo: lado do sopro agora e lado da próxima rajada, se ela começa em menos de 1 s. */
@@ -443,6 +448,7 @@ export function passoCorpo(s: RoomDef, c: Corpo, e: Entrada, hab: Habilidades = 
   if (c.naEscada) {
     c.noChao = false;
     c.coyote = 0;
+    if (e.cimaPula) c.buffer = 0;
     if (c.buffer > 0) {
       c.naEscada = false;
       c.buffer = 0;

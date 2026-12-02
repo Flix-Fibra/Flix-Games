@@ -4,7 +4,7 @@ import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
   soprarVento, ventoAgora, DASH_PASSOS, naPolaridade, type Polaridade,
 } from './logic';
-import { ALCANCE_FAISCA, ANTENAS, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, etapaRuido } from './sim';
+import { ALCANCE_FAISCA, ANTENAS, CHEFE, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, etapaRuido } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -355,6 +355,29 @@ describe('partida', () => {
     expect(longe).toBeGreaterThan(ate - 3);
   });
 
+  it('a seta para cima pula longe da escada e, perto dela, sobe sem pular', () => {
+    const s = sala('F1-2'); // escada na coluna 13, do chão (linha 11) até a linha 5
+    const cima = (i: number): Entrada => ({ ...SEM_ENTRADA, cima: true, pulo: true, puloApertado: i === 0, cimaPula: true });
+    // longe da escada: pulo normal
+    const longe = novoCorpo(5.5 * T, 11 * T);
+    longe.noChao = true;
+    expect(passoCorpo(s, longe, cima(0)).pulou).toBe(true);
+    expect(longe.vy).toBeLessThan(0);
+    // no pé da escada: agarra e sobe, sem nunca pular
+    const c = novoCorpo(13.5 * T, 11 * T);
+    c.noChao = true;
+    let pulou = false;
+    for (let i = 0; i < 40; i++) pulou ||= passoCorpo(s, c, cima(i)).pulou;
+    expect(pulou).toBe(false);
+    expect(c.naEscada).toBe(true);
+    expect(c.y).toBeLessThan(9 * T);
+    // segurando a seta até o topo: sai em pé lá em cima
+    for (let i = 0; i < 200 && c.naEscada; i++) pulou ||= passoCorpo(s, c, cima(1)).pulou;
+    expect(pulou).toBe(false);
+    expect(c.noChao).toBe(true);
+    expect(c.y).toBeLessThanOrEqual(6 * T);
+  });
+
   it('a alavanca abre o atalho entre a Estação e a Caixa de Emenda', () => {
     const j = new Partida('F2-4');
     expect(j.sala.tiles[11]![18]).toBe('A');
@@ -408,18 +431,17 @@ describe('partida', () => {
     expect(j.inimigos.map((i) => i.tipo)).toEqual(['pacotinho', 'pacotinho']);
   });
 
-  it('o ventilador empurra para a esquerda e não quebra', () => {
+  it('o ventilador não aparece nem vira inimigo, mas o vento dele empurra para a esquerda', () => {
     const j = new Partida('F3-5');
-    const v = j.inimigos.find((i) => i.tipo === 'cooler')!;
-    j.corpo.x = v.x - 24;
-    j.corpo.y = v.y;
+    expect(j.inimigos.map((i) => i.tipo)).not.toContain('cooler');
+    const v = ventos(j.sala)[0]!;
+    j.corpo.x = v.x1 - 24;
+    j.corpo.y = v.y1 - 28;
     j.corpo.lado = 1;
     j.invencivel = 99;
     const x = j.corpo.x;
-    j.passo({ ...PARADO, golpeApertado: true });
     for (let i = 0; i < 20; i++) j.passo(PARADO);
     expect(j.corpo.x).toBeLessThan(x);
-    expect(j.inimigos).toContain(v);
   });
 
   it('o Firewall avança, recua a cada 3 golpes no núcleo, entrega o Repique e leva à fase 4', () => {
@@ -556,6 +578,26 @@ describe('partida', () => {
       l.corpo.y = lamp.y;
       l.passo(PARADO);
       expect(l.energia).toBe(2 * ENERGIA_MAX);
+    });
+
+    it('com chefe na sala, a mira começa no chefe e depois passa pelos inimigos pequenos', () => {
+      const j = new Partida('F1-5'); // sala do Transformador
+      j.temPulso = true;
+      j.energia = 3;
+      j.invencivel = 9999;
+      expect(j.chefe).not.toBeNull();
+      // um inimigo pequeno colado na heroína, bem mais perto que o chefe
+      const pequeno = new Partida('F2-5').inimigos[0]!;
+      Object.assign(pequeno, { x: j.corpo.x + 24, y: j.corpo.y, x0: j.corpo.x + 24, y0: j.corpo.y });
+      j.inimigos = [pequeno];
+      const lista = j.alvos();
+      expect(lista.map((a) => a.id)).toEqual([CHEFE, pequeno.id]);
+      j.passo({ ...PARADO, miraSegurada: true });
+      expect(j.alvoAtual()!.id).toBe(CHEFE);
+      j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true });
+      expect(j.alvoAtual()!.id).toBe(pequeno.id);
+      j.passo({ ...PARADO, miraSegurada: true, trocaApertada: true });
+      expect(j.alvoAtual()!.id).toBe(CHEFE);
     });
 
     it('sem ninguém na sala, o disparo vai reto para a frente, sem cair', () => {

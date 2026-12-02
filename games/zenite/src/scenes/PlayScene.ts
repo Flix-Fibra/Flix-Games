@@ -23,7 +23,7 @@ const AVISO_ITEM: Record<TipoItem, string> = {
 const NOME_FASE: Record<string, string> = { F1: 'FASE 1 · GALPÃO DE BASE', F2: 'FASE 2 · DUTOS SUBTERRÂNEOS', F3: 'FASE 3 · SALA DOS SERVIDORES',
   F4: 'FASE 4 · TRELIÇA EXTERNA', F5: 'FASE 5 · ANTENA ZÊNITE' };
 const FOLHA_INIMIGO: Record<Inimigo['tipo'], string> = { faisca: 'faisca-anda', drone: 'drone-voa', rato: 'rato-corre', bobina: 'bobina-parada', pacote: 'pacote-anda',
-  pacotinho: 'pacote-anda', cooler: 'cooler', gaivota: 'gaivota-voa', pararaios: 'pararaios-parado',
+  pacotinho: 'pacote-anda', gaivota: 'gaivota-voa', pararaios: 'pararaios-parado',
   eco: 'eco-parado', polarizado: 'polarizado-r' };
 const FIM_CHEFE: Record<string, string> = {
   'F1-5': 'GERADOR RELIGADO! SIGA PELA PORTA',
@@ -67,7 +67,7 @@ export class PlayScene extends Phaser.Scene {
   private avisoAte = 0;
   private acumulado = 0;
   private antes = new Set<Botao>();
-  private pendentes = new Set<Botao | 'mira'>();
+  private pendentes = new Set<Botao | 'mira' | 'troca'>();
   private subindo = false;
   private pausado = false;
   /** painel informativo aberto (o jogo fica parado até fechar) */
@@ -75,6 +75,8 @@ export class PlayScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
   private runId = '';
+  /** quando a partida atual (runId) começou, para a duração que vai ao ranking */
+  private inicioRun = 0;
 
   constructor() {
     super('Play');
@@ -128,6 +130,7 @@ export class PlayScene extends Phaser.Scene {
     const bridge = this.registry.get('bridge') as HubBridge;
     this.runId = bridge.newRunId();
     bridge.sendStarted(this.runId);
+    this.inicioRun = performance.now();
     this.montarSala();
     this.mostrarAviso('RELIGUE O GERADOR DA TORRE', 3000);
     // ?debug&info abre um painel logo de cara (=pulso, impulso, repique, alternador ou controles), para revisar sem jogar até ele
@@ -302,11 +305,12 @@ export class PlayScene extends Phaser.Scene {
     // apertos novos ficam guardados até o próximo passo do jogo (telas de 120 Hz têm quadros sem passo)
     // o botão de pulso na tela mira enquanto está apertado (como o C); só o L dispara na hora
     for (const b of dedos) if (!this.antes.has(b) && b !== 'pulso') this.pendentes.add(b);
-    if (nova('SPACE', 'Z', 'K')) this.pendentes.add('pulo');
+    // seta para cima: pula e sobe escada; espaço: troca o alvo da mira
+    if (nova('UP', 'W', 'Z', 'K')) this.pendentes.add('pulo');
     if (nova('X', 'J')) this.pendentes.add('golpe');
     if (nova('L')) this.pendentes.add('pulso');
     if (nova('C')) this.pendentes.add('mira'); // toque rápido entre dois passos também conta
-    if (nova('UP', 'W')) this.pendentes.add('cima');
+    if (nova('SPACE')) this.pendentes.add('troca');
     if (nova('F', 'Q')) {
       this.pendentes.add('alternar');
       if (!this.jogo.temAlternador && !this.info) this.mostrarAviso('VOCÊ AINDA NÃO DESBLOQUEOU O ALTERNADOR', 1800);
@@ -334,12 +338,13 @@ export class PlayScene extends Phaser.Scene {
         dir: dedos.has('dir') || tecla('RIGHT', 'D'),
         cima,
         baixo,
-        pulo: dedos.has('pulo') || tecla('SPACE', 'Z', 'K') || this.pendentes.has('pulo'),
+        pulo: dedos.has('pulo') || tecla('UP', 'W', 'Z', 'K') || this.pendentes.has('pulo'),
+        cimaPula: tecla('UP', 'W') && !tecla('Z', 'K') && !dedos.has('pulo'),
         puloApertado: this.pendentes.has('pulo'),
         golpeApertado: this.pendentes.has('golpe'),
         pulsoApertado: this.pendentes.has('pulso'),
         miraSegurada: tecla('C') || dedos.has('pulso') || this.pendentes.has('mira'),
-        trocaApertada: this.pendentes.has('cima'),
+        trocaApertada: this.pendentes.has('cima') || this.pendentes.has('troca'),
         impulsoApertado: this.pendentes.has('impulso'),
         alternarApertado: this.pendentes.has('alternar'),
       });
@@ -461,15 +466,33 @@ export class PlayScene extends Phaser.Scene {
       const etapa = this.jogo.chefe ? etapaRuido(this.jogo.chefe.hp) : 1;
       this.mostrarAviso(etapa === 2 ? 'O RUÍDO CHAMA O VENTO' : 'O RUÍDO MEXE NA POLARIDADE', 2500);
     }
-    else if (e.tipo === 'fase') this.mostrarAviso(NOME_FASE[this.jogo.sala.id.slice(0, 2)] ?? '', 3500);
+    else if (e.tipo === 'fase') {
+      this.mostrarAviso(NOME_FASE[this.jogo.sala.id.slice(0, 2)] ?? '', 3500);
+      this.registrarPontos(false);
+    }
     else if (e.tipo === 'fim') this.terminar();
+  }
+
+  /**
+   * Manda os pontos ao ranking. O jogo é longo: além do fim da torre, cada fase concluída já registra os pontos
+   * acumulados (o hub só mostra um aviso discreto) e abre uma partida nova, que continua a contagem.
+   * A duração é a do relógio desde o início desta partida: a API recusa duração maior que o tempo real.
+   */
+  private registrarPontos(fim: boolean): void {
+    const j = this.jogo;
+    const bridge = this.registry.get('bridge') as HubBridge;
+    const durationMs = Math.round(performance.now() - this.inicioRun);
+    bridge.sendGameOver({ runId: this.runId, score: j.pontos, durationMs, meta: { fase: Number(j.sala.id[1]) || 1, quedas: j.mortes } });
+    if (fim) return;
+    this.runId = bridge.newRunId();
+    bridge.sendStarted(this.runId);
+    this.inicioRun = performance.now();
   }
 
   private terminar(): void {
     const j = this.jogo;
     const segundos = Math.round(j.passos / 60);
-    const bridge = this.registry.get('bridge') as HubBridge;
-    bridge.sendGameOver({ runId: this.runId, score: j.pontos, durationMs: segundos * 1000, meta: { fase: Number(j.sala.id[1]) || 1, quedas: j.mortes } });
+    this.registrarPontos(true);
     telaFimDeJogo(this, {
       largura: LARGURA_TELA,
       altura: ALTURA_TELA,
@@ -543,7 +566,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     const g = this.efeitos.clear();
-    // riscos de vento na frente dos ventiladores
+    // riscos de vento (o ventilador não aparece: só o vento que ele sopra)
     for (const v of ventos(j.base)) {
       g.lineStyle(1, 0xbfe8ff, 0.45);
       for (let k = 0; k < 9; k++) {
@@ -637,8 +660,6 @@ export class PlayScene extends Phaser.Scene {
         const f = i.t % PARARAIOS.ciclo;
         s.setTexture(f >= PARARAIOS.marca - 30 && f < PARARAIOS.marca + RAIO.aviso ? 'pararaios-aviso' : 'pararaios-parado').setFlipX(false);
       }
-      // o ventilador foi desenhado soprando para a direita
-      if (i.tipo === 'cooler') s.setFlipX(true);
       if (i.dor > 6) s.setTintFill(0xffffff);
       else s.clearTint();
     }
@@ -788,25 +809,13 @@ export class PlayScene extends Phaser.Scene {
     else s.clearTint();
   }
 
-  /** Bandeirolas no teto: caídas na calmaria, esticadas na rajada; 1 s antes elas tremem e acendem do lado que vem. */
+  /** Vento da sala: só os riscos atravessando a sala enquanto a rajada sopra (sem bandeirolas no teto). */
   private desenharVento(g: Phaser.GameObjects.Graphics): void {
     const j = this.jogo;
     const s = j.base;
     if (!s.vento) return;
     const v = ventoAgora(s, j.relogio, j.ventoChefe);
     const { ox, oy } = this;
-    const lado = v.lado || v.aviso;
-    for (let col = 3; col < s.width - 2; col += 6) {
-      const x = ox + col * T;
-      const y = oy + T;
-      g.lineStyle(1, 0x9aa7b8, 0.9).lineBetween(x, y, x, y + 12);
-      const onda = Math.sin(j.passos / (v.lado ? 2.5 : 5) + col) * (v.lado ? 2 : 1);
-      const cor = v.aviso ? (j.passos % 10 < 5 ? 0xffd23a : 0xff7a2a) : 0xff4d5e;
-      if (lado) {
-        const ponta = x + lado * (v.lado ? 13 : 7);
-        g.fillStyle(cor, 1).fillTriangle(x, y + 1, x, y + 7, ponta, y + 4 + onda);
-      } else g.fillStyle(0xb04050, 0.9).fillTriangle(x, y + 1, x + 2, y + 1, x + 1 + onda, y + 9);
-    }
     if (!v.lado) return;
     // riscos de vento atravessando a sala
     for (let k = 0; k < 10; k++) {
