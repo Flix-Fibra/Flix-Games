@@ -572,7 +572,7 @@ export class PlayScene extends Phaser.Scene {
 
     if (this.duelo) {
       this.orla?.animarPortal(this.ladoPortal, dt);
-      this.atualizarDuelo(dt);
+      this.atualizarDuelo(dt, deltaMs / 1000);
       if (this.duelo?.fase !== 'soco') this.desenharImpacto(dt);
       return;
     }
@@ -868,7 +868,7 @@ export class PlayScene extends Phaser.Scene {
       || this.duckPointers.size > 0 || this.agachouNoToque;
   }
 
-  private atualizarDuelo(dt: number): void {
+  private atualizarDuelo(dt: number, segundosAtivos: number): void {
     const duelo = this.duelo!;
     const k = this.keys;
     const espaco = this.teclasDoQuadro.has(k.space);
@@ -888,7 +888,8 @@ export class PlayScene extends Phaser.Scene {
       if (noChao && !onGround(this.player)) this.audio.play('salto');
       levantando = duelo.pintarJulya(dt, this.player, this.sprite, this.shadow);
     }
-    const resultado = duelo.atualizar(dt, this.player, this.sprite, this.shadow, socar,
+    const passo = duelo.fase === 'vulneravel' ? segundosAtivos : dt;
+    const resultado = duelo.atualizar(passo, this.player, this.sprite, this.shadow, socar,
       impacto => this.audio.play(impacto ? 'abate' : 'laser', impacto ? .8 : .68), levantando, this.absorverImpacto);
     if (resultado === 'continua') return;
     this.duelo = undefined;

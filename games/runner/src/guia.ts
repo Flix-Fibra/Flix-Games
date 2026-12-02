@@ -111,7 +111,7 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
       corpo.add(texto(scene, margem, 162, 'Atravesse portais para encontrar os bosses.', 2, 0xffdf88));
       galeria(244, ORDEM_CHEFES.map((id, n) => ({ key: 'pose_' + id, nome: nomesChefes[n]!, oculto: !vencidos.has(id) })), 86);
       linha(347, 'Desviar', 'Pule o ataque rasteiro. Abaixe quando o golpe vier pelo alto.');
-      linha(417, 'Contra-atacar', 'Quando aparecer o aviso, ' + (toque ? 'toque na tela' : 'aperte Espaço') + ' para socar.');
+      linha(417, 'Contra-atacar', 'Quando aparecer o aviso, ' + (toque ? 'toque na tela' : 'aperte Espaço') + ' em até 5 segundos. Se o tempo acabar, o duelo recomeça.');
     } else {
       const linhas = atual === 0 ? [
         ['Pular', toque ? 'Arraste para cima e mantenha o dedo na tela para ganhar altura.' : 'Aperte W ou ▲. Segure para pular mais alto.'],
