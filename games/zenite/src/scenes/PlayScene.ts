@@ -6,7 +6,7 @@ import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, 
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoAlternador, infoControles, infoFragmento, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
+import { abrirInfo, infoAlternador, infoControles, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -135,7 +135,7 @@ export class PlayScene extends Phaser.Scene {
     if (q.has('debug') && q.has('info')) {
       const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
         pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles, alternador: infoAlternador,
-        fragmento: infoFragmento, nucleo: infoNucleo,
+        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho,
       };
       this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
     }
@@ -423,6 +423,8 @@ export class PlayScene extends Phaser.Scene {
         this.abrirInfo(infoFragmento);
       } else if (e.item === 'nucleo') {
         this.abrirInfo(infoNucleo);
+      } else if (e.item === 'gancho') {
+        this.abrirInfo(infoGancho);
       } else this.mostrarAviso(AVISO_ITEM[e.item], 1400);
     } else if (e.tipo === 'salva') {
       this.efeito('fx-pulso', e.x, e.y - 12, 0.7);

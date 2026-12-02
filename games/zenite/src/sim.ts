@@ -12,6 +12,8 @@ import { ROOMS, type EnemyType, type RoomDef } from './levels';
 
 export const HP_INICIAL = 8;
 export const ENERGIA_MAX = 10;
+/** quadradinhos de vida máxima que cada núcleo de vida soma */
+export const NUCLEO_VIDA = 3;
 /** velocidade do disparo do pulso (px/s), em linha reta */
 export const PULSO_VEL = 280;
 /** golpe: preparo, ativo e recuperação, em passos */
@@ -1186,8 +1188,8 @@ export class Partida {
         this.temPulso = true;
         this.energia = this.energiaMax;
       }
-      // núcleo de vida: +25% na vida máxima (arredondado) e vida cheia; com os dois do jogo, 8 -> 10 -> 13
-      if (it.tipo === 'nucleo') this.hp = this.hpMax = Math.round(this.hpMax * 1.25);
+      // núcleo de vida: +3 quadradinhos na vida máxima e vida cheia; com os dois do jogo, 8 -> 11 -> 14
+      if (it.tipo === 'nucleo') this.hp = this.hpMax = this.hpMax + NUCLEO_VIDA;
       if (it.tipo === 'gancho') this.temGancho = true;
       if (it.tipo === 'impulso') this.temImpulso = true;
       if (it.tipo === 'alternador') this.temAlternador = true;

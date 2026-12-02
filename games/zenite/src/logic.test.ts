@@ -490,7 +490,7 @@ describe('partida', () => {
       }
     });
 
-    it('cada núcleo de vida aumenta a vida máxima em 25% e enche a vida (8 -> 10 -> 13)', () => {
+    it('cada núcleo de vida soma 3 quadradinhos à vida máxima e enche a vida (8 -> 11 -> 14)', () => {
       const pegar = (j: Partida) => {
         const n = j.itens.find((it) => it.tipo === 'nucleo')!;
         j.hp = 3;
@@ -501,12 +501,12 @@ describe('partida', () => {
       const j = new Partida('F1-S');
       expect(j.hpMax).toBe(8);
       pegar(j);
-      expect(j.hpMax).toBe(10);
-      expect(j.hp).toBe(10);
+      expect(j.hpMax).toBe(11);
+      expect(j.hp).toBe(11);
       j.entrar('F2-3', 3 * T, 10 * T, 1);
       pegar(j);
-      expect(j.hpMax).toBe(13);
-      expect(j.hp).toBe(13);
+      expect(j.hpMax).toBe(14);
+      expect(j.hp).toBe(14);
     });
 
     it('a lâmpada de energia enche a energia', () => {
@@ -802,18 +802,48 @@ describe('fase 4', () => {
   });
 
   it('o vento sopra em rajadas, com 1 s de aviso das bandeirolas', () => {
-    const s = sala('F4-1'); // calmaria 3 s, rajada para a esquerda 2 s
+    // depois dos 2 s (120 passos) de calmaria da entrada: calmaria 3 s, rajada para a esquerda 2 s
+    const s = sala('F4-1');
     expect(ventoAgora(s, 0)).toMatchObject({ lado: 0, aviso: 0 });
-    expect(ventoAgora(s, 130)).toMatchObject({ lado: 0, aviso: -1 });
-    expect(ventoAgora(s, 200)).toMatchObject({ lado: -1 });
-    expect(ventoAgora(s, 300)).toMatchObject({ lado: 0 });
+    expect(ventoAgora(s, 120 + 130)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 120 + 200)).toMatchObject({ lado: -1 });
+    expect(ventoAgora(s, 120 + 300)).toMatchObject({ lado: 0 });
     const j = new Partida('F4-1');
     j.inimigos = [];
     j.corpo.x = 15 * T;
-    for (let i = 0; i < 180; i++) j.passo(PARADO);
+    for (let i = 0; i < 120 + 180; i++) j.passo(PARADO);
     const x = j.corpo.x;
     for (let i = 0; i < 60; i++) j.passo(PARADO);
     expect(j.corpo.x).toBeLessThan(x - 20);
+  });
+
+  it('nas Antenas Setoriais não venta nos primeiros 2 s, e as bandeirolas avisam a primeira rajada', () => {
+    const s = sala('F4-5'); // a sala começa com rajada para a esquerda, na direção da porta de entrada
+    expect(ventoAgora(s, 0)).toMatchObject({ lado: 0, aviso: 0 });
+    expect(ventoAgora(s, 59)).toMatchObject({ lado: 0, aviso: 0 });
+    expect(ventoAgora(s, 60)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 119)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 120)).toMatchObject({ lado: -1 });
+  });
+
+  it('a porta de entrada das Antenas Setoriais fica uma porta acima da plataforma onde a heroína cai', () => {
+    const s = sala('F4-5');
+    expect(s.tiles[6]![0]).toBe('D');
+    expect(s.tiles[7]![0]).toBe('#');
+    expect(s.tiles[8]![0]).toBe('#');
+    const j = new Partida('F4-4');
+    j.inimigos = [];
+    const p = portas('F4-4').find((q) => q.destino === 'F4-5')!;
+    j.corpo.x = (p.col + 2.5) * T;
+    j.corpo.y = (p.lin + 1) * T;
+    j.corpo.noChao = true;
+    for (let i = 0; i < 120 && j.sala.id !== 'F4-5'; i++) j.passo({ ...PARADO, esq: true });
+    expect(j.sala.id).toBe('F4-5');
+    expect(j.corpo.y).toBeLessThanOrEqual(7 * T);
+    for (let i = 0; i < 60; i++) j.passo(PARADO);
+    // caiu na plataforma da esquerda (topo na linha 9)
+    expect(j.corpo.noChao).toBe(true);
+    expect(j.corpo.y).toBe(9 * T);
   });
 
   it('o vento não joga a heroína de volta pela porta por onde ela entrou', () => {

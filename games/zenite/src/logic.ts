@@ -233,12 +233,20 @@ export const VENTO_FORCA = 22;
 export const AVISO_VENTO = 60;
 
 /** Vento da sala neste passo: lado do sopro agora e lado da próxima rajada, se ela começa em menos de 1 s. */
+/** passos sem vento logo depois de entrar numa sala com vento (2 s) */
+export const CALMA_ENTRADA = 120;
+
 export function ventoAgora(s: RoomDef, passos: number, ladoChefe: -1 | 0 | 1 = 0): { lado: -1 | 0 | 1; aviso: -1 | 0 | 1; forca: number } {
   const v = s.vento;
   if (!v) return { lado: 0, aviso: 0, forca: 0 };
   if (v.chefe) return { lado: ladoChefe, aviso: 0, forca: v.forca };
+  // calmaria ao entrar na sala: a heroína tem tempo de sair da porta antes da primeira rajada
+  if (passos < CALMA_ENTRADA) {
+    const prox = v.trechos[0]![0];
+    return { lado: 0, aviso: CALMA_ENTRADA - passos <= AVISO_VENTO ? prox : 0, forca: v.forca };
+  }
   const total = v.trechos.reduce((a, [, seg]) => a + Math.round(seg * 60), 0);
-  let t = passos % total;
+  let t = (passos - CALMA_ENTRADA) % total;
   for (let i = 0; i < v.trechos.length; i++) {
     const [lado, seg] = v.trechos[i]!;
     const n = Math.round(seg * 60);
