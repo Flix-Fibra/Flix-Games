@@ -70,6 +70,7 @@ export class BootScene extends Phaser.Scene {
       }
     }
     const ring = PORTAL.girando;
+    this.load.spritesheet('moeda-giro', 'img/loja/moeda-giro.png', { frameWidth: 104, frameHeight: 104 });
     this.load.spritesheet(ring.key, `img/${ring.file}`, { frameWidth: ring.w, frameHeight: ring.h });
     this.load.spritesheet('pl_soco', 'img/personagem/soco.png', { frameWidth: 288, frameHeight: 256 });
     this.load.spritesheet('pl_duelo', 'img/personagem/duelo.png', { frameWidth: 200, frameHeight: 256 });
@@ -96,6 +97,7 @@ export class BootScene extends Phaser.Scene {
     };
     anim('portal_abre', P.girando.key, P.girando.abrir[0], P.girando.abrir[1], P.girando.fps);
     anim('portal_gira', P.girando.key, P.girando.girar[0], P.girando.girar[1], P.girando.fps, -1);
+    anim('giro-da-moeda', 'moeda-giro', 0, 15, 12.5, -1);
     // Animação de cada inimigo (4 quadros em loop, no ritmo do GIF original)
     for (const e of ENEMIES) {
       if (!this.anims.exists(e.key)) {

@@ -98,6 +98,7 @@ let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direit
 const GOMO_W = 11;
 const GOMO_GAP = 3;
 const BAR_W = GOMOS * GOMO_W + (GOMOS - 1) * GOMO_GAP;
+const LARGURA_PLACAR_DIREITO = 202;
 const LINHA_Y = 24; // centro da primeira linha de barras
 const LINHA_H = 26;
 
@@ -215,7 +216,9 @@ export class PlayScene extends Phaser.Scene {
   create(entrada?: EntradaDaPartida): void {
     versionarFila(this.load);
     FIRE_BTN = { ...FIRE_BTN, x: GAME_W - MARGEM_X - 66 };
-    BAR_X = GAME_W / 2 - 84;
+    // Reserva espaço para o texto de munição e o ícone de ouro em telas estreitas.
+    const limiteDaBarra = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO - BAR_W - 186;
+    BAR_X = Math.min(GAME_W / 2 - 84, limiteDaBarra);
     this.bridge = this.registry.get('bridge') as HubBridge;
     this.state = 'playing';
     this.audio = new RunnerAudio(this);
@@ -340,8 +343,10 @@ export class PlayScene extends Phaser.Scene {
     hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
     this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
 
-    this.add.image(GAME_W - MARGEM_X, 70, 'moeda').setOrigin(1, .5).setDisplaySize(22, 22).setDepth(DEPTH.hud);
-    this.hudMoedas = hudText(this, GAME_W - MARGEM_X - 28, 69, '0', 2).setOrigin(1, .5).setDepth(DEPTH.hud);
+    const ouroX = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO;
+    this.add.image(ouroX, 31, 'moeda').setOrigin(0, .5).setDisplaySize(42, 42).setDepth(DEPTH.hud);
+    hudText(this, ouroX + 46, 6, 'OURO', 2).setDepth(DEPTH.hud);
+    this.hudMoedas = hudText(this, ouroX + 44, 22, '0', 3.5).setDepth(DEPTH.hud);
 
     // uma linha por bônus ativo, empilhadas no topo, no centro: [ícone] [gomos] [texto]
     this.bars = BARS.map((b) => {
@@ -615,10 +620,11 @@ export class PlayScene extends Phaser.Scene {
     this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
+    this.moedasNaPista.tentarGerar(speed * dt, this.portalX(), this.pickups, this.nextPickupIn);
     this.updateGun(dt, fire);
     this.updateShots(dt);
     this.updatePickups(speed, dt);
-    const moedas = this.moedasNaPista.atualizar(this.player, speed * dt, dt, this.portalX());
+    const moedas = this.moedasNaPista.atualizar(this.player, speed * dt, dt);
     if (moedas) this.ganharMoedas(moedas);
     this.updateViruses(speed, dt);
     this.updatePlayerSprite(dt);
@@ -750,7 +756,7 @@ export class PlayScene extends Phaser.Scene {
       this.state = 'playing';
       if (!vitoria) {
         this.portais++;
-        this.ganharMoedas(10, 'PORTAL');
+        this.ganharMoedas(5, 'PORTAL');
       }
       if (arena) {
         this.portalIndo?.destroy();
@@ -895,7 +901,7 @@ export class PlayScene extends Phaser.Scene {
     registrarChefeVencido(duelo.nivel.chefe);
     duelo.destroy();
     this.chefes++;
-    this.ganharMoedas(50 * this.chefes, 'BOSS');
+    this.ganharMoedas(25 * this.chefes, 'BOSS');
     addKill(this.run);
     this.player.jetMs = this.jetReservado;
     this.jetReservado = 0;
@@ -1191,7 +1197,7 @@ export class PlayScene extends Phaser.Scene {
     }
     if (!livre) return;
     if (this.nextPickupIn <= 0) {
-      if (this.clearAtSpawn()) {
+      if (this.clearAtSpawn() && this.moedasNaPista.livreParaItem(GAME_W + 60)) {
         this.spawnPickup(pickPickupKind(this.rng));
         this.nextPickupIn = nextPickupGap(this.rng);
       } else {
