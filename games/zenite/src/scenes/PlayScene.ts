@@ -6,7 +6,7 @@ import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, 
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoAlternador, infoControles, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
+import { abrirInfo, infoAlternador, infoControles, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -54,6 +54,8 @@ export class PlayScene extends Phaser.Scene {
   private relogios: { img: Phaser.GameObjects.Image; fase: 0 | 1 }[] = [];
   private polares: { img: Phaser.GameObjects.TileSprite; cor: 'R' | 'U' }[] = [];
   private nucleo: Phaser.GameObjects.Image | null = null;
+  /** cópia do núcleo somada por cima (ADD), para ele clarear quando pulsa */
+  private nucleoBrilho: Phaser.GameObjects.Image | null = null;
   private bolas: Phaser.GameObjects.Image[] = [];
   private repique = 0;
   private arcos = new Map<number, Phaser.GameObjects.Image>();
@@ -133,6 +135,7 @@ export class PlayScene extends Phaser.Scene {
     if (q.has('debug') && q.has('info')) {
       const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
         pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles, alternador: infoAlternador,
+        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho,
       };
       this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
     }
@@ -145,7 +148,9 @@ export class PlayScene extends Phaser.Scene {
     if (!inicio) return new Partida();
     const j = new Partida(inicio);
     j.temPulso = inicio >= 'F1-5';
-    j.energia = j.temPulso ? ENERGIA_MAX : 0;
+    j.temFragmento = inicio > 'F3-S';
+    if (j.temFragmento) j.energiaMax = 2 * ENERGIA_MAX;
+    j.energia = j.temPulso ? j.energiaMax : 0;
     j.temGancho = inicio >= 'F2-3';
     j.temRepique = inicio > 'F3-6';
     j.temImpulso = inicio >= 'F4-3';
@@ -160,6 +165,8 @@ export class PlayScene extends Phaser.Scene {
     this.cenario.removeAll(true);
     this.nucleo?.destroy();
     this.nucleo = null;
+    this.nucleoBrilho?.destroy();
+    this.nucleoBrilho = null;
     for (const b of this.bolas) b.destroy();
     this.bolas = [];
     for (const sp of this.inimigos.values()) sp.destroy();
@@ -270,11 +277,14 @@ export class PlayScene extends Phaser.Scene {
     this.ganchos = marcas(s, 'G').map((m) => add(this.add.image(ox + (m.col + 0.5) * T, oy + (m.lin + 0.5) * T, 'gancho').setScale(0.5)));
     if (this.jogo.chefe?.tipo === 'firewall') {
       this.nucleo = this.add.image(ox + NUCLEO.x, oy + NUCLEO.y, 'nucleo').setOrigin(0.5, 1).setScale(0.5).setDepth(16);
+      this.nucleoBrilho = this.add.image(ox + NUCLEO.x, oy + NUCLEO.y, 'nucleo').setOrigin(0.5, 1).setScale(0.5).setDepth(16)
+        .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     }
     this.saves = marcas(s, 'S').map((m) =>
       add(this.add.image(ox + (m.col + 0.5) * T, oy + (m.lin + 1) * T, 'save-off').setOrigin(0.5, 1).setScale(0.5)));
     for (const it of this.jogo.itens) {
-      const img = add(this.add.image(ox + it.x, oy + it.y - 2, `item-${it.tipo}`).setOrigin(0.5, 1).setScale(0.5));
+      // o fragmento do segredo flutua maior que os outros itens
+      const img = add(this.add.image(ox + it.x, oy + it.y - 2, `item-${it.tipo}`).setOrigin(0.5, 1).setScale(it.tipo === 'fragmento' ? 0.9 : 0.5));
       this.tweens.add({ targets: img, y: img.y - 3, duration: 650, yoyo: true, repeat: -1 });
       this.itens.set(it.chave, img);
     }
@@ -299,12 +309,12 @@ export class PlayScene extends Phaser.Scene {
     if (nova('UP', 'W')) this.pendentes.add('cima');
     if (nova('F', 'Q')) {
       this.pendentes.add('alternar');
-      if (!this.jogo.temAlternador && !this.info) this.mostrarAviso('POLARIDADE: PEGUE O ALTERNADOR NA FASE 5', 1800);
+      if (!this.jogo.temAlternador && !this.info) this.mostrarAviso('VOCÊ AINDA NÃO DESBLOQUEOU O ALTERNADOR', 1800);
     }
     if (nova('SHIFT', 'V')) {
       this.pendentes.add('impulso');
       // antes de pegar o propulsor, o Shift não faz nada: avisa em vez de ficar mudo
-      if (!this.jogo.temImpulso && !this.info) this.mostrarAviso('IMPULSO: PEGUE O PROPULSOR NA FASE 4', 1800);
+      if (!this.jogo.temImpulso && !this.info) this.mostrarAviso('VOCÊ AINDA NÃO DESBLOQUEOU O IMPULSO', 1800);
     }
     this.antes = dedos;
     if (this.pausado || this.info) {
@@ -372,6 +382,11 @@ export class PlayScene extends Phaser.Scene {
     else if (e.tipo === 'pisao') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'acerto') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'bloqueado') this.efeito('fx-brilho', e.x, e.y, 0.35);
+    else if (e.tipo === 'parede-trancada') {
+      // o aviso aparece na própria parede, e não num painel mandando voltar a outra fase
+      this.efeito('fx-brilho', e.x, e.y, 0.35);
+      this.mostrarAviso('PARA QUEBRAR A PAREDE, VOCÊ PRECISA DESBLOQUEAR O IMPULSO', 2600);
+    }
     else if (e.tipo === 'inimigo-morto' && e.alvo) {
       this.inimigos.get(e.alvo.id)?.destroy();
       this.inimigos.delete(e.alvo.id);
@@ -403,6 +418,13 @@ export class PlayScene extends Phaser.Scene {
       } else if (e.item === 'impulso') {
         this.toque.mostrarImpulso(true);
         this.abrirInfo(infoImpulso);
+      } else if (e.item === 'fragmento') {
+        // bônus secreto: explicado no painel, sem aviso na tela
+        this.abrirInfo(infoFragmento);
+      } else if (e.item === 'nucleo') {
+        this.abrirInfo(infoNucleo);
+      } else if (e.item === 'gancho') {
+        this.abrirInfo(infoGancho);
       } else this.mostrarAviso(AVISO_ITEM[e.item], 1400);
     } else if (e.tipo === 'salva') {
       this.efeito('fx-pulso', e.x, e.y - 12, 0.7);
@@ -705,6 +727,7 @@ export class PlayScene extends Phaser.Scene {
     if (b.estado === 'morto') {
       s.setTexture('muro-furia').setAlpha(Math.max(0, 1 - b.t / 40));
       this.nucleo?.setTint(0x3a3f4d);
+      this.nucleoBrilho?.setAlpha(0);
       return;
     }
     const furioso = b.hp <= CHEFE_HP.firewall / 2;
@@ -714,8 +737,16 @@ export class PlayScene extends Phaser.Scene {
     // o resto do muro: cópias para cima e para fora da sala
     g.fillStyle(0x1a1526, 0.96).fillRect(this.ox, this.oy + T, Math.max(0, b.x - s.displayWidth + 4), b.y - T);
     if (b.estado === 'aviso') g.fillStyle(0xff8a2a, 0.35 + 0.3 * Math.sin(b.t / 3)).fillRect(this.ox + b.x - 4, this.oy + T, 5, b.y - T);
-    if (b.dor > 8) this.nucleo?.setTintFill(0xffffff);
-    else this.nucleo?.clearTint();
+    if (b.dor > 8) {
+      this.nucleo?.setTintFill(0xffffff);
+      this.nucleoBrilho?.setAlpha(0);
+    } else {
+      // núcleo vivo: pulsa devagar entre um tom mais escuro e um mais claro (ciclo de cerca de 2,4 s)
+      const pulso = (1 + Math.sin(this.time.now / 380)) / 2;
+      const v = Math.round(0x8c + (0xff - 0x8c) * pulso);
+      this.nucleo?.setTint((v << 16) | (v << 8) | v);
+      this.nucleoBrilho?.setAlpha(0.5 * pulso);
+    }
     // segunda fileira de blocos
     if (!this.muroDeCima) this.muroDeCima = this.add.sprite(0, 0, textura).setOrigin(1, 1).setScale(0.5).setDepth(17);
     this.muroDeCima.setTexture(textura).setPosition(this.ox + b.x, this.oy + b.y - s.displayHeight).setVisible(b.x > MURO.inicio);
@@ -841,7 +872,9 @@ export class PlayScene extends Phaser.Scene {
     g.fillStyle(0x04070f, 0.65).fillRect(2, 2, 8 + Math.max(j.hpMax, energia ? ENERGIA_MAX : 0) * 8, energia ? 18 : 11);
     for (let i = 0; i < j.hpMax; i++) g.fillStyle(i < j.hp ? 0xff4d5e : 0x3a2430, 1).fillRect(6 + i * 8, 4, 6, 7);
     if (energia) {
-      for (let i = 0; i < ENERGIA_MAX; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * 8, 13, 6, 5);
+      // a barra tem sempre a mesma largura: com a energia dobrada (fragmento), cada ponto ocupa metade
+      const passo = (ENERGIA_MAX * 8) / j.energiaMax;
+      for (let i = 0; i < j.energiaMax; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * passo, 13, passo - 2, 5);
     }
     if (j.temAlternador) {
       const x = 10 + Math.max(j.hpMax, ENERGIA_MAX) * 8;

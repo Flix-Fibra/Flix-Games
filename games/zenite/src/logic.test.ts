@@ -326,7 +326,19 @@ describe('partida', () => {
     }
   });
 
-  it.each([['F1-5', 'transformador'], ['F2-6', 'matriarca'], ['F3-6', 'firewall']] as const)('%s: os golpes do chefe somem a duas larguras dele', (id, tipo) => {
+  it('F3-6: os tiros do Firewall atravessam a arena até bater na parede', () => {
+    const j = new Partida('F3-6');
+    let maisLonge = 0;
+    for (let p = 0; p < 3000; p++) {
+      j.invencivel = 99;
+      j.passo(PARADO);
+      for (const f of j.faiscas) maisLonge = Math.max(maisLonge, f.x);
+    }
+    // a heroína fica no chão: o tiro só para no pilar da direita (coluna 26), não no meio da sala
+    expect(maisLonge).toBeGreaterThan(26 * T - 6);
+  });
+
+  it.each([['F1-5', 'transformador'], ['F2-6', 'matriarca']] as const)('%s: os golpes do chefe somem a duas larguras dele', (id, tipo) => {
     const j = new Partida(id);
     const ate = ALCANCE_FAISCA[tipo];
     let longe = 0;
@@ -478,6 +490,25 @@ describe('partida', () => {
       }
     });
 
+    it('cada núcleo de vida soma 3 quadradinhos à vida máxima e enche a vida (8 -> 11 -> 14)', () => {
+      const pegar = (j: Partida) => {
+        const n = j.itens.find((it) => it.tipo === 'nucleo')!;
+        j.hp = 3;
+        j.corpo.x = n.x;
+        j.corpo.y = n.y;
+        j.passo(PARADO);
+      };
+      const j = new Partida('F1-S');
+      expect(j.hpMax).toBe(8);
+      pegar(j);
+      expect(j.hpMax).toBe(11);
+      expect(j.hp).toBe(11);
+      j.entrar('F2-3', 3 * T, 10 * T, 1);
+      pegar(j);
+      expect(j.hpMax).toBe(14);
+      expect(j.hp).toBe(14);
+    });
+
     it('a lâmpada de energia enche a energia', () => {
       const j = new Partida('F1-1');
       j.energia = 1;
@@ -486,6 +517,45 @@ describe('partida', () => {
       j.corpo.y = it0.y;
       j.passo(PARADO);
       expect(j.energia).toBe(ENERGIA_MAX);
+    });
+
+    it('o fragmento do Arquivo Morto dobra a energia total, dá 2 por inimigo e a lâmpada enche até 20', () => {
+      const j = new Partida('F3-S');
+      const frag = j.itens.find((it) => it.tipo === 'fragmento')!;
+      j.energia = 3;
+      j.corpo.x = frag.x;
+      j.corpo.y = frag.y;
+      j.passo(PARADO);
+      expect(j.temFragmento).toBe(true);
+      expect(j.energiaMax).toBe(2 * ENERGIA_MAX);
+      expect(j.energia).toBe(2 * ENERGIA_MAX);
+
+      // inimigo pequeno derrubado: +2
+      const k = new Partida('F2-5');
+      k.temFragmento = true;
+      k.energiaMax = 2 * ENERGIA_MAX;
+      k.energia = 0;
+      const i = k.inimigos[0]!;
+      i.hp = 1;
+      k.corpo.x = i.x - 20;
+      k.corpo.y = i.y;
+      k.corpo.lado = 1;
+      k.invencivel = 99;
+      const antes = k.inimigos.length;
+      k.passo({ ...PARADO, golpeApertado: true });
+      for (let n = 0; n < 30; n++) k.passo(PARADO);
+      expect(k.inimigos.length).toBe(antes - 1);
+      expect(k.energia).toBe(2);
+
+      // a lâmpada enche a barra dobrada inteira
+      const l = new Partida('F1-1');
+      l.energiaMax = 2 * ENERGIA_MAX;
+      l.energia = 1;
+      const lamp = l.itens.find((it) => it.tipo === 'lampada')!;
+      l.corpo.x = lamp.x;
+      l.corpo.y = lamp.y;
+      l.passo(PARADO);
+      expect(l.energia).toBe(2 * ENERGIA_MAX);
     });
 
     it('sem ninguém na sala, o disparo vai reto para a frente, sem cair', () => {
@@ -685,6 +755,35 @@ describe('fase 4', () => {
     expect(Math.abs(c.x - x1)).toBeLessThan(3);
   });
 
+  it('sem o Impulso, empurrar a parede rachada avisa o que falta (uma vez a cada 3 s)', () => {
+    // fase 1: em pé na plataforma, empurrando a parede rachada da porta do segredo
+    const j = new Partida('F1-3');
+    j.corpo.x = 26.5 * T;
+    j.corpo.y = 7 * T;
+    const avisos = () => j.passo({ ...PARADO, dir: true }).filter((e) => e.tipo === 'parede-trancada').length;
+    let n = 0;
+    for (let i = 0; i < 120; i++) n += avisos();
+    expect(n).toBe(1);
+    expect(j.sala.tiles[6]![28]).toBe('X');
+    for (let i = 0; i < 150; i++) n += avisos();
+    expect(n).toBe(2);
+  });
+
+  it('sem o Impulso, o golpe na parede rachada também avisa; com o Impulso, não', () => {
+    const golpear = (impulso: boolean) => {
+      const j = new Partida('F4-2');
+      j.temImpulso = impulso;
+      j.corpo.x = 18 * T;
+      j.corpo.y = 7 * T;
+      j.corpo.lado = -1;
+      let aviso = j.passo({ ...PARADO, golpeApertado: true }).some((e) => e.tipo === 'parede-trancada');
+      for (let i = 0; i < 20; i++) aviso = j.passo(PARADO).some((e) => e.tipo === 'parede-trancada') || aviso;
+      return aviso;
+    };
+    expect(golpear(false)).toBe(true);
+    expect(golpear(true)).toBe(false);
+  });
+
   it('o Impulso quebra a parede rachada de vez', () => {
     const j = new Partida('F4-2');
     j.temImpulso = true;
@@ -703,18 +802,48 @@ describe('fase 4', () => {
   });
 
   it('o vento sopra em rajadas, com 1 s de aviso das bandeirolas', () => {
-    const s = sala('F4-1'); // calmaria 3 s, rajada para a esquerda 2 s
+    // depois dos 2 s (120 passos) de calmaria da entrada: calmaria 3 s, rajada para a esquerda 2 s
+    const s = sala('F4-1');
     expect(ventoAgora(s, 0)).toMatchObject({ lado: 0, aviso: 0 });
-    expect(ventoAgora(s, 130)).toMatchObject({ lado: 0, aviso: -1 });
-    expect(ventoAgora(s, 200)).toMatchObject({ lado: -1 });
-    expect(ventoAgora(s, 300)).toMatchObject({ lado: 0 });
+    expect(ventoAgora(s, 120 + 130)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 120 + 200)).toMatchObject({ lado: -1 });
+    expect(ventoAgora(s, 120 + 300)).toMatchObject({ lado: 0 });
     const j = new Partida('F4-1');
     j.inimigos = [];
     j.corpo.x = 15 * T;
-    for (let i = 0; i < 180; i++) j.passo(PARADO);
+    for (let i = 0; i < 120 + 180; i++) j.passo(PARADO);
     const x = j.corpo.x;
     for (let i = 0; i < 60; i++) j.passo(PARADO);
     expect(j.corpo.x).toBeLessThan(x - 20);
+  });
+
+  it('nas Antenas Setoriais não venta nos primeiros 2 s, e as bandeirolas avisam a primeira rajada', () => {
+    const s = sala('F4-5'); // a sala começa com rajada para a esquerda, na direção da porta de entrada
+    expect(ventoAgora(s, 0)).toMatchObject({ lado: 0, aviso: 0 });
+    expect(ventoAgora(s, 59)).toMatchObject({ lado: 0, aviso: 0 });
+    expect(ventoAgora(s, 60)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 119)).toMatchObject({ lado: 0, aviso: -1 });
+    expect(ventoAgora(s, 120)).toMatchObject({ lado: -1 });
+  });
+
+  it('a porta de entrada das Antenas Setoriais fica uma porta acima da plataforma onde a heroína cai', () => {
+    const s = sala('F4-5');
+    expect(s.tiles[6]![0]).toBe('D');
+    expect(s.tiles[7]![0]).toBe('#');
+    expect(s.tiles[8]![0]).toBe('#');
+    const j = new Partida('F4-4');
+    j.inimigos = [];
+    const p = portas('F4-4').find((q) => q.destino === 'F4-5')!;
+    j.corpo.x = (p.col + 2.5) * T;
+    j.corpo.y = (p.lin + 1) * T;
+    j.corpo.noChao = true;
+    for (let i = 0; i < 120 && j.sala.id !== 'F4-5'; i++) j.passo({ ...PARADO, esq: true });
+    expect(j.sala.id).toBe('F4-5');
+    expect(j.corpo.y).toBeLessThanOrEqual(7 * T);
+    for (let i = 0; i < 60; i++) j.passo(PARADO);
+    // caiu na plataforma da esquerda (topo na linha 9)
+    expect(j.corpo.noChao).toBe(true);
+    expect(j.corpo.y).toBe(9 * T);
   });
 
   it('o vento não joga a heroína de volta pela porta por onde ela entrou', () => {

@@ -113,6 +113,19 @@ def peca(nome, ident, caixa, largura=None, altura=None, limite=55, apara=True):
     q.save(os.path.join(SAIDA, nome + '.png'), optimize=True)
 
 
+def moldura_roxa(nome):
+    """Pinta a moldura de parede (cinza-azulada) de uma figura com o roxo do núcleo, mantendo o claro e o escuro:
+    o núcleo do Firewall não parece mais um bloco de parede na frente da porta."""
+    caminho = os.path.join(SAIDA, nome + '.png')
+    a = np.array(Image.open(caminho).convert('RGBA')).astype(np.float32)
+    r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    parede = (al > 0) & (g >= r) & (b >= g - 4)
+    lum = (0.3 * r + 0.59 * g + 0.11 * b) / 110
+    for i, v in enumerate((150, 52, 170)):
+        a[..., i] = np.where(parede, np.minimum(255, v * lum), a[..., i])
+    Image.fromarray(a.astype(np.uint8), 'RGBA').save(caminho, optimize=True)
+
+
 def sem_trilhos(img):
     """Tira os trilhos da escada desenhados junto da heroína (o jogo desenha a própria escada)."""
     a = np.array(img)
@@ -280,6 +293,7 @@ def fase3(meta):
     tira('muro', F, [(68, 10, 180, 143)], 88 / 130, meta=meta)
     tira('muro-furia', F, [(158, 408, 270, 532)], 88 / 122, meta=meta)
     peca('nucleo', F, (1128, 16, 1218, 140), altura=36)
+    moldura_roxa('nucleo')
     peca('bola', F, (136, 632, 215, 690), largura=16)
     peca('muro-caido', F, (812, 452, 1258, 534), largura=96)
     peca('item-fragmento', 'vbm44dv', (1108, 36, 1180, 128), altura=14)
