@@ -46,7 +46,7 @@ game = new Phaser.Game({
   parent: 'game',
   width: TELA_W,
   height: TELA_H,
-  backgroundColor: '#0a1230',
+  transparent: true,
   pixelArt: true,
   roundPixels: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
