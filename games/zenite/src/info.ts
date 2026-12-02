@@ -66,7 +66,36 @@ export const infoImpulso = (toque: boolean): ConteudoInfo => ({
   imagem: 'item-impulso',
   legenda: 'PROPULSOR',
   teclas: [[toque ? 'IMPULSO' : 'SHIFT', 'AVANÇAR RÁPIDO'], ['NO AR', 'UMA VEZ POR PULO'], ['NO CHÃO', 'A CADA POUSO']],
-  notas: ['QUEBRA PAREDES RACHADAS.', 'VOLTE AOS SEGREDOS DAS', 'FASES 1 E 3!'],
+  notas: ['QUEBRA PAREDES RACHADAS:', 'AVANCE CONTRA ELAS.'],
+});
+
+/** Cabo-gancho, ganho na Caixa de Emenda (fase 2). */
+export const infoGancho = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA HABILIDADE · CABO-GANCHO',
+  imagem: 'item-gancho',
+  legenda: 'CABO-GANCHO',
+  teclas: toque
+    ? [['PULO NO AR', 'LANÇA O CABO'], ['SETAS', 'BALANÇAR'], ['SOLTE PULO', 'SALTAR']]
+    : [['ESPAÇO NO AR', 'LANÇA O CABO'], ['SETAS', 'BALANÇAR'], ['SOLTE ESPAÇO', 'SALTAR']],
+  notas: ['SÓ PERTO DE UM PONTO DE GANCHO.', 'SEGURE O PULO PARA FICAR PRESA.', 'MAIS BALANÇO, SALTO MAIS LONGE.'],
+});
+
+/** Núcleo de vida (segredos das fases 1 e 2). */
+export const infoNucleo = (): ConteudoInfo => ({
+  titulo: 'BÔNUS · NÚCLEO DE VIDA',
+  imagem: 'item-nucleo',
+  legenda: 'NÚCLEO',
+  teclas: [['VIDA', 'MÁXIMA +3'], ['NA HORA', 'VIDA CHEIA']],
+  notas: ['A BARRA DE VIDA GANHA', '3 QUADRADINHOS ATÉ O FIM DO JOGO.'],
+});
+
+/** Fragmento do Arquivo Morto (segredo da fase 3): bônus de energia, explicado no painel em vez de aviso na tela. */
+export const infoFragmento = (): ConteudoInfo => ({
+  titulo: 'BÔNUS SECRETO · ENERGIA DUPLA',
+  imagem: 'item-fragmento',
+  legenda: 'FRAGMENTO',
+  teclas: [['ENERGIA', 'TOTAL EM DOBRO'], ['INIMIGO', '+2 DE ENERGIA'], ['BÔNUS', 'ENERGIA CHEIA']],
+  notas: ['A BARRA DE ENERGIA DOBRA.', 'CADA INIMIGO PEQUENO DERRUBADO', 'DÁ O DOBRO DE ENERGIA.'],
 });
 
 /**
