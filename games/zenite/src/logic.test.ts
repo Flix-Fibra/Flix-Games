@@ -241,6 +241,78 @@ describe('partida', () => {
     expect(j.pontos).toBe(100);
   });
 
+  it('encadeia três comandos no chão e volta à estocada após o terceiro', () => {
+    const j = new Partida();
+    const apertar = () => j.passo({ ...PARADO, golpeApertado: true });
+    apertar();
+    for (const etapa of [1, 2]) {
+      expect(j.etapaGolpe).toBe(etapa);
+      rodar(j, 8 - j.golpe);
+      expect(j.golpe).toBe(8);
+      apertar();
+      rodar(j, 18);
+    }
+    expect(j.etapaGolpe).toBe(3);
+    rodar(j, 9);
+    apertar();
+    rodar(j, 18);
+    expect(j.golpe).toBe(-1);
+    apertar();
+    expect(j.etapaGolpe).toBe(1);
+  });
+
+  it('aceita um toque logo após a recuperação e reinicia a sequência após uma pausa', () => {
+    const j = new Partida();
+    const apertar = () => j.passo({ ...PARADO, golpeApertado: true });
+    apertar();
+    rodar(j, 29);
+    expect(j.golpe).toBe(-1);
+    apertar();
+    expect(j.etapaGolpe).toBe(2);
+    rodar(j, 40);
+    apertar();
+    expect(j.etapaGolpe).toBe(1);
+  });
+
+  it('pulo e golpe juntos iniciam um ataque aéreo para o lado do salto', () => {
+    const j = new Partida();
+    j.corpo.lado = -1;
+    const eventos = j.passo({ ...PARADO, pulo: true, puloApertado: true, golpeApertado: true });
+    expect(eventos.map(e => e.tipo)).toEqual(expect.arrayContaining(['golpe', 'pulo']));
+    expect(j.corpo.noChao).toBe(false);
+    expect(j.corpo.vy).toBeLessThan(0);
+    expect(j.etapaGolpe).toBe(0);
+    rodar(j, 6, { ...PARADO, pulo: true });
+    expect(j.caixaGolpe()?.x1).toBe(j.corpo.x);
+  });
+
+  it('segurar baixo no salto troca o ataque aéreo pelo mergulho e produz um único impacto', () => {
+    const j = new Partida();
+    j.passo({ ...PARADO, pulo: true, puloApertado: true, golpeApertado: true });
+    rodar(j, 9, { ...PARADO, pulo: true });
+    j.passo({ ...PARADO, baixo: true });
+    expect(j.mergulho).toBe('queda');
+    const alvo = j.inimigos[0]!;
+    Object.assign(alvo, { x: j.corpo.x + 3, hp: 3 });
+    let impactos = 0;
+    for (let i = 0; i < 35; i++) {
+      const eventos = j.passo({ ...PARADO, baixo: true });
+      impactos += eventos.filter(e => e.tipo === 'impacto-solo').length;
+      expect(eventos.some(e => e.tipo === 'pisao')).toBe(false);
+    }
+    expect(impactos).toBe(1);
+    expect(alvo.hp).toBe(2);
+    expect(j.corpo.noChao).toBe(true);
+    expect(j.mergulho).toBeNull();
+  });
+
+  it('segurar baixo no chão não inicia um ataque', () => {
+    const j = new Partida();
+    rodar(j, 12, { ...PARADO, baixo: true });
+    expect(j.mergulho).toBeNull();
+    expect(j.golpe).toBe(-1);
+  });
+
   it('morrer volta para a repetidora com a vida cheia', () => {
     const j = new Partida('F1-3');
     const s = marcas(j.sala, 'S')[0]!;
