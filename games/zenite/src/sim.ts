@@ -105,7 +105,8 @@ const caixa = (x: number, y: number, w: number, h: number): Retangulo => ({ x0: 
 
 export interface Inimigo {
   id: number;
-  tipo: Exclude<EnemyType, TipoChefe> | 'pacotinho';
+  /** o 'cooler' do mapa não vira inimigo: é só a fonte do vento (ver `ventos`) */
+  tipo: Exclude<EnemyType, TipoChefe | 'cooler'> | 'pacotinho';
   vy: number;
   x: number;
   y: number;
@@ -303,7 +304,7 @@ export class Partida {
           // o Gavião pousa na plataforma do meio (`de`)
           dor: 0, de: { x: tipo === 'gaviao' ? ex + 8 : ex, y: ey }, para: { x: ex, y: ey }, saltos: 0,
         };
-      } else {
+      } else if (tipo !== 'cooler') {
         const novo = this.criar(n, tipo, ex, ey);
         // a Gaivota da Base da Treliça é a que ensina a mirar: desvia de boa parte dos disparos e aguenta mais
         if (tipo === 'gaivota' && id === 'F4-1') Object.assign(novo, { hp: 6, esquiva: true });
@@ -469,8 +470,6 @@ export class Partida {
         const firme = solido(this.sala, frente, piso) || this.sala.tiles[piso]?.[frente] === '=';
         const passo = (i.tipo === 'pacote' ? 26 : 44) * DT;
         if (!firme || moverX(this.sala, i, i.lado * passo, 12, 14)) i.lado = i.lado > 0 ? -1 : 1;
-      } else if (i.tipo === 'cooler') {
-        // fixo: só sopra
       } else if (i.tipo === 'faisca') {
         const frente = i.x + i.lado * 9;
         const semChao = !solido(this.sala, Math.floor(frente / T), Math.floor((i.y + 1) / T));
@@ -520,10 +519,12 @@ export class Partida {
     }
   }
 
-  /** O que dá para acertar agora, do mais perto para o mais longe: inimigos (menos o cooler) e o chefe à vista. */
+  /**
+   * O que dá para acertar agora: o chefe à vista vem primeiro (a mira começa nele); depois os inimigos
+   * do mais perto para o mais longe.
+   */
   alvos(): { id: number; x: number; y: number }[] {
     const lista = this.inimigos
-      .filter((i) => i.tipo !== 'cooler')
       .map((i) => {
         const r = this.caixaInimigo(i);
         return { id: i.id, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 };
@@ -531,7 +532,7 @@ export class Partida {
     const chefe = this.caixaChefe();
     if (chefe) lista.push({ id: CHEFE, x: (chefe.x0 + chefe.x1) / 2, y: (chefe.y0 + chefe.y1) / 2 });
     const { x, y } = this.bocaDoPulso();
-    return lista.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    return lista.sort((a, b) => +(b.id === CHEFE) - +(a.id === CHEFE) || Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
   }
 
   /** O alvo da mira agora: o escolhido, se ainda existir; senão, o mais perto. */
@@ -1021,7 +1022,7 @@ export class Partida {
 
   private ferirInimigo(i: Inimigo, dano: number): void {
     // o Polarizado só apanha de quem está na mesma cor que ele
-    if (i.tipo === 'cooler' || (i.tipo === 'polarizado' && i.cor !== this.polaridade)) {
+    if (i.tipo === 'polarizado' && i.cor !== this.polaridade) {
       this.eventos.push({ tipo: 'bloqueado', x: i.x, y: i.y - 14 });
       return;
     }
@@ -1056,7 +1057,6 @@ export class Partida {
     if (i.tipo === 'pararaios') return caixa(i.x, i.y, 10, 30);
     if (i.tipo === 'bobina') return caixa(i.x, i.y, 18, 18);
     if (i.tipo === 'pacotinho') return caixa(i.x, i.y, 9, 11);
-    if (i.tipo === 'cooler') return caixa(i.x, i.y, 18, 26);
     return caixa(i.x, i.y, 13, 15);
   }
 
@@ -1122,7 +1122,7 @@ export class Partida {
     const corpo = this.corpo;
     if (corpo.vy > 0 && !corpo.noChao && !corpo.cabo && !corpo.naEscada) {
       const alvo = this.inimigos.find((i) => {
-        if (i.dor > 0 || i.tipo === 'cooler') return false;
+        if (i.dor > 0) return false;
         const r = this.caixaInimigo(i);
         // os pés estavam acima do topo dele no passo anterior
         return cruza(eu, r) && corpo.y - corpo.vy * DT <= r.y0 + 3;
@@ -1137,7 +1137,7 @@ export class Partida {
     }
     for (const i of this.inimigos) {
       // o para-raios só machuca pelo raio
-      if (i.dor === 0 && i.tipo !== 'cooler' && i.tipo !== 'pararaios' && cruza(eu, this.caixaInimigo(i))) this.ferir(dano, i.x);
+      if (i.dor === 0 && i.tipo !== 'pararaios' && cruza(eu, this.caixaInimigo(i))) this.ferir(dano, i.x);
       const arco = this.caixaArco(i);
       if (arco && cruza(eu, arco)) this.ferir(dano, i.x);
     }

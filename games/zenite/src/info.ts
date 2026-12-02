@@ -24,7 +24,7 @@ export const infoPulso = (toque: boolean): ConteudoInfo => ({
   legenda: 'ARMA DE PULSO',
   teclas: toque
     ? [['SEGURE PULSO', 'MIRAR'], ['▲', 'TROCAR ALVO'], ['SOLTE PULSO', 'DISPARAR']]
-    : [['SEGURE C', 'MIRAR'], ['SETA ▲', 'TROCAR ALVO'], ['SOLTE C', 'DISPARAR']],
+    : [['SEGURE C', 'MIRAR'], ['ESPAÇO', 'TROCAR ALVO'], ['SOLTE C', 'DISPARAR']],
   notas: ['DISPARO: -1 ENERGIA.', 'DERRUBAR UM INIMIGO COM QUALQUER', 'ARMA RESTAURA +1 ENERGIA.'],
 });
 
@@ -35,7 +35,7 @@ export const infoControles = (toque: boolean): ConteudoInfo => ({
   legenda: 'AJUDA',
   teclas: toque
     ? [['SETAS', 'ANDAR E ESCADA'], ['PULO', 'PULAR'], ['GOLPE', 'ATACAR']]
-    : [['SETAS', 'ANDAR E ESCADA'], ['ESPAÇO', 'PULAR'], ['X', 'ATACAR']],
+    : [['SETAS', 'ANDAR E ESCADA'], ['SETA ▲', 'PULAR'], ['X', 'ATACAR']],
   notas: ['SEGURE O PULO PARA IR MAIS ALTO.', 'SETA ▼ DESCE DA PLATAFORMA.', toque ? 'PAUSA: BOTÃO DO HUB.' : 'P OU ESC: PAUSA.'],
 });
 
@@ -47,7 +47,7 @@ export const infoRepique = (toque: boolean): ConteudoInfo => ({
   legenda: 'PULO DUPLO',
   teclas: toque
     ? [['PULO', 'PULAR'], ['NO AR', 'PULO DE NOVO']]
-    : [['ESPAÇO', 'PULAR'], ['NO AR', 'ESPAÇO DE NOVO']],
+    : [['SETA ▲', 'PULAR'], ['NO AR', 'SETA ▲ DE NOVO']],
   notas: ['UM PULO EXTRA A CADA SALTO.', 'RECARREGA NO CHÃO E NO GANCHO.', 'PERTO DO GANCHO, AGARRA O CABO.'],
 });
 
@@ -76,7 +76,7 @@ export const infoGancho = (toque: boolean): ConteudoInfo => ({
   legenda: 'CABO-GANCHO',
   teclas: toque
     ? [['PULO NO AR', 'LANÇA O CABO'], ['SETAS', 'BALANÇAR'], ['SOLTE PULO', 'SALTAR']]
-    : [['ESPAÇO NO AR', 'LANÇA O CABO'], ['SETAS', 'BALANÇAR'], ['SOLTE ESPAÇO', 'SALTAR']],
+    : [['SETA ▲ NO AR', 'LANÇA O CABO'], ['SETAS', 'BALANÇAR'], ['SOLTE ▲', 'SALTAR']],
   notas: ['SÓ PERTO DE UM PONTO DE GANCHO.', 'SEGURE O PULO PARA FICAR PRESA.', 'MAIS BALANÇO, SALTO MAIS LONGE.'],
 });
 

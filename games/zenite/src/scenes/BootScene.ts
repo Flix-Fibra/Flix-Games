@@ -84,7 +84,6 @@ export class BootScene extends Phaser.Scene {
     anima('bobina-morre', 'bobina-morre', 10, 0);
     anima('pacote', 'pacote-anda', 8);
     anima('pacote-morre', 'pacote-morre', 12, 0);
-    anima('cooler', 'cooler', 16);
     anima('gaivota', 'gaivota-voa', 10);
     anima('gaivota-morre', 'gaivota-morre', 10, 0);
     anima('pararaios-morre', 'pararaios-morre', 8, 0);
