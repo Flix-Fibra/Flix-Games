@@ -157,9 +157,9 @@ export function criarEscadas(m: Mapa): THREE.Mesh | null {
 
 /** chão de neve onde ficam os trenós */
 export function criarChao(): THREE.Mesh {
-  const ps: Parte[] = [[caixa(900, 60, 120, 320, -744, -20), NEVE]];
+  const ps: Parte[] = [[caixa(2800, 60, 120, 320, -744, -20), NEVE]];
   const rnd = aleat(3);
-  for (let x = -100; x < 760; x += 14 + rnd() * 20) ps.push([bola(6 + rnd() * 6, x, -715, 34 - rnd() * 30, 1.6, 0.5, 1, 6), NEVE]);
+  for (let x = -1080; x < 1720; x += 14 + rnd() * 20) ps.push([bola(6 + rnd() * 6, x, -715, 34 - rnd() * 30, 1.6, 0.5, 1, 6), NEVE]);
   return malha(juntar(ps), matCores, false);
 }
 
@@ -259,7 +259,7 @@ export function criarFundo(tom: number): THREE.Group {
   const g = new THREE.Group();
   const rnd = aleat(11);
   // céu em degradê (não leva neblina nem luz)
-  const ceu = new THREE.PlaneGeometry(1500, 1100, 1, 8);
+  const ceu = new THREE.PlaneGeometry(3000, 1100, 1, 8);
   const topo = new THREE.Color(0x050a1e);
   // o tom da fase só tinge (multiplica): branco não muda nada
   const base = new THREE.Color(0x1a2a62).multiply(new THREE.Color(tom));
@@ -276,7 +276,7 @@ export function criarFundo(tom: number): THREE.Group {
   g.add(mCeu);
 
   const est: number[] = [];
-  for (let i = 0; i < 90; i++) est.push(-150 + rnd() * 940, -20 - rnd() * 420, -650);
+  for (let i = 0; i < 260; i++) est.push(-1080 + rnd() * 2800, -20 - rnd() * 420, -650);
   const geoEst = new THREE.BufferGeometry();
   geoEst.setAttribute('position', new THREE.Float32BufferAttribute(est, 3));
   g.add(new THREE.Points(geoEst, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 2, sizeAttenuation: false, fog: false })));
@@ -292,8 +292,8 @@ export function criarFundo(tom: number): THREE.Group {
     [-460, 1.25],
     [-300, 1],
   ] as const) {
-    let x = -160 + rnd() * 40;
-    while (x < 820) {
+    let x = -1100 + rnd() * 40;
+    while (x < 1740) {
       const w = (60 + rnd() * 50) * esc;
       const h = (70 + rnd() * 90) * esc;
       const cx = x + w / 2;
