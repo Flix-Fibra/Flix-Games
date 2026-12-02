@@ -1,3 +1,6 @@
+import { MinasNativa } from '../minasNativa';
+import { ResendeNativa } from '../resendeNativa';
+import { extensaoDaCorrida, paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { RunnerAudio } from '../audio';
@@ -20,7 +23,7 @@ import {
   criarMelhorias, melhorarItem, danoArma, danoSoco, cargaJet, cargaEnergia, cargaArma, FIRE_COOLDOWN, JETPACK_WARN_MS, SHOT_R, SHOT_SPEED, VIRUS_HIT_R, VIRUS_LOW, VIRUS_R, WAVE_HIT_R,
   addKill, distanceM, custoDeContinuar, scoreOf, circleHitsBox, circlesOverlap, createPlayer, createRun, giveEnergy, giveGun, giveJetpack, hitbox, multiplier, mulberry32, useShot,
   nextPickupGap, nextPickupHeight, nextVirusGap, nextVirusHeight, virusDensityAt, onGround, pickPickupKind, speedAt, stepPlayer, tickRun,
-  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, type Controls, type Melhoria, type PickupKind,
+  encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, ACELERACAO_MANUAL, type Controls, type Melhoria, type PickupKind,
 } from '../logic';
 import {
   BRIDGE, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
@@ -145,9 +148,9 @@ export class PlayScene extends Phaser.Scene {
     this.dedoAcelerador = undefined;
     this.botaoAcelerar?.setVisible(false);
   };
-  private tempoAdiantado = 0;
-  private orla: CenarioPanoramico | CenarioEmVideo | null = null;
-  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo;
+  private resendePreparada?: ResendeNativa;
+  private orla: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa | null = null;
+  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa;
 
   private player = createPlayer();
   private run = createRun();
@@ -212,6 +215,7 @@ export class PlayScene extends Phaser.Scene {
     this.audio = new RunnerAudio(this);
     this.portalVindo = this.portalIndo = null;
     this.orla = null;
+    this.resendePreparada = undefined;
     this.entradaAposChefe = undefined;
     this.helpOpen = false;
     this.overShown = false;
@@ -228,7 +232,6 @@ export class PlayScene extends Phaser.Scene {
     this.seconds = this.stride = this.animT = this.jumpBuffer = this.waveTimer = this.fireTimer = 0;
     this.rota = this.rotaDaUltimaPartidaPerdida ?? new Rota();
     this.soltarAcelerador();
-    this.tempoAdiantado = 0;
     this.bgX = START_OFFSET;
     this.waves = [];
     this.wavePool = [];
@@ -240,7 +243,7 @@ export class PlayScene extends Phaser.Scene {
     this.duckPointers.clear();
     this.nextPickupIn = 500; // o primeiro bônus aparece cedo
     this.nextVirusIn = 900;
-    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
 
     this.cities = [];
     this.towers = [];
@@ -554,10 +557,9 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     this.seconds += dt;
-    const ritmo = speedAt(this.seconds + this.tempoAdiantado);
+    const ritmo = speedAt(this.seconds);
     const speed = this.velocidadeDaCorrida(ritmo);
     if (speed > ritmo) this.acelerouNaFase = true;
-    this.tempoAdiantado += dt * (speed / ritmo - 1);
 
     // controles
     const k = this.keys;
@@ -694,7 +696,7 @@ export class PlayScene extends Phaser.Scene {
           this.orla.exibirEntrada();
         }
         this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET;
-        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng);
+        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
         this.ladoPortal = 'inicio';
         this.positionScenery();
       }
@@ -879,7 +881,9 @@ export class PlayScene extends Phaser.Scene {
     this.state = 'vitoria';
     const chave = this.rota.cenario(this.proximoEstado() / SCENE_REPEAT).key;
     const proxima = chave.slice(4);
-    if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
+    if (proxima === 'mg') this.entradaAposChefe = new MinasNativa(this, true);
+    else if (proxima === 'resende') this.entradaAposChefe = new ResendeNativa(this, true);
+    else if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
     else {
       const uf = estadoPanoramico(chave);
       if (uf) this.entradaAposChefe = new CenarioPanoramico(this, DEPTH.tower, uf, true, this.videosDaRota);
@@ -927,7 +931,7 @@ export class PlayScene extends Phaser.Scene {
 
   private velocidadeDaCorrida(base: number): number {
     const teclado = this.acelerar && (this.keys.d.isDown || this.keys.right.isDown);
-    return teclado || this.dedoAcelerador?.isDown ? base * 2.5 : base;
+    return teclado || this.dedoAcelerador?.isDown ? base * ACELERACAO_MANUAL : base;
   }
 
   private scrollScenery(dx: number, velocidade: number): void {
@@ -937,7 +941,7 @@ export class PlayScene extends Phaser.Scene {
 
   private percursoDaEtapa(etapa: number, uf: Parameters<typeof arquivoPercurso>[0]): string {
     return this.proximoPercurso?.etapa === etapa
-      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds + this.tempoAdiantado));
+      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds));
   }
 
   private prepararTransicao(etapa: number, atual: string, velocidade: number): void {
@@ -946,16 +950,17 @@ export class PlayScene extends Phaser.Scene {
     const seguinte = this.rota.cenario(etapa + 1).key;
     const uf = seguinte.slice(4);
     const arquivos: string[] = [];
+    if (uf === 'resende' && atual === 'mg' && !this.resendePreparada) this.resendePreparada = new ResendeNativa(this, true);
     if (temFilme(atual)) arquivos.push(arquivoPortal(atual, 'fim'));
     this.proximoPercurso = undefined;
     if (temFilme(uf)) {
       arquivos.push(arquivoPortal(uf, 'inicio'));
-      const tempo = this.seconds + this.tempoAdiantado;
+      const tempo = this.seconds;
       const base = speedAt(tempo);
-      // O relógio da dificuldade também avança com D. Projeta o ritmo no portal
+      // Estima o tempo até o portal com a velocidade atual
       // e escolhe uma única edição para toda a fase seguinte.
-      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / base;
-      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? 2.5 : Math.max(1, velocidade / base));
+      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / velocidade;
+      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? ACELERACAO_MANUAL : Math.max(1, velocidade / base));
       const arquivo = arquivoPercurso(uf, ritmo);
       this.proximoPercurso = { etapa: etapa + 1, arquivo };
       arquivos.push(arquivo);
@@ -968,13 +973,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Posiciona as três imagens visíveis e a torre 5G no início de cada uma. */
-  private positionScenery(velocidade = speedAt(this.seconds + this.tempoAdiantado)): void {
+  private positionScenery(velocidade = speedAt(this.seconds)): void {
     const off = Math.floor(this.bgX);
     const first = Math.floor(off / SCENE_W);
     const estado = Math.floor(first / SCENE_REPEAT);
     const key = this.rota.cenario(estado).key;
     const id = key.slice(4);
-    const uf = temFilme(id) ? id : estadoPanoramico(key);
+    const uf = paisagemEmCamadas(id) || temFilme(id) ? id : estadoPanoramico(key);
     if (this.orla && this.orla.estado !== uf) {
       this.orla.destroy();
       this.orla = null;
@@ -983,9 +988,14 @@ export class PlayScene extends Phaser.Scene {
     if (uf) {
       if (!this.orla) {
         for (const layer of [...this.skies, ...this.cities, ...this.towers, ...this.bridges]) layer.setVisible(false);
-        this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
+        if (uf === 'mg') this.orla = new MinasNativa(this);
+        else if (uf === 'resende') {
+          this.orla = this.resendePreparada ?? new ResendeNativa(this);
+          this.resendePreparada = undefined;
+          this.orla.exibirEntrada();
+        } else this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
       }
-      const extensao = SCENE_REPEAT * SCENE_W - START_OFFSET - GAME_W - 80;
+      const extensao = extensaoDaCorrida();
       const deslocamento = this.bgX - estado * SCENE_REPEAT * SCENE_W - START_OFFSET;
       this.prepararTransicao(estado, id, velocidade);
       this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), velocidade / extensao, this.state === 'playing');
@@ -1153,7 +1163,7 @@ export class PlayScene extends Phaser.Scene {
       if ((this.fimDoPercurso() - this.bgX) / speed < chegada + comprimento / velocidadeInimigo + .4) return;
       for (const { h, deslocamento } of grupo) this.spawnVirus(h, frente + deslocamento);
       const respiro = speed * (comprimento / velocidadeInimigo + .85);
-      this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds + this.tempoAdiantado)) * .5;
+      this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds)) * .5;
       this.nextPickupIn = Math.max(this.nextPickupIn, respiro);
       return;
     }
@@ -1169,7 +1179,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.nextVirusIn <= 0) {
       if (this.clearAtSpawn()) {
         this.spawnVirus();
-        this.nextVirusIn = nextVirusGap(this.rng, virusDensityAt(this.seconds + this.tempoAdiantado));
+        this.nextVirusIn = nextVirusGap(this.rng, virusDensityAt(this.seconds));
       } else {
         this.nextVirusIn = 150;
       }

@@ -122,10 +122,11 @@ describe('colisão e sorteio', () => {
   });
   it('velocidade cresce e tem teto', () => {
     expect(speedAt(0)).toBe(235.872);
-    expect(speedAt(45)).toBeCloseTo(235.872 * 1.5, 5);
-    expect(speedAt(90)).toBeCloseTo(235.872 * 2, 5); // 200% aos 1:30
+    expect(speedAt(45)).toBeCloseTo(235.872 * (1 + .36 * .4375), 5);
+    expect(speedAt(90)).toBeCloseTo(235.872 * 1.27, 5);
     expect(speedAt(0)).toBeLessThan(speedAt(10));
-    expect(speedAt(9999)).toBe(SPEED_MAX);
+    expect(speedAt(180)).toBe(SPEED_MAX);
+    expect(speedAt(3600)).toBe(SPEED_MAX);
   });
   it('distância e altura do roteador ficam nas faixas', () => {
     const r = mulberry32(7);
@@ -229,6 +230,16 @@ describe('grupos de inimigos na corrida', () => {
     for (const e of encontros) padroes.set(e.alturas.join('-'), e.alturas);
   }
 
+  it('aumenta a variedade dos comandos após os chefes sem aumentar o número de encontros', () => {
+    for (const chefes of [1, 2, 6]) {
+      for (let i = 0; i < 50; i++) {
+        const grupos = encontrosDaFase(0, 5400, rng, chefes);
+        expect(grupos).toHaveLength(2);
+        expect(grupos.some(g => g.alturas.length === 3)).toBe(true);
+        if (chefes >= 2) expect(grupos.every(g => new Set(g.alturas).size === 2)).toBe(true);
+      }
+    }
+  });
   function atravessar(alturas: readonly number[], speed: number, dt: number, desviar: boolean, ajuste: number) {
     const jogador = createPlayer();
     const velocidade = speed + VIRUS_EXTRA_SPEED;
@@ -253,7 +264,7 @@ describe('grupos de inimigos na corrida', () => {
   it('permite os oito padrões sem itens, com margem de comando nas duas velocidades', () => {
     expect(padroes.size).toBe(8);
     for (const alturas of padroes.values()) {
-      for (const speed of [SPEED_BASE, SPEED_MAX]) {
+      for (const speed of [SPEED_BASE, SPEED_MAX, SPEED_MAX * 1.5]) {
         for (const dt of [1 / 20, 1 / 30, 1 / 60, 1 / 120]) {
           for (const ajuste of [-.035, 0, .035]) {
             expect(atravessar(alturas, speed, dt, true, ajuste), alturas.join(',')).toBe(true);

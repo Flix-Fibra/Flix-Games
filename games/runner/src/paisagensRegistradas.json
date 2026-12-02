@@ -1,0 +1,102 @@
+{
+  "comercial": {
+    "altura": 360,
+    "distancia": 2415.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/comercial-0.webp",
+        "x": 0
+      }
+    ]
+  },
+  "rs": {
+    "altura": 360,
+    "distancia": 2850.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/rs-0.webp",
+        "x": 0
+      },
+      {
+        "arquivo": "img/paisagens/rs-1.webp",
+        "x": 1999
+      }
+    ]
+  },
+  "pr": {
+    "altura": 360,
+    "distancia": 2638.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/pr-0.webp",
+        "x": 0
+      }
+    ]
+  },
+  "pa": {
+    "altura": 360,
+    "distancia": 2638.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/pa-0.webp",
+        "x": 0
+      }
+    ]
+  },
+  "df": {
+    "altura": 360,
+    "distancia": 6014.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/df-0.webp",
+        "x": 0
+      },
+      {
+        "arquivo": "img/paisagens/df-1.webp",
+        "x": 1999
+      }
+    ]
+  },
+  "go": {
+    "altura": 360,
+    "distancia": 6014.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/go-0.webp",
+        "x": 0
+      },
+      {
+        "arquivo": "img/paisagens/go-1.webp",
+        "x": 1999
+      }
+    ]
+  },
+  "ma": {
+    "altura": 360,
+    "distancia": 6014.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/ma-0.webp",
+        "x": 0
+      },
+      {
+        "arquivo": "img/paisagens/ma-1.webp",
+        "x": 1999
+      }
+    ]
+  },
+  "rn": {
+    "altura": 360,
+    "distancia": 6014.0,
+    "partes": [
+      {
+        "arquivo": "img/paisagens/rn-0.webp",
+        "x": 0
+      },
+      {
+        "arquivo": "img/paisagens/rn-1.webp",
+        "x": 1999
+      }
+    ]
+  }
+}

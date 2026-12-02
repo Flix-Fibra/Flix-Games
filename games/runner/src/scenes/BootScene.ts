@@ -1,3 +1,6 @@
+import { carregarMinas } from '../minasNativa';
+import { carregarResende } from '../resendeNativa';
+import { paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubToGame } from '@flix/game-sdk';
 import { makeItemTextures } from '../art';
@@ -47,7 +50,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', desenhar);
     preloadAudio(this);
     for (const [key, file] of IMAGES) this.load.image(key, `img/${file}`);
-    const estaticos = SCENES.filter(s => !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
+    const estaticos = SCENES.filter(s => !paisagemEmCamadas(s.key.slice(4)) && !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
     for (const s of estaticos) {
       this.load.image(s.key, 'img/' + s.file);
       this.load.image(s.key + '_ceu', 'img/' + s.file.replace('.webp', '-ceu.webp'));
@@ -79,6 +82,8 @@ export class BootScene extends Phaser.Scene {
     }
     carregarOrla(this);
     carregarFilmes(this);
+    carregarMinas(this);
+    carregarResende(this);
   }
 
   create(): void {

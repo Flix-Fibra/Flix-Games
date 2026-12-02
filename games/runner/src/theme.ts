@@ -67,6 +67,10 @@ export const SCENE_REPEAT = 4; // 4 trechos por estado (~21 s): o portal ocupa o
 /** Deslocamento inicial do cenário na partida (a torre da primeira emenda começa fora da tela); o menu usa o mesmo. */
 export const START_OFFSET = 250;
 export const SCENE_W = 1620;
+
+export const extensaoDaCorrida = () => SCENE_REPEAT * SCENE_W - START_OFFSET - GAME_W - 80;
+export const paisagemEmCamadas = (id: string): id is 'mg' | 'resende' => id === 'mg' || id === 'resende';
+
 export const SKY_SCROLL = 0.24;
 export const SKY_H = 210;
 

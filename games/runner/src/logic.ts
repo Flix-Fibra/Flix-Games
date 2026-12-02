@@ -17,9 +17,8 @@ export const JETPACK_MAX_DOWN = 380;
 export const JETPACK_CEILING = 330; // altura máxima dos pés
 
 export const SPEED_BASE = 235.872; // 336,96 (versão anterior) -30%
-export const SPEED_DOUBLE_AT = 90; // teste: aos 1:30 de partida a velocidade chega a 200% da inicial
-export const SPEED_RAMP = SPEED_BASE / SPEED_DOUBLE_AT; // ~1,11% da inicial por segundo (antes 0,5%/s)
-export const SPEED_MAX = SPEED_BASE * 2; // para de acelerar nos 200%
+export const SPEED_MAX = SPEED_BASE * 1.36;
+export const ACELERACAO_MANUAL = 1.5;
 
 // personagem 30% menor: caixas de colisão também (de pé 36x87 -> 25x61; abaixada 56x62 -> 39x43)
 export const STAND_HIT = { halfW: 12.6, h: 61 };
@@ -43,7 +42,10 @@ export interface Controls {
 
 export const createPlayer = (): Player => ({ y: 0, vy: 0, ducking: false, jetMs: 0, thrusting: false });
 export const onGround = (p: Player): boolean => p.y <= 0 && p.vy <= 0;
-export const speedAt = (seconds: number): number => Math.min(SPEED_MAX, SPEED_BASE + SPEED_RAMP * seconds);
+export function speedAt(seconds: number): number {
+  const t = Math.max(0, Math.min(1, seconds / 180));
+  return SPEED_BASE + (SPEED_MAX - SPEED_BASE) * t * (2 - t);
+}
 
 /** Liga o jetpack (ou renova o tempo, se já estiver ligado). */
 export function giveJetpack(p: Player, nivel = 0): void {
@@ -259,7 +261,7 @@ export const nextVirusHeight = (rng: () => number): number => {
 
 // Os intervalos são tempos entre os centros dos inimigos ao passar pela Julya.
 // Assim o mesmo comando funciona tanto na largada quanto na velocidade máxima.
-export const VIRUS_EXTRA_SPEED = 254;
+export const VIRUS_EXTRA_SPEED = 96;
 const DUPLAS = [[VIRUS_LOW, VIRUS_LOW], [VIRUS_HIGH, VIRUS_HIGH]] as const;
 const MISTURAS = [
   [VIRUS_LOW, VIRUS_HIGH],
@@ -270,10 +272,14 @@ const MISTURAS = [
   [VIRUS_LOW, VIRUS_HIGH, VIRUS_HIGH],
 ] as const;
 
-export function encontrosDaFase(inicio: number, fim: number, rng: () => number) {
+export function encontrosDaFase(inicio: number, fim: number, rng: () => number, chefesVencidos = 0) {
   const dupla = DUPLAS[Math.floor(rng() * DUPLAS.length)]!;
-  const misto = MISTURAS[Math.floor(rng() * MISTURAS.length)]!;
-  const padroes = rng() < .5 ? [dupla, misto] : [misto, dupla];
+  // Depois do primeiro chefe, o grupo misto exige três leituras. Depois do segundo,
+  // substituímos a dupla por uma sequência curta alternada, nas mesmas duas janelas.
+  const indice = chefesVencidos > 0 ? 2 + Math.floor(rng() * (MISTURAS.length - 2)) : Math.floor(rng() * MISTURAS.length);
+  const misto = MISTURAS[indice]!;
+  const curto = chefesVencidos >= 2 ? MISTURAS[Math.floor(rng() * 2)]! : dupla;
+  const padroes = rng() < .5 ? [curto, misto] : [misto, curto];
   return padroes.map((alturas, i) => ({
     inicio: inicio + (fim - inicio) * ((i === 0 ? .23 : .56) + .07 * rng()),
     alturas,
