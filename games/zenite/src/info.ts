@@ -25,14 +25,16 @@ export const COR_ENERGIA = 0x38e8ff;
 export const COR_HABILIDADE = 0xffd23a;
 
 /** Onda de choque (cubo de ajuda na entrada do Pátio de Bobinas). */
-export const infoOndaDeChoque = (_toque: boolean): ConteudoInfo => ({
+export const infoOndaDeChoque = (toque: boolean): ConteudoInfo => ({
   titulo: 'NOVA HABILIDADE · ONDA DE CHOQUE',
   imagem: 'iara-aerea',
   quadro: 10,
   legenda: 'ONDA DE CHOQUE',
   teclas: [],
-  notas: ['AO PULAR, APERTE ▼ E ATAQUE', 'SIMULTANEAMENTE PARA CAUSAR', 'UMA ONDA DE CHOQUE.', 'A ONDA DE CHOQUE SÓ ESTARÁ',
-    'DISPONÍVEL QUANDO A BARRA', 'AMARELA DE HABILIDADE ESTIVER', 'CHEIA.'],
+  notas: [...(toque
+    ? ['AO PULAR, APERTE ▼ E ATAQUE', 'SIMULTANEAMENTE PARA CAUSAR', 'UMA ONDA DE CHOQUE.']
+    : ['AO PULAR, APERTE S (OU ▼)', 'E ATAQUE SIMULTANEAMENTE PARA', 'CAUSAR UMA ONDA DE CHOQUE.']),
+  'A ONDA DE CHOQUE SÓ ESTARÁ', 'DISPONÍVEL QUANDO A BARRA', 'AMARELA DE HABILIDADE ESTIVER', 'CHEIA.'],
   barraHud: true,
 });
 
@@ -221,7 +223,8 @@ export function abrirInfo(cena: Phaser.Scene, info: ConteudoInfo, toque: boolean
   const animacoes = [
     cena.tweens.add({ targets: painel, scaleY: 1, alpha: 1, duration: 220, ease: 'Cubic.easeOut' }),
     cena.tweens.add({ targets: varredura, y: ay + 50, duration: 1400, repeat: -1, ease: 'Linear' }),
-    cena.tweens.add({ targets: arma, y: ay - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+    // a figura flutua, menos na onda de choque (a Iara parada na pose do impacto, com a barra embaixo)
+    ...(info.barraHud ? [] : [cena.tweens.add({ targets: arma, y: ay - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })]),
     cena.tweens.add({ targets: brilho, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
     cena.tweens.add({ targets: [botao, rotulo], alpha: 0.55, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
   ];

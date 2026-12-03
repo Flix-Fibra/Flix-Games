@@ -114,7 +114,7 @@ export const ROOMS: RoomDef[] = [
       '#                            #',
       '#           E                #',
       '#                            #',
-      'D  I  S           E       H  #',
+      'D  I  S   E   E   E   E   H  #',
       '##########################H  #',
       '#                         H  #',
       '#                         H  #',
@@ -124,10 +124,11 @@ export const ROOMS: RoomDef[] = [
       '#                         H  #',
       'D                         H  #',
       '##########        ############',
-      '##########        ############',
+      '##########  E  E  ############',
       '##############################',
     ],
-    enemies: ['drone', 'faisca', 'drone'],
+    // 3 faíscas a mais em cima e 2 no buraco do andar de baixo (03/12/2026)
+    enemies: ['drone', 'faisca', 'faisca', 'faisca', 'faisca', 'drone', 'faisca', 'faisca'],
   },
   {
     id: 'F1-5',
