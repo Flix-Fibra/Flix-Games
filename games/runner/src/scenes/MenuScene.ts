@@ -4,11 +4,9 @@ import { abrirGuia, botaoGuia } from '../guia';
 import { abrirLoja } from '../loja';
 import { carregarChefesVencidos } from '../chefesVencidos';
 import { acessarCarteira, criarCarteira } from '../economia';
-import { SPEED_BASE } from '../logic';
 import { iniciarTrilha } from '../audio';
 import { criarBotaoMusica } from '../botaoMusica';
-import { prepararPrimeiroVideo, type EntradaDaPartida } from '../preparacaoDeVideos';
-import { capaComercial, arquivoPercurso } from '../cenarioEmVideo';
+import { CenarioInfinito } from '../cenarioInfinito';
 import { GAME_H, GAME_W } from '../theme';
 
 const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita começar sem querer depois de perder)
@@ -16,7 +14,6 @@ const ACCEPT_AFTER_MS = 350; // ignora o toque/tecla logo que a tela abre (evita
 export class MenuScene extends Phaser.Scene {
   private openedAt = 0;
   private starting = false;
-  private entrada?: EntradaDaPartida;
   private guia?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -26,9 +23,8 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     void carregarChefesVencidos(); // o guia mostra os chefes vencidos em qualquer aparelho
     this.starting = false;
-    this.entrada = prepararPrimeiroVideo(this.scene.get('Play'), arquivoPercurso('comercial', SPEED_BASE));
     this.openedAt = this.time.now;
-    capaComercial(this);
+    const fundo = new CenarioInfinito(this, 'comercial', 0);
     this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x000814, 0.5);
 
     // personagem à direita, abaixo do logo, no meio da altura da tela
@@ -101,8 +97,7 @@ export class MenuScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off('hub-restart', onRestart);
       kb.off('keydown', teclado);
-      this.entrada?.primeiroVideo?.clip.destroy();
-      this.entrada = undefined;
+      fundo.destroy();
     });
   }
 
@@ -113,8 +108,6 @@ export class MenuScene extends Phaser.Scene {
     try { this.registry.set('carteira', (await acessarCarteira()).carteira); }
     catch { this.registry.set('carteira', criarCarteira()); }
     if (!this.sys.isActive()) return;
-    const entrada = this.entrada;
-    this.entrada = undefined;
-    this.scene.start('Play', entrada);
+    this.scene.start('Play');
   }
 }

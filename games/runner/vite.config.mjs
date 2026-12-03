@@ -15,6 +15,8 @@ export default defineConfig(({ command }) => {
       if (!item.isFile()) continue;
       const arquivo = join(item.parentPath, item.name);
       const chave = relative(publicos, arquivo).split(sep).join('/');
+      // Os percursos antigos permanecem como fontes de arte no repositório.
+      if (/^img\/(cenarios|paisagens|pistas|minas-hd|resende-hd)\//.test(chave)) continue;
       versoes[chave] = sha256(readFileSync(arquivo));
     }
   }
