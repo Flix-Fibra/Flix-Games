@@ -40,7 +40,7 @@ export class PlayScene extends Phaser.Scene {
   private teclas!: Record<string, Phaser.Input.Keyboard.Key>;
   private cenario!: Phaser.GameObjects.Container;
   /** desenho dos blocos de piso (linha:coluna), para a onda de choque levantar: objeto e o y original */
-  private piso = new Map<string, { o: Phaser.GameObjects.Components.Transform; y: number }[]>();
+  private piso = new Map<string, { o: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle; y: number }[]>();
   private heroina!: Sprite;
   private inimigos = new Map<number, Sprite>();
   private chefe: Sprite | null = null;
@@ -105,7 +105,7 @@ export class PlayScene extends Phaser.Scene {
     this.hud = this.add.graphics().setDepth(80);
     this.nomeSala = hudText(this, LARGURA_TELA - 4, 3, '', 0.5).setOrigin(1, 0).setDepth(81).setTint(0xf6e7c1);
     this.aviso = hudText(this, LARGURA_TELA / 2, 50, '', 1).setOrigin(0.5, 0).setDepth(81).setTint(0x9ff4ff);
-    this.textoAntenas = hudText(this, 4, 22, '', 0.5).setDepth(81).setTint(0xf6e7c1);
+    this.textoAntenas = hudText(this, 4, 28, '', 0.5).setDepth(81).setTint(0xf6e7c1);
     this.raiosImg = [];
     this.pausaTexto = hudText(this, LARGURA_TELA / 2, 120, 'PAUSA', 2).setOrigin(0.5).setDepth(95).setVisible(false);
     this.toque = new Toque(this, this.registry.get('toque') as boolean);
@@ -219,7 +219,7 @@ export class PlayScene extends Phaser.Scene {
         }
         // bloco de piso (com ar em cima): guarda tudo o que o desenha, para a onda de choque levantar junto
         const topo = !solido(s, col, lin - 1);
-        const partes: Phaser.GameObjects.Components.Transform[] = [bloco];
+        const partes: (Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle)[] = [bloco];
         if (lin > 0 && topo) partes.push(add(this.add.image(x, y, `borda${f}`, col % 4).setOrigin(0).setScale(0.5)));
         if (col > 0 && !solido(s, col - 1, lin)) partes.push(add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
         if (col < s.width - 1 && !solido(s, col + 1, lin)) partes.push(add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
@@ -517,13 +517,34 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- desenho ----------
 
-  /** Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado e volta ao lugar. */
+  /**
+   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado, em brasa (degradê de amarelo,
+   * laranja e vermelho, tremulando como fogo), e volta ao lugar com a cor normal.
+   */
   private desenharOndas(): void {
+    const ondas = this.jogo.ondas;
     for (const [chave, partes] of this.piso) {
       const [lin, col] = chave.split(':').map(Number) as [number, number];
-      const alto = this.jogo.ondas.some((o) => o.lin === lin && blocoLevantado(o, col));
-      for (const p of partes) p.o.y = alto ? p.y - ONDA.altura : p.y;
+      const alto = ondas.length > 0 && ondas.some((o) => o.lin === lin && blocoLevantado(o, col));
+      const chama = (this.jogo.passos + col * 3) % 12 < 6;
+      const [cima, meio, baixo] = chama ? [0xfff05a, 0xff9a1f, 0xe8321e] : [0xffd23a, 0xff7a12, 0xc81e14];
+      for (const p of partes) {
+        p.o.y = alto ? p.y - ONDA.altura : p.y;
+        if (p.o instanceof Phaser.GameObjects.Image) {
+          if (alto) p.o.setTint(cima, cima, baixo, baixo);
+          else if (p.o.isTinted) p.o.clearTint();
+        } else if (alto) p.o.setFillStyle(meio, 1);
+        else p.o.setFillStyle(0x6f8fae, 0.8);
+      }
     }
+  }
+
+  /** O chefe em pé num bloco levantado sobe junto com o chão (só isso: a onda não o fere). */
+  private subidaDoChefe(): number {
+    const b = this.jogo.chefe;
+    if (!b) return 0;
+    const alto = this.jogo.ondas.some((o) => Math.abs(b.y - o.lin * T) <= 2 && blocoLevantado(o, Math.floor(b.x / T)));
+    return alto ? ONDA.altura : 0;
   }
 
   private desenhar(): void {
@@ -647,6 +668,8 @@ export class PlayScene extends Phaser.Scene {
     }
     this.desenharInimigos(j.inimigos);
     this.desenharChefe();
+    const subida = this.subidaDoChefe();
+    if (subida && this.chefe) this.chefe.y -= subida;
     this.desenharHud();
     const naFase4 = j.sala.id.startsWith('F4') && j.sala.id < 'F4-6';
     this.textoAntenas.setVisible(naFase4).setText(`ANTENAS ${j.antenas.size}/${ANTENAS}`);
@@ -900,13 +923,21 @@ export class PlayScene extends Phaser.Scene {
     const j = this.jogo;
     const energia = j.temPulso || j.energia > 0;
     const g = this.hud.clear();
-    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, 8 + Math.max(j.hpMax, energia ? ENERGIA_MAX : 0) * 8, energia ? 18 : 11);
+    // embaixo da vida e da energia, a barra de recarga da onda de choque (7 s)
+    const yOnda = energia ? 20 : 13;
+    const largura = 8 + Math.max(j.hpMax, ENERGIA_MAX) * 8;
+    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, largura, yOnda + 4);
     for (let i = 0; i < j.hpMax; i++) g.fillStyle(i < j.hp ? 0xff4d5e : 0x3a2430, 1).fillRect(6 + i * 8, 4, 6, 7);
     if (energia) {
       // a barra tem sempre a mesma largura: com a energia dobrada (fragmento), cada ponto ocupa metade
       const passo = (ENERGIA_MAX * 8) / j.energiaMax;
       for (let i = 0; i < j.energiaMax; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * passo, 13, passo - 2, 5);
     }
+    const cheia = j.cargaOnda >= ONDA.recarga;
+    const total = ENERGIA_MAX * 8 - 2;
+    g.fillStyle(0x2a1408, 1).fillRect(6, yOnda, total, 3);
+    g.fillStyle(cheia ? (j.passos % 30 < 15 ? 0xffd23a : 0xff7a12) : 0xc8501e, 1)
+      .fillRect(6, yOnda, Math.round((total * j.cargaOnda) / ONDA.recarga), 3);
     if (j.temAlternador) {
       const x = 10 + Math.max(j.hpMax, ENERGIA_MAX) * 8;
       g.fillStyle(0x04070f, 0.65).fillRect(x - 2, 2, 14, 18);

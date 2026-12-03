@@ -334,31 +334,65 @@ describe('partida', () => {
       expect(o.esq + o.dir).toBeGreaterThan(0);
     });
 
-    it('cada bloco sobe em sequência, do mais perto para o mais longe, e desce logo depois', () => {
+    it('cada bloco sobe em sequência, do mais perto para o mais longe, fica 1 s levantado e desce', () => {
       const o = { col: 10, lin: 5, esq: 8, dir: 8, t: 0, atingidos: new Set<number>() };
       const levantados = (t: number) => { o.t = t; return [6, 8, 10, 12, 14].filter((c) => blocoLevantado(o, c)); };
+      expect(ONDA.subida).toBe(60);
       expect(levantados(0)).toEqual([10]);
-      expect(levantados(2)).toEqual([8, 12]);
-      expect(levantados(4)).toEqual([6, 14]);
-      expect(levantados(6)).toEqual([]);
+      expect(levantados(2)).toEqual([8, 10, 12]);
+      expect(levantados(4)).toEqual([6, 8, 10, 12, 14]);
+      expect(levantados(61)).toEqual([6, 8, 12, 14]);
+      expect(levantados(65)).toEqual([]);
       o.t = 0;
       expect(blocoLevantado(o, 19)).toBe(false); // além do alcance
     });
 
-    it('tira 2 de quem está no chão dentro do alcance; quem está no ar ou longe não apanha', () => {
+    it('arremessa 10 px para cima quem está no chão dentro do alcance; ao cair, é derrotado', () => {
       const j = new Partida();
       bater(j);
       const o = j.ondas[0]!;
-      const longe = Math.max(o.esq, o.dir) >= 3 ? (o.dir >= 3 ? 1 : -1) : 0;
-      expect(longe).not.toBe(0);
-      const perto = colocar(j, o.col + longe * 3);
-      const noAr = colocar(j, o.col + longe * 2, 20);
-      const fora = colocar(j, o.col + longe * (Math.floor(ONDA.alcance / T) + 3));
-      rodar(j, 30);
-      expect(perto.hp).toBe(5 - ONDA.dano);
-      expect(noAr.hp).toBe(5);
-      expect(fora.hp).toBe(5);
-      expect(j.ondas).toHaveLength(0);
+      const lado = o.dir >= 3 ? 1 : -1;
+      expect(lado > 0 ? o.dir : o.esq).toBeGreaterThanOrEqual(3);
+      const perto = colocar(j, o.col + lado * 3);
+      const noAr = colocar(j, o.col + lado * 2, 20);
+      const fora = colocar(j, o.col + lado * (Math.floor(ONDA.alcance / T) + 3));
+      rodar(j, 4);
+      expect(perto.arremesso).toBeDefined();
+      let maisAlto = perto.y;
+      for (let n = 0; n < ONDA.voo && j.inimigos.includes(perto); n++) {
+        j.passo(PARADO);
+        maisAlto = Math.min(maisAlto, perto.y);
+      }
+      expect(o.lin * T - maisAlto).toBeCloseTo(ONDA.arremesso, 0);
+      expect(j.inimigos).not.toContain(perto);
+      expect(j.inimigos).toContain(fora);
+      expect(noAr.arremesso).toBeUndefined();
+    });
+
+    it('o chefe não se fere com a onda', () => {
+      const j = new Partida();
+      bater(j);
+      const o = j.ondas[0]!;
+      const chefe = { tipo: 'transformador', x: (o.col + 0.5) * T, y: o.lin * T, lado: 1, hp: 12, estado: 'aberto', t: 0, dor: 0,
+        de: { x: 0, y: 0 }, para: { x: 0, y: 0 }, saltos: 0 } as const;
+      j.chefe = { ...chefe, de: { x: 0, y: 0 }, para: { x: 0, y: 0 } };
+      rodar(j, 10);
+      expect(j.chefe.hp).toBe(12);
+    });
+
+    it('depois de usada, a onda só volta quando a barra recarrega (7 s)', () => {
+      const j = new Partida();
+      expect(j.cargaOnda).toBe(ONDA.recarga);
+      bater(j);
+      expect(j.ondas).toHaveLength(1);
+      expect(j.cargaOnda).toBeLessThanOrEqual(1); // zerou na batida (o passo já conta 1)
+      rodar(j, 80);
+      bater(j);
+      expect(j.ondas).toHaveLength(0); // ainda recarregando: vira o mergulho comum
+      rodar(j, ONDA.recarga);
+      expect(j.cargaOnda).toBe(ONDA.recarga);
+      bater(j);
+      expect(j.ondas).toHaveLength(1);
     });
 
     it('mergulho só com baixo (sem golpe) continua sem onda', () => {

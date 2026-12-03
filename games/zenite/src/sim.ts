@@ -25,11 +25,12 @@ export const PREPARO_MERGULHO = 4;
 const RECUPERA_MERGULHO = 12;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /**
- * Onda de choque (pedido de 03/12/2026): pulo + baixo + golpe faz a Iara bater com força no chão. A onda corre pelo
- * piso para os dois lados até 5 × a altura dela; cada bloco sobe 4 px por um instante e desce, do mais perto para o
- * mais longe, e quem está em cima do bloco levantado leva 2 de dano. `passosPorBloco` e `subida` em passos de 1/60 s.
+ * Onda de choque (pedidos de 03/12/2026): pulo + baixo + golpe faz a Iara bater com força no chão. A onda corre pelo
+ * piso para os dois lados até 5 × a altura dela; cada bloco sobe 4 px por 1 s (em brasa) e desce, do mais perto para
+ * o mais longe. Inimigo em pé num bloco levantado é arremessado 10 px para cima, cai e é derrotado; o chefe só sobe
+ * junto com o chão (não se fere). Forte demais para usar sempre: recarrega em 7 s. Tempos em passos de 1/60 s.
  */
-export const ONDA = { alcance: 5 * ALTURA, passosPorBloco: 1, subida: 2, altura: 4, dano: 2 };
+export const ONDA = { alcance: 5 * ALTURA, passosPorBloco: 1, subida: 60, altura: 4, arremesso: 10, voo: 24, recarga: 7 * 60 };
 export interface OndaDeChoque {
   /** coluna e linha (do mapa) do bloco onde ela bateu */
   col: number;
@@ -38,7 +39,7 @@ export interface OndaDeChoque {
   esq: number;
   dir: number;
   t: number;
-  /** quem já apanhou desta onda (id do inimigo; CHEFE para o chefe) */
+  /** inimigos que esta onda já pegou (id) */
   atingidos: Set<number>;
 }
 /** O bloco `col` da onda está levantado neste passo? */
@@ -153,6 +154,8 @@ export interface Inimigo {
   desvio?: { n: number; dx: number; dy: number };
   /** desvios seguidos (passado o limite ela não escapa) */
   seguidos?: number;
+  /** arremessado pela onda de choque: passos de voo e de onde saiu; ao voltar ao chão, é derrotado */
+  arremesso?: { t: number; y0: number };
   /** Polarizado: cor dele (só apanha de quem está na mesma cor) */
   cor?: Polaridade;
   /** Eco: andou neste passo (para a animação) */
@@ -263,6 +266,8 @@ export class Partida {
   /** o mergulho teve golpe junto (pulo + baixo + golpe): ao bater no chão solta a onda de choque */
   private mergulhoForte = false;
   ondas: OndaDeChoque[] = [];
+  /** recarga da onda de choque, em passos (cheia = ONDA.recarga: a onda está disponível) */
+  cargaOnda = ONDA.recarga;
   private golpeReservado = false;
   private comboAte = -1;
   lancando = 0;
@@ -546,7 +551,7 @@ export class Partida {
       this.mergulho = 'impacto';
       this.golpe = 0;
       this.eventos.push({ tipo: 'impacto-solo', x: corpo.x, y: corpo.y });
-      if (this.mergulhoForte) this.soltarOnda();
+      if (this.mergulhoForte && this.cargaOnda >= ONDA.recarga) this.soltarOnda();
       this.mergulhoForte = false;
     } else if (r.pousou) {
       this.eventos.push({ tipo: 'pouso', x: corpo.x, y: corpo.y });
@@ -576,7 +581,18 @@ export class Partida {
   }
 
   private passoInimigos(): void {
-    for (const i of this.inimigos) {
+    for (const i of [...this.inimigos]) {
+      if (i.arremesso) {
+        // sobe 10 px e cai de volta no mesmo lugar; ao tocar o chão, é derrotado
+        const a = i.arremesso;
+        a.t++;
+        i.y = a.y0 - ONDA.arremesso * Math.sin((Math.PI * Math.min(a.t, ONDA.voo)) / ONDA.voo);
+        if (a.t >= ONDA.voo) {
+          i.y = a.y0;
+          this.ferirInimigo(i, i.hp, true);
+        }
+        continue;
+      }
       i.t++;
       if (i.dor > 0) {
         i.dor--;
@@ -1114,23 +1130,26 @@ export class Partida {
     while (esq < blocos && piso(col - esq - 1)) esq++;
     while (dir < blocos && piso(col + dir + 1)) dir++;
     this.ondas.push({ col, lin, esq, dir, t: 0, atingidos: new Set() });
+    this.cargaOnda = 0;
     this.eventos.push({ tipo: 'onda-de-choque', x, y });
   }
 
-  /** Quem está em pé sobre um bloco levantado leva o dano da onda (uma vez por onda). A Iara, não. */
+  /** Quem está em pé sobre um bloco levantado é arremessado (uma vez por onda). A Iara e o chefe, não. */
   private passoOndas(): void {
+    if (this.cargaOnda < ONDA.recarga) this.cargaOnda++;
     for (const o of this.ondas) {
       const topo = o.lin * T;
-      const emCima = (x: number, y: number) => Math.abs(y - topo) <= 2 && blocoLevantado(o, Math.floor(x / T));
-      for (const i of [...this.inimigos]) {
-        if (o.atingidos.has(i.id) || !emCima(i.x, i.y)) continue;
+      for (const i of this.inimigos) {
+        if (o.atingidos.has(i.id) || i.arremesso || Math.abs(i.y - topo) > 2 || !blocoLevantado(o, Math.floor(i.x / T))) continue;
         o.atingidos.add(i.id);
-        this.ferirInimigo(i, ONDA.dano);
-      }
-      const b = this.chefe;
-      if (b && b.estado !== 'morto' && !o.atingidos.has(CHEFE) && emCima(b.x, b.y)) {
-        o.atingidos.add(CHEFE);
-        this.ferirChefe(ONDA.dano);
+        // o Polarizado só apanha de quem está na mesma cor que ele
+        if (i.tipo === 'polarizado' && i.cor !== this.polaridade) {
+          this.eventos.push({ tipo: 'bloqueado', x: i.x, y: i.y - 14 });
+          continue;
+        }
+        i.arremesso = { t: 0, y0: i.y };
+        i.dor = ONDA.voo + 1; // no ar, não machuca nem é alvo
+        this.eventos.push({ tipo: 'acerto', x: i.x, y: i.y - 8 });
       }
       o.t++;
     }
@@ -1182,9 +1201,9 @@ export class Partida {
     }
   }
 
-  private ferirInimigo(i: Inimigo, dano: number): void {
-    // o Polarizado só apanha de quem está na mesma cor que ele
-    if (i.tipo === 'polarizado' && i.cor !== this.polaridade) {
+  private ferirInimigo(i: Inimigo, dano: number, semCor = false): void {
+    // o Polarizado só apanha de quem está na mesma cor que ele (a onda já conferiu a cor ao arremessar)
+    if (!semCor && i.tipo === 'polarizado' && i.cor !== this.polaridade) {
       this.eventos.push({ tipo: 'bloqueado', x: i.x, y: i.y - 14 });
       return;
     }
