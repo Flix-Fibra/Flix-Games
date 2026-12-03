@@ -26,11 +26,11 @@ const RECUPERA_MERGULHO = 12;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /**
  * Onda de choque (pedidos de 03/12/2026): pulo + baixo + golpe faz a Iara bater com força no chão. A onda corre pelo
- * piso para os dois lados até 5 × a altura dela; cada bloco sobe 4 px por 1 s (em brasa) e desce, do mais perto para
- * o mais longe. Inimigo em pé num bloco levantado é arremessado 10 px para cima, cai e é derrotado; o chefe só sobe
+ * piso para os dois lados até 6,25 × a altura dela (5 × + 25%); cada bloco sobe 4 px por 1 s e desce, do mais perto
+ * para o mais longe. Ao subir, o bloco fica na cor do fogo na hora; depois de descer, esfria aos poucos (0,4 s). Inimigo em pé num bloco levantado é arremessado 10 px para cima, cai e é derrotado; o chefe só sobe
  * junto com o chão (não se fere). Forte demais para usar sempre: recarrega em 7 s. Tempos em passos de 1/60 s.
  */
-export const ONDA = { alcance: 5 * ALTURA, passosPorBloco: 1, subida: 60, altura: 4, arremesso: 10, voo: 24, recarga: 7 * 60 };
+export const ONDA = { alcance: 6.25 * ALTURA, passosPorBloco: 1, subida: 60, esfria: 24, altura: 4, arremesso: 10, voo: 24, recarga: 7 * 60 };
 export interface OndaDeChoque {
   /** coluna e linha (do mapa) do bloco onde ela bateu */
   col: number;
@@ -48,6 +48,14 @@ export const blocoLevantado = (o: OndaDeChoque, col: number): boolean => {
   if (col < o.col - o.esq || col > o.col + o.dir) return false;
   const inicio = d * ONDA.passosPorBloco;
   return o.t >= inicio && o.t < inicio + ONDA.subida;
+};
+/** Quanto o bloco `col` está em brasa: 1 enquanto levantado; depois de descer, cai até 0 em ONDA.esfria passos. */
+export const calorDoBloco = (o: OndaDeChoque, col: number): number => {
+  if (col < o.col - o.esq || col > o.col + o.dir) return 0;
+  const desce = Math.abs(col - o.col) * ONDA.passosPorBloco + ONDA.subida;
+  if (blocoLevantado(o, col)) return 1;
+  if (o.t < desce) return 0;
+  return Math.max(0, 1 - (o.t - desce) / ONDA.esfria);
 };
 /** quique depois de pisar num inimigo (px/s para cima) */
 export const PISAO = 230;
@@ -1153,7 +1161,7 @@ export class Partida {
       }
       o.t++;
     }
-    const fim = Math.ceil(ONDA.alcance / T) * ONDA.passosPorBloco + ONDA.subida;
+    const fim = Math.ceil(ONDA.alcance / T) * ONDA.passosPorBloco + ONDA.subida + ONDA.esfria;
     this.ondas = this.ondas.filter((o) => o.t <= fim);
   }
 

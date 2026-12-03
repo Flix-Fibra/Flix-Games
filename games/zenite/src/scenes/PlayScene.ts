@@ -2,7 +2,10 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
-import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, RAIO, blocoLevantado, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, RAIO, blocoLevantado, calorDoBloco, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+
+/** cor do bloco em brasa na onda de choque (a textura de pedra multiplicada por ela fica cor de fogo) */
+const FOGO = 0xff6a1a;
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
@@ -518,23 +521,29 @@ export class PlayScene extends Phaser.Scene {
   // ---------- desenho ----------
 
   /**
-   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado, em brasa (degradê de amarelo,
-   * laranja e vermelho, tremulando como fogo), e volta ao lugar com a cor normal.
+   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado. Ao subir, fica na cor do fogo na
+   * hora (os mais perto do centro primeiro); depois de descer, volta aos poucos à cor original.
    */
   private desenharOndas(): void {
     const ondas = this.jogo.ondas;
+    const mistura = (a: number, b: number, k: number) => {
+      const c = (d: number) => Math.round(((a >> d) & 255) + (((b >> d) & 255) - ((a >> d) & 255)) * k);
+      return (c(16) << 16) | (c(8) << 8) | c(0);
+    };
     for (const [chave, partes] of this.piso) {
       const [lin, col] = chave.split(':').map(Number) as [number, number];
-      const alto = ondas.length > 0 && ondas.some((o) => o.lin === lin && blocoLevantado(o, col));
-      const chama = (this.jogo.passos + col * 3) % 12 < 6;
-      const [cima, meio, baixo] = chama ? [0xfff05a, 0xff9a1f, 0xe8321e] : [0xffd23a, 0xff7a12, 0xc81e14];
+      let alto = false, calor = 0;
+      for (const o of ondas) {
+        if (o.lin !== lin) continue;
+        alto ||= blocoLevantado(o, col);
+        calor = Math.max(calor, calorDoBloco(o, col));
+      }
       for (const p of partes) {
         p.o.y = alto ? p.y - ONDA.altura : p.y;
         if (p.o instanceof Phaser.GameObjects.Image) {
-          if (alto) p.o.setTint(cima, cima, baixo, baixo);
+          if (calor > 0) p.o.setTint(mistura(0xffffff, FOGO, calor));
           else if (p.o.isTinted) p.o.clearTint();
-        } else if (alto) p.o.setFillStyle(meio, 1);
-        else p.o.setFillStyle(0x6f8fae, 0.8);
+        } else p.o.setFillStyle(mistura(0x6f8fae, FOGO, calor), 0.8 + 0.2 * calor);
       }
     }
   }

@@ -4,7 +4,7 @@ import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
   soprarVento, ventoAgora, DASH_PASSOS, naPolaridade, type Polaridade,
 } from './logic';
-import { ALCANCE_FAISCA, ANTENAS, CHEFE, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, ONDA, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, blocoLevantado, etapaRuido } from './sim';
+import { ALCANCE_FAISCA, ANTENAS, CHEFE, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, ONDA, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, blocoLevantado, calorDoBloco, etapaRuido } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -343,8 +343,17 @@ describe('partida', () => {
       expect(levantados(4)).toEqual([6, 8, 10, 12, 14]);
       expect(levantados(61)).toEqual([6, 8, 12, 14]);
       expect(levantados(65)).toEqual([]);
+      // ao subir, em brasa na hora; depois de descer, esfria aos poucos
+      o.t = 1;
+      expect(calorDoBloco(o, 10)).toBe(1);
+      expect(calorDoBloco(o, 12)).toBe(0);
+      o.t = 60 + ONDA.esfria / 2;
+      expect(calorDoBloco(o, 10)).toBeCloseTo(0.5, 1);
+      o.t = 60 + ONDA.esfria;
+      expect(calorDoBloco(o, 10)).toBe(0);
       o.t = 0;
       expect(blocoLevantado(o, 19)).toBe(false); // além do alcance
+      expect(ONDA.alcance).toBeCloseTo(5 * 28 * 1.25);
     });
 
     it('arremessa 10 px para cima quem está no chão dentro do alcance; ao cair, é derrotado', () => {
