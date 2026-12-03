@@ -138,7 +138,8 @@ export function Inicio({ jogos, perfil, onFavoritar, onVerRanking, onJogar, onCr
   };
 
   if (aberto) {
-    return <DetalheJogo jogo={aberto} perfil={perfil} onJogar={jogarEste} onFavoritar={onFavoritar} onVoltar={() => setAberto(null)} onAvaliado={onAvaliado} />;
+    return <DetalheJogo jogo={aberto} perfil={perfil} onJogar={jogarEste} onFavoritar={onFavoritar} onVoltar={() => setAberto(null)} onAvaliado={onAvaliado}
+      lista={jogos} onTrocar={setAberto} />;
   }
 
   return (

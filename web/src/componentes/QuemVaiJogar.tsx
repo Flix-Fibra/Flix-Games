@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { iniciais, limparApelido, limparNome, validarApelido, validarNome } from '../dados/apelido';
 import type { AlteracaoPerfil, NovoPerfil, Perfil } from '../dados/tipos';
 import { Lapis } from './Icones';
@@ -97,6 +98,36 @@ export function QuemVaiJogar({ perfis, maxPerfis: MAX_PERFIS, cores, atualId, on
       )}
       {!formulario && <p className="gx-quem-nota">Até {MAX_PERFIS} perfis por conta Flix. Cada perfil tem nickname, ranking, progresso e conquistas próprios.</p>}
     </section>
+  );
+}
+
+/**
+ * "Editar perfil" aberto pela página Perfil (menu do topo): o mesmo formulário de "Gerenciar perfis", já no perfil
+ * que está jogando, na mesma tela cheia. Excluir continua só em "Gerenciar perfis".
+ */
+export function EditarPerfil({ perfil, perfis, cores, onSalvar, onFechar }: {
+  perfil: Perfil;
+  perfis: Perfil[];
+  cores: string[];
+  onSalvar: (dados: AlteracaoPerfil) => Promise<void>;
+  onFechar: () => void;
+}) {
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
+    window.addEventListener('keydown', esc);
+    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', esc); };
+  }, [onFechar]);
+  // Portal no <body>: dentro da página Perfil, um elemento acima cria outro contexto de posição e a tela não cobria tudo
+  return createPortal(
+    <section className="gx-quem com-formulario" role="dialog" aria-modal="true" aria-labelledby="editar-titulo">
+      <img className="gx-quem-logo" src="/logo-flix-chapada.png" alt="Flix" width={218} height={84} />
+      <h1 id="editar-titulo">Editar perfil</h1>
+      <p className="gx-quem-sub">Nickname, nome e cor de {perfil.apelido}.</p>
+      <FormPerfil key={perfil.id} perfis={perfis} cores={cores} perfil={perfil} botao="Salvar"
+        onCancelar={onFechar} onEnviar={async (d) => { await onSalvar(d); onFechar(); }} />
+    </section>,
+    document.body,
   );
 }
 

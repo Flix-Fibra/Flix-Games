@@ -10,9 +10,14 @@ export const FLAP_VY = -760;
 export const MAX_FALL = 1150;
 export const FLOOR_Y = GAME_H - 24;
 
+/**
+ * Velocidade: começa em 420 px/s e sobe 5 px/s a cada par passado, até o teto de 580 px/s (no 32º par).
+ * O teto fica abaixo de 600 px/s porque, até 600, um jogador automático simples passou 150 pares em 40 de 40 partidas
+ * (vão mínimo e desvio máximo entre vãos); a 650, já falhava em parte delas. Acima disso, ficaria injusto.
+ */
 export const SPEED_START = 420;
-export const SPEED_MAX = 420;
-export const SPEED_STEP = 0; // por par de obstáculos passado
+export const SPEED_MAX = 580;
+export const SPEED_STEP = 5; // por par de obstáculos passado
 export const SPACING = 723; // distância horizontal entre dois pares
 export const FIRST_X = 980; // posição do primeiro par quando a partida começa
 export const GAP_START = 358;

@@ -3,7 +3,7 @@
  * A cena só desenha este estado e toca sons conforme os eventos de cada passo.
  */
 import {
-  ALTURA, DT, GRAVIDADE, LARGURA, SEM_ENTRADA, T, chegada, comAtalho, marcas, moverX, moverY, naPorta, novoCorpo,
+  ALTURA, DT, GRAVIDADE, LARGURA, QUEDA_MAX, SEM_ENTRADA, T, chegada, comAtalho, marcas, moverX, moverY, naPorta, novoCorpo,
   passoCorpo, portas, sala, solido, faseRelogio, noRelogio, soprar, ventos, semRachadas, rachadaEm, soprarVento, naPolaridade,
   type Polaridade,
   type Corpo, type Entrada, type Porta,
@@ -20,6 +20,9 @@ export const PULSO_VEL = 280;
 export const GOLPE_PREPARO = 6;
 export const GOLPE_ATIVO = 7;
 export const GOLPE_TOTAL = 27;
+const FOLGA_COMBO = 8;
+export const PREPARO_MERGULHO = 4;
+const RECUPERA_MERGULHO = 12;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /** quique depois de pisar num inimigo (px/s para cima) */
 export const PISAO = 230;
@@ -184,6 +187,7 @@ export type Evento =
   | { tipo: 'esquiva'; x: number; y: number }
   /** a heroína tentou passar ou bater numa parede rachada sem ter o Impulso */
   | { tipo: 'parede-trancada'; x: number; y: number }
+  | { tipo: 'impacto-solo'; x: number; y: number }
   | { tipo: 'ajuda' }
   /** o jogador atacou o chefe 1 algumas vezes fora da hora em que ele se fere */
   | { tipo: 'chefe-protegido' }
@@ -227,6 +231,11 @@ export class Partida {
   private faixas: ReturnType<typeof ventos> = [];
   /** -1 = sem golpe; senão, passo atual do golpe */
   golpe = -1;
+  /** 0 para o ataque aéreo ou de escada, 1–3 para a sequência no chão. */
+  etapaGolpe = 0;
+  mergulho: 'queda' | 'impacto' | null = null;
+  private golpeReservado = false;
+  private comboAte = -1;
   lancando = 0;
   /** segurando a mira (a heroína fica parada) */
   mirando = false;
@@ -288,6 +297,8 @@ export class Partida {
     this.corpo.noChao = true;
     this.chao = { x, y };
     this.golpe = -1;
+    this.mergulho = null;
+    this.limparCombo();
     this.lancando = this.recuo = 0;
     this.mirando = false;
     this.alvo = null;
@@ -364,8 +375,16 @@ export class Partida {
   }
 
   caixaGolpe(): Retangulo | null {
-    if (this.golpe < GOLPE_PREPARO || this.golpe >= GOLPE_PREPARO + GOLPE_ATIVO) return null;
     const { x, y, lado } = this.corpo;
+    if (this.mergulho === 'queda') {
+      if (this.golpe < PREPARO_MERGULHO) return null;
+      const ponta = x + lado * 6;
+      return { x0: ponta - 9, x1: ponta + 9, y0: y - 13, y1: y + 2 };
+    }
+    if (this.mergulho === 'impacto') {
+      return this.golpe <= 3 ? { x0: x - 18, x1: x + 18, y0: y - 10, y1: y } : null;
+    }
+    if (this.golpe < GOLPE_PREPARO || this.golpe >= GOLPE_PREPARO + GOLPE_ATIVO) return null;
     return { x0: lado > 0 ? x : x - ALCANCE, x1: lado > 0 ? x + ALCANCE : x, y0: y - 24, y1: y - 3 };
   }
 
@@ -392,8 +411,28 @@ export class Partida {
     return this.eventos;
   }
 
+  private limparCombo(): void {
+    this.etapaGolpe = 0;
+    this.golpeReservado = false;
+    this.comboAte = -1;
+  }
+
+  private iniciarGolpe(etapa: number): void {
+    this.golpe = 0;
+    this.etapaGolpe = etapa;
+    this.golpeReservado = false;
+    this.comboAte = -1;
+    this.atingidos.clear();
+    this.eventos.push({ tipo: 'golpe', x: this.corpo.x, y: this.corpo.y });
+  }
+
   private passoHeroina(c: Controles): void {
     const corpo = this.corpo;
+    const noChao = corpo.noChao && !corpo.naEscada;
+    if (!noChao) this.limparCombo();
+    if (this.golpe >= GOLPE_PREPARO && c.golpeApertado && this.etapaGolpe > 0 && this.etapaGolpe < 3) {
+      this.golpeReservado = true;
+    }
     if (this.invencivel > 0) this.invencivel--;
     const parada = this.recuo > 0;
     let e: Entrada = { ...c, impulso: c.impulsoApertado };
@@ -402,7 +441,20 @@ export class Partida {
       e = SEM_ENTRADA;
     }
     const livre = this.golpe < 0 && this.lancando === 0 && !parada && !corpo.cabo;
-    if (this.mirando && !c.miraSegurada) {
+    const noAr = !corpo.noChao && !corpo.naEscada && !corpo.cabo;
+    const saltoComGolpe = noChao && c.puloApertado && !parada && !this.mirando &&
+      ((livre && c.golpeApertado) || (this.etapaGolpe === 1 && this.golpe >= 0 && this.golpe < GOLPE_PREPARO));
+    if (noAr && c.baixo && (corpo.pulando || c.golpeApertado) && !this.mergulho &&
+        !parada && !this.mirando && this.lancando === 0 && corpo.dash === 0) {
+      this.iniciarGolpe(0);
+      this.mergulho = 'queda';
+      corpo.pulando = false;
+      corpo.impulso = corpo.buffer = 0;
+      corpo.vy = 0;
+    } else if (saltoComGolpe) {
+      if (this.golpe < 0) this.iniciarGolpe(0);
+      else this.limparCombo();
+    } else if (this.mirando && !c.miraSegurada) {
       // soltou a mira: dispara no alvo escolhido
       this.mirando = false;
       this.disparar();
@@ -410,13 +462,14 @@ export class Partida {
       if (c.trocaApertada) this.trocarAlvo();
     } else if (livre) {
       if (c.golpeApertado) {
-        this.golpe = 0;
-        this.atingidos.clear();
-        this.eventos.push({ tipo: 'golpe', x: corpo.x, y: corpo.y });
+        const proxima = this.passos <= this.comboAte ? this.etapaGolpe + 1 : 1;
+        this.iniciarGolpe(noChao ? proxima : 0);
       } else if (c.miraSegurada && this.temPulso) {
+        this.limparCombo();
         this.mirando = true;
         this.alvo = null;
       } else if (c.pulsoApertado && this.temPulso) {
+        this.limparCombo();
         this.alvo = null;
         this.disparar();
       }
@@ -430,7 +483,8 @@ export class Partida {
     if (this.mirando) e = SEM_ENTRADA;
     // golpe no chão ou na escada prende o lugar; no ar o movimento continua
     const preso = (this.golpe >= 0 || this.lancando > 0) && (corpo.noChao || corpo.naEscada);
-    if (preso) e = { ...SEM_ENTRADA };
+    if ((preso && !saltoComGolpe) || this.mergulho) e = SEM_ENTRADA;
+    if (this.mergulho === 'queda' && this.golpe >= PREPARO_MERGULHO) corpo.vy = QUEDA_MAX;
     const lado = corpo.lado;
     // atacando no ar não lança o cabo
     const r = passoCorpo(this.sala, corpo, e, {
@@ -452,8 +506,27 @@ export class Partida {
     if (this.golpe >= 0) corpo.lado = lado;
     if (parada && !corpo.naEscada) moverX(this.sala, corpo, -corpo.lado * 80 * DT);
     if (r.pulou) this.eventos.push({ tipo: 'pulo', x: corpo.x, y: corpo.y });
-    if (r.pousou) this.eventos.push({ tipo: 'pouso', x: corpo.x, y: corpo.y });
-    if (this.golpe >= 0 && ++this.golpe >= GOLPE_TOTAL) this.golpe = -1;
+    if (this.mergulho === 'queda' && corpo.noChao) {
+      this.mergulho = 'impacto';
+      this.golpe = 0;
+      this.eventos.push({ tipo: 'impacto-solo', x: corpo.x, y: corpo.y });
+    } else if (r.pousou) {
+      this.eventos.push({ tipo: 'pouso', x: corpo.x, y: corpo.y });
+      if (this.etapaGolpe === 0 && !this.mergulho) this.golpe = -1;
+    }
+    if (this.golpe >= 0) this.golpe++;
+    if (this.mergulho === 'impacto' && this.golpe >= RECUPERA_MERGULHO) {
+      this.mergulho = null;
+      this.golpe = -1;
+    } else if (!this.mergulho && this.golpe >= GOLPE_TOTAL) {
+      if (this.golpeReservado && corpo.noChao && !corpo.naEscada) {
+        this.iniciarGolpe(this.etapaGolpe + 1);
+      } else {
+        this.golpe = -1;
+        if (this.etapaGolpe === 1 || this.etapaGolpe === 2) this.comboAte = this.passos + FOLGA_COMBO;
+        else this.limparCombo();
+      }
+    }
     if (this.lancando > 0) this.lancando--;
 
     // último chão firme (para voltar depois de pisar no fio)
@@ -1135,7 +1208,7 @@ export class Partida {
     const dano = danoDa(this.sala.id);
     // pisão: caindo em cima de um inimigo pequeno, ele leva dano e ela quica (sem se machucar)
     const corpo = this.corpo;
-    if (corpo.vy > 0 && !corpo.noChao && !corpo.cabo && !corpo.naEscada) {
+    if (!this.mergulho && corpo.vy > 0 && !corpo.noChao && !corpo.cabo && !corpo.naEscada) {
       const alvo = this.inimigos.find((i) => {
         if (i.dor > 0) return false;
         const r = this.caixaInimigo(i);
@@ -1283,6 +1356,8 @@ export class Partida {
     this.hp = Math.max(0, this.hp - dano);
     this.invencivel = 60;
     this.golpe = -1;
+    this.mergulho = null;
+    this.limparCombo();
     this.mirando = false;
     this.eventos.push({ tipo: 'dano', x: this.corpo.x, y: this.corpo.y });
     if (this.hp === 0) {

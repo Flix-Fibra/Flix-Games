@@ -62,7 +62,8 @@ describe('vãos', () => {
   it('o vão fecha com a pontuação até o mínimo, e a velocidade sobe até o teto', () => {
     expect(gapFor(0)).toBe(GAP_START);
     expect(gapFor(1000)).toBe(GAP_MIN);
-    expect(speedFor(1000)).toBe(SPEED_MAX);
+    expect(speedFor(1)).toBeGreaterThan(speedFor(0)); // acelera a cada par passado...
+    expect(speedFor(1000)).toBe(SPEED_MAX); // ...até o teto
   });
 });
 

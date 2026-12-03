@@ -54,6 +54,12 @@ sudo docker compose -p flix-games -f /opt/flix-games/app/compose.producao.yaml -
 
 ## Deploy com um comando (o caminho normal)
 
+**Antes de publicar, as Novidades.** Toda melhoria que o jogador percebe (jogo novo, cenário, fases, modo, mudança de
+jogabilidade, mudança visível no portal) precisa estar em `web/src/dados/novidades.ts`, de preferência no mesmo
+commit ou PR da melhoria. Para ver o que vai ao ar, compare a `Principal` com o último deploy:
+`ssh flix-226 tail -1 /var/log/flix-games-deploy.log` mostra o commit, e `git log <commit>..origin/Principal` lista
+o que entra. Se faltar novidade, acrescente antes de rodar o deploy. Regra completa no `CLAUDE.md` da raiz.
+
 ```bash
 ssh flix-226 sudo /usr/local/sbin/deploy-flix-games            # publica a Principal do GitHub
 ssh flix-226 sudo /usr/local/sbin/deploy-flix-games --voltar   # volta para a versão anterior

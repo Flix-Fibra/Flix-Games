@@ -2,6 +2,9 @@
  * Novidades do Início (card "Novidades", o primeiro da fileira). Fonte única: este arquivo, atualizado pela equipe
  * a cada entrega que o jogador percebe (jogo novo no catálogo, mudança visível na plataforma).
  *
+ * REGRA DO PROJETO (03/12/2026): toda melhoria que o jogador percebe entra aqui no mesmo commit ou PR da melhoria,
+ * antes do deploy. Quem publica confere se o que vai ao ar já tem novidade. Detalhes no CLAUDE.md da raiz.
+ *
  * Regras:
  * - mais recente primeiro; `data` no formato AAAA-MM-DD;
  * - texto para o cliente: o que ele ganha, sem detalhe técnico;
@@ -32,6 +35,47 @@ export interface Novidade {
 }
 
 export const NOVIDADES: Novidade[] = [
+  {
+    data: '2026-12-03',
+    tipo: 'plataforma',
+    titulo: 'Passe de jogo em jogo',
+    texto: 'Na página de cada jogo, as setas dos lados levam ao jogo anterior e ao próximo, sem precisar voltar para a lista.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'plataforma',
+    titulo: 'Editar perfil e avatar pela aba Perfil',
+    texto: 'Na aba Perfil, os botões Editar perfil e Editar avatar abrem direto a troca de nickname, nome e cor e o editor do seu personagem.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'conteudo',
+    jogoId: 'g02',
+    titulo: 'Voo cada vez mais rápido',
+    texto: 'O avião acelera a cada obstáculo que você passa, até chegar à velocidade máxima. Quanto mais longe, maior o desafio.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'plataforma',
+    titulo: 'Seu recorde em qualquer aparelho',
+    texto: 'O recorde que aparece dentro dos jogos agora fica guardado na sua conta: não zera mais quando você abre o jogo de novo e vale em qualquer aparelho.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'conteudo',
+    jogoId: 'g01',
+    titulo: 'Moedas, loja e paisagens do Brasil',
+    texto: 'Junte moedas nas corridas e troque por equipamentos na loja; as moedas ficam guardadas na sua conta. As fases agora duram um minuto e atravessam paisagens de várias regiões do Brasil.',
+  },
+  {
+    data: '2026-12-02',
+    tipo: 'conteudo',
+    jogoId: 'g07',
+    titulo: 'Cada fase conta no ranking',
+    texto: 'Cada fase concluída já soma pontos no ranking, sem precisar chegar ao topo da torre.',
+  },
+  { data: '2026-12-01', tipo: 'jogo', jogoId: 'g08', titulo: 'Sleigh Stack chegou' },
+  { data: '2026-12-01', tipo: 'jogo', jogoId: 'g07', titulo: 'Zênite chegou' },
   {
     data: '2026-11-30',
     tipo: 'conteudo',

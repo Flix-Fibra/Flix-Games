@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
-import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
@@ -98,7 +98,7 @@ export class PlayScene extends Phaser.Scene {
     this.nucleo = null;
     this.repique = 0;
     this.cenario = this.add.container(0, 0);
-    this.heroina = this.add.sprite(0, 0, 'iara-parada').setOrigin(0.5, 1).setScale(0.5).setDepth(20);
+    this.heroina = this.add.sprite(0, 0, 'iara-combate', 0).setOrigin(0.5, 1).setScale(0.5).setDepth(20);
     this.efeitos = this.add.graphics().setDepth(30);
     this.hud = this.add.graphics().setDepth(80);
     this.nomeSala = hudText(this, LARGURA_TELA - 4, 3, '', 0.5).setOrigin(1, 0).setDepth(81).setTint(0xf6e7c1);
@@ -384,6 +384,7 @@ export class PlayScene extends Phaser.Scene {
     som.tocar(e.tipo);
     if (e.tipo === 'sala') this.montarSala();
     else if (e.tipo === 'pouso') this.efeito('fx-poeira', e.x, e.y - 5);
+    else if (e.tipo === 'impacto-solo') this.efeito('fx-impacto', e.x, e.y - 4);
     else if (e.tipo === 'pisao') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'acerto') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'bloqueado') this.efeito('fx-brilho', e.x, e.y, 0.35);
@@ -522,12 +523,15 @@ export class PlayScene extends Phaser.Scene {
     if (j.morta > 0) {
       if (h.anims.currentAnim?.key !== 'morte' || h.texture.key !== 'iara-dano') h.play('morte');
     } else if (j.recuo > 0) quadro('iara-dano', 0);
+    else if (j.mergulho === 'queda') quadro('iara-aerea', j.golpe < PREPARO_MERGULHO ? 8 : 9);
+    else if (j.mergulho === 'impacto') quadro('iara-aerea', j.golpe <= 5 ? 10 : 11);
     else if (j.golpe >= 0) {
       const ativo = j.golpe >= GOLPE_PREPARO && j.golpe < GOLPE_PREPARO + GOLPE_ATIVO;
-      if (c.noChao) {
-        const f = j.golpe < GOLPE_PREPARO ? (j.golpe < 3 ? 0 : 1) : ativo ? 2 : j.golpe < 20 ? 3 : 4;
-        quadro('iara-golpe', f);
-      } else quadro('iara-golpe-ar', j.golpe < GOLPE_PREPARO ? 0 : ativo ? 1 : 2);
+      if (j.etapaGolpe > 0) {
+        const f = j.golpe < GOLPE_PREPARO ? (j.golpe < 3 ? 0 : 1) : ativo ? 2 : 3;
+        quadro('iara-combate', 12 + (j.etapaGolpe - 1) * 4 + f);
+      } else if (c.naEscada) quadro('iara-golpe-ar', j.golpe < GOLPE_PREPARO ? 0 : ativo ? 1 : 2);
+      else quadro('iara-aerea', j.golpe < 3 ? 4 : j.golpe < GOLPE_PREPARO ? 5 : ativo ? 6 : 7);
     } else if (j.lancando > 0) quadro('iara-pulso', j.lancando > 12 ? 1 : 2);
     else if (c.dash > 0) quadro('iara-pulo', 2);
     else if (c.cabo) quadro('iara-gancho', c.cabo.ang * c.lado < 0 ? 0 : 1);
@@ -536,7 +540,7 @@ export class PlayScene extends Phaser.Scene {
       h.play('escada', true);
       if (this.subindo) h.anims.resume();
       else h.anims.pause();
-    } else if (!c.noChao) quadro('iara-pulo', c.vy < -120 ? 1 : c.vy < 80 ? 2 : 3);
+    } else if (!c.noChao) quadro('iara-aerea', c.vy < -225 ? 0 : c.vy < -75 ? 1 : c.vy < 80 ? 2 : 3);
     else if (c.vx !== 0) h.play('corrida', true);
     else h.play('parada', true);
     h.setAlpha(j.invencivel > 0 && j.morta === 0 && j.passos % 8 < 4 ? 0.35 : 1);
