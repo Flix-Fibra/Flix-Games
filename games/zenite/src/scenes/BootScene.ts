@@ -20,6 +20,8 @@ export class BootScene extends Phaser.Scene {
     for (const [nome, q] of Object.entries(art)) {
       this.load.spritesheet(nome, `img/${nome}.png`, { frameWidth: q.w, frameHeight: q.h });
     }
+    this.load.spritesheet('iara-combate', 'img/iara-combate.png', { frameWidth: 160, frameHeight: 88 });
+    this.load.spritesheet('iara-aerea', 'img/iara-aerea.png', { frameWidth: 160, frameHeight: 88 });
     for (const nome of PECAS) this.load.image(nome, `img/${nome}.png`);
     this.load.image('fundo', 'img/fundo.jpg');
     this.load.image('fundo2', 'img/fundo2.jpg');
@@ -63,7 +65,7 @@ export class BootScene extends Phaser.Scene {
     g.generateTexture('item-alternador', 28, 28);
     g.destroy();
 
-    const anima = (key: string, folha: keyof typeof art, taxa: number, repetir = -1, quadros?: number[]) => {
+    const anima = (key: string, folha: keyof typeof art | 'iara-combate', taxa: number, repetir = -1, quadros?: number[]) => {
       this.anims.create({
         key,
         frames: this.anims.generateFrameNumbers(folha, quadros ? { frames: quadros } : {}),
@@ -71,8 +73,8 @@ export class BootScene extends Phaser.Scene {
         repeat: repetir,
       });
     };
-    anima('parada', 'iara-parada', 3);
-    anima('corrida', 'iara-corrida', 14);
+    anima('parada', 'iara-combate', 3, -1, [0, 1, 2, 3]);
+    anima('corrida', 'iara-combate', 14, -1, [4, 5, 6, 7, 8, 9, 10, 11]);
     anima('escada', 'iara-escada', 8);
     anima('morte', 'iara-dano', 8, 0, [1, 2, 3, 4, 5, 6]);
     anima('faisca', 'faisca-anda', 9);

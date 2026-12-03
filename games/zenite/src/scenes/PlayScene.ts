@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
-import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, RAIO, blocoLevantado, calorDoBloco, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoAlternador, infoControles, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
+import { COR_HABILIDADE, abrirInfo, infoAlternador, infoControles, infoOndaDeChoque, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -39,6 +40,8 @@ export class PlayScene extends Phaser.Scene {
   private toque!: Toque;
   private teclas!: Record<string, Phaser.Input.Keyboard.Key>;
   private cenario!: Phaser.GameObjects.Container;
+  /** desenho dos blocos de piso (linha:coluna), para a onda de choque levantar: objeto e o y original */
+  private piso = new Map<string, { o: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle; y: number }[]>();
   private heroina!: Sprite;
   private inimigos = new Map<number, Sprite>();
   private chefe: Sprite | null = null;
@@ -98,12 +101,12 @@ export class PlayScene extends Phaser.Scene {
     this.nucleo = null;
     this.repique = 0;
     this.cenario = this.add.container(0, 0);
-    this.heroina = this.add.sprite(0, 0, 'iara-parada').setOrigin(0.5, 1).setScale(0.5).setDepth(20);
+    this.heroina = this.add.sprite(0, 0, 'iara-combate', 0).setOrigin(0.5, 1).setScale(0.5).setDepth(20);
     this.efeitos = this.add.graphics().setDepth(30);
     this.hud = this.add.graphics().setDepth(80);
     this.nomeSala = hudText(this, LARGURA_TELA - 4, 3, '', 0.5).setOrigin(1, 0).setDepth(81).setTint(0xf6e7c1);
     this.aviso = hudText(this, LARGURA_TELA / 2, 50, '', 1).setOrigin(0.5, 0).setDepth(81).setTint(0x9ff4ff);
-    this.textoAntenas = hudText(this, 4, 22, '', 0.5).setDepth(81).setTint(0xf6e7c1);
+    this.textoAntenas = hudText(this, 4, 28, '', 0.5).setDepth(81).setTint(0xf6e7c1);
     this.raiosImg = [];
     this.pausaTexto = hudText(this, LARGURA_TELA / 2, 120, 'PAUSA', 2).setOrigin(0.5).setDepth(95).setVisible(false);
     this.toque = new Toque(this, this.registry.get('toque') as boolean);
@@ -138,7 +141,7 @@ export class PlayScene extends Phaser.Scene {
     if (q.has('debug') && q.has('info')) {
       const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
         pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles, alternador: infoAlternador,
-        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho,
+        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho, onda: infoOndaDeChoque,
       };
       this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
     }
@@ -166,6 +169,7 @@ export class PlayScene extends Phaser.Scene {
   private montarSala(): void {
     const s = this.jogo.base;
     this.cenario.removeAll(true);
+    this.piso.clear();
     this.nucleo?.destroy();
     this.nucleo = null;
     this.nucleoBrilho?.destroy();
@@ -214,10 +218,18 @@ export class PlayScene extends Phaser.Scene {
           bloco.setTint(0x6d7a90);
           continue;
         }
-        if (lin > 0 && !solido(s, col, lin - 1)) add(this.add.image(x, y, `borda${f}`, col % 4).setOrigin(0).setScale(0.5));
-        if (col > 0 && !solido(s, col - 1, lin)) add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0));
-        if (col < s.width - 1 && !solido(s, col + 1, lin)) add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0));
-        if (lin < s.height - 1 && !solido(s, col, lin + 1)) add(this.add.rectangle(x, y + T - 1, T, 1, 0x6f8fae, 0.8).setOrigin(0));
+        // bloco de piso (com ar em cima): guarda tudo o que o desenha, para a onda de choque levantar junto
+        const topo = !solido(s, col, lin - 1);
+        const partes: (Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle)[] = [bloco];
+        if (lin > 0 && topo) partes.push(add(this.add.image(x, y, `borda${f}`, col % 4).setOrigin(0).setScale(0.5)));
+        if (col > 0 && !solido(s, col - 1, lin)) partes.push(add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
+        if (col < s.width - 1 && !solido(s, col + 1, lin)) partes.push(add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
+        if (lin < s.height - 1 && !solido(s, col, lin + 1)) partes.push(add(this.add.rectangle(x, y + T - 1, T, 1, 0x6f8fae, 0.8).setOrigin(0)));
+        if (topo) {
+          // véu branco por cima do bloco: a onda de choque acende o bloco em branco (alfa = quanto está aceso)
+          partes.push(add(this.add.rectangle(x, y, T, T, 0xffffff, 1).setOrigin(0).setAlpha(0)));
+          this.piso.set(`${lin}:${col}`, partes.map((o) => ({ o, y: o.y })));
+        }
       }
     }
 
@@ -384,6 +396,7 @@ export class PlayScene extends Phaser.Scene {
     som.tocar(e.tipo);
     if (e.tipo === 'sala') this.montarSala();
     else if (e.tipo === 'pouso') this.efeito('fx-poeira', e.x, e.y - 5);
+    else if (e.tipo === 'impacto-solo') this.efeito('fx-impacto', e.x, e.y - 4);
     else if (e.tipo === 'pisao') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'acerto') this.efeito('fx-impacto', e.x, e.y);
     else if (e.tipo === 'bloqueado') this.efeito('fx-brilho', e.x, e.y, 0.35);
@@ -454,7 +467,9 @@ export class PlayScene extends Phaser.Scene {
     } else if (e.tipo === 'impulso') this.efeito('fx-pulso', this.jogo.corpo.x - this.jogo.corpo.lado * 10, this.jogo.corpo.y - 14, 0.5);
     else if (e.tipo === 'abismo') this.cameras.main.shake(220, 0.008);
     else if (e.tipo === 'esquiva') this.efeito('fx-poeira', e.x, e.y, 0.5);
-    else if (e.tipo === 'ajuda') this.abrirInfo(infoControles);
+    // cada cubo de ajuda explica uma coisa: no Pátio de Bobinas, a onda de choque; nos outros, os controles
+    else if (e.tipo === 'ajuda') this.abrirInfo(this.jogo.sala.id === 'F1-2' ? infoOndaDeChoque : infoControles);
+    else if (e.tipo === 'chefe-protegido') this.mostrarAviso('AGUARDE O TRANSFORMADOR CAIR PARA ATACAR', 3000);
     else if (e.tipo === 'antena') {
       this.mostrarAviso(`ANTENA REALINHADA ${this.jogo.antenas.size}/${ANTENAS}`, 2000);
       this.efeito('fx-pulso', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.8);
@@ -508,8 +523,36 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- desenho ----------
 
+  /**
+   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado. Ao subir, fica branco na hora (os
+   * mais perto do centro primeiro); depois de descer, volta aos poucos à cor original. O branco é o véu (último item).
+   */
+  private desenharOndas(): void {
+    const ondas = this.jogo.ondas;
+    for (const [chave, partes] of this.piso) {
+      const [lin, col] = chave.split(':').map(Number) as [number, number];
+      let alto = false, aceso = 0;
+      for (const o of ondas) {
+        if (o.lin !== lin) continue;
+        alto ||= blocoLevantado(o, col);
+        aceso = Math.max(aceso, calorDoBloco(o, col));
+      }
+      for (const p of partes) p.o.y = alto ? p.y - ONDA.altura : p.y;
+      partes[partes.length - 1]!.o.setAlpha(aceso);
+    }
+  }
+
+  /** O chefe em pé num bloco levantado sobe junto com o chão (só isso: a onda não o fere). */
+  private subidaDoChefe(): number {
+    const b = this.jogo.chefe;
+    if (!b) return 0;
+    const alto = this.jogo.ondas.some((o) => Math.abs(b.y - o.lin * T) <= 2 && blocoLevantado(o, Math.floor(b.x / T)));
+    return alto ? ONDA.altura : 0;
+  }
+
   private desenhar(): void {
     const j = this.jogo;
+    this.desenharOndas();
     const c = j.corpo;
     const { ox, oy } = this;
     const h = this.heroina;
@@ -521,12 +564,16 @@ export class PlayScene extends Phaser.Scene {
     if (j.morta > 0) {
       if (h.anims.currentAnim?.key !== 'morte' || h.texture.key !== 'iara-dano') h.play('morte');
     } else if (j.recuo > 0) quadro('iara-dano', 0);
+    else if (j.mergulho === 'queda') quadro('iara-aerea', j.golpe < PREPARO_MERGULHO ? 8 : 9);
+    // com a onda de choque, fica travada na pose do impacto (caiu com força) até a recuperação
+    else if (j.mergulho === 'impacto') quadro('iara-aerea', j.impactoForte || j.golpe <= 5 ? 10 : 11);
     else if (j.golpe >= 0) {
       const ativo = j.golpe >= GOLPE_PREPARO && j.golpe < GOLPE_PREPARO + GOLPE_ATIVO;
-      if (c.noChao) {
-        const f = j.golpe < GOLPE_PREPARO ? (j.golpe < 3 ? 0 : 1) : ativo ? 2 : j.golpe < 20 ? 3 : 4;
-        quadro('iara-golpe', f);
-      } else quadro('iara-golpe-ar', j.golpe < GOLPE_PREPARO ? 0 : ativo ? 1 : 2);
+      if (j.etapaGolpe > 0) {
+        const f = j.golpe < GOLPE_PREPARO ? (j.golpe < 3 ? 0 : 1) : ativo ? 2 : 3;
+        quadro('iara-combate', 12 + (j.etapaGolpe - 1) * 4 + f);
+      } else if (c.naEscada) quadro('iara-golpe-ar', j.golpe < GOLPE_PREPARO ? 0 : ativo ? 1 : 2);
+      else quadro('iara-aerea', j.golpe < 3 ? 4 : j.golpe < GOLPE_PREPARO ? 5 : ativo ? 6 : 7);
     } else if (j.lancando > 0) quadro('iara-pulso', j.lancando > 12 ? 1 : 2);
     else if (c.dash > 0) quadro('iara-pulo', 2);
     else if (c.cabo) quadro('iara-gancho', c.cabo.ang * c.lado < 0 ? 0 : 1);
@@ -535,7 +582,7 @@ export class PlayScene extends Phaser.Scene {
       h.play('escada', true);
       if (this.subindo) h.anims.resume();
       else h.anims.pause();
-    } else if (!c.noChao) quadro('iara-pulo', c.vy < -120 ? 1 : c.vy < 80 ? 2 : 3);
+    } else if (!c.noChao) quadro('iara-aerea', c.vy < -225 ? 0 : c.vy < -75 ? 1 : c.vy < 80 ? 2 : 3);
     else if (c.vx !== 0) h.play('corrida', true);
     else h.play('parada', true);
     h.setAlpha(j.invencivel > 0 && j.morta === 0 && j.passos % 8 < 4 ? 0.35 : 1);
@@ -625,6 +672,8 @@ export class PlayScene extends Phaser.Scene {
     }
     this.desenharInimigos(j.inimigos);
     this.desenharChefe();
+    const subida = this.subidaDoChefe();
+    if (subida && this.chefe) this.chefe.y -= subida;
     this.desenharHud();
     const naFase4 = j.sala.id.startsWith('F4') && j.sala.id < 'F4-6';
     this.textoAntenas.setVisible(naFase4).setText(`ANTENAS ${j.antenas.size}/${ANTENAS}`);
@@ -878,13 +927,22 @@ export class PlayScene extends Phaser.Scene {
     const j = this.jogo;
     const energia = j.temPulso || j.energia > 0;
     const g = this.hud.clear();
-    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, 8 + Math.max(j.hpMax, energia ? ENERGIA_MAX : 0) * 8, energia ? 18 : 11);
+    // embaixo da vida e da energia, a barra de recarga da onda de choque (7 s)
+    const yOnda = energia ? 20 : 13;
+    const largura = 8 + Math.max(j.hpMax, ENERGIA_MAX) * 8;
+    g.fillStyle(0x04070f, 0.65).fillRect(2, 2, largura, yOnda + 4);
     for (let i = 0; i < j.hpMax; i++) g.fillStyle(i < j.hp ? 0xff4d5e : 0x3a2430, 1).fillRect(6 + i * 8, 4, 6, 7);
     if (energia) {
       // a barra tem sempre a mesma largura: com a energia dobrada (fragmento), cada ponto ocupa metade
       const passo = (ENERGIA_MAX * 8) / j.energiaMax;
       for (let i = 0; i < j.energiaMax; i++) g.fillStyle(i < j.energia ? 0x38e8ff : 0x16303c, 1).fillRect(6 + i * passo, 13, passo - 2, 5);
     }
+    const cheia = j.cargaOnda >= ONDA.recarga;
+    const total = ENERGIA_MAX * 8 - 2;
+    g.fillStyle(0x2a2408, 1).fillRect(6, yOnda, total, 3);
+    // barra amarela de habilidade: cheia, pisca clara (a onda está disponível); recarregando, mais escura
+    g.fillStyle(cheia ? (j.passos % 30 < 15 ? COR_HABILIDADE : 0xfff08a) : 0xb08a1c, 1)
+      .fillRect(6, yOnda, Math.round((total * j.cargaOnda) / ONDA.recarga), 3);
     if (j.temAlternador) {
       const x = 10 + Math.max(j.hpMax, ENERGIA_MAX) * 8;
       g.fillStyle(0x04070f, 0.65).fillRect(x - 2, 2, 14, 18);

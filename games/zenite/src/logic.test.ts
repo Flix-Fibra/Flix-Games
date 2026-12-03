@@ -4,7 +4,7 @@ import {
   SEM_ENTRADA, T, cabe, chegada, comAtalho, faseRelogio, noRelogio, soprar, ventos, marcas, naPorta, novoCorpo, passoCorpo, portas, sala, type Corpo, type Entrada,
   soprarVento, ventoAgora, DASH_PASSOS, naPolaridade, type Polaridade,
 } from './logic';
-import { ALCANCE_FAISCA, ANTENAS, CHEFE, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, etapaRuido } from './sim';
+import { ALCANCE_FAISCA, ANTENAS, CHEFE, CHEFE_HP, ECO, ENERGIA_MAX, GAVIAO, MURO, NUCLEO, ONDA, PARADO, PULSO_VEL, Partida, RAIO, RUIDO, blocoLevantado, calorDoBloco, etapaRuido } from './sim';
 
 /** Salta a partir do chão de uma sala vazia e mede altura e distância. */
 function medirPulo(segurar: number) {
@@ -241,6 +241,209 @@ describe('partida', () => {
     expect(j.pontos).toBe(100);
   });
 
+  it('encadeia três comandos no chão e volta à estocada após o terceiro', () => {
+    const j = new Partida();
+    const apertar = () => j.passo({ ...PARADO, golpeApertado: true });
+    apertar();
+    for (const etapa of [1, 2]) {
+      expect(j.etapaGolpe).toBe(etapa);
+      rodar(j, 8 - j.golpe);
+      expect(j.golpe).toBe(8);
+      apertar();
+      rodar(j, 18);
+    }
+    expect(j.etapaGolpe).toBe(3);
+    rodar(j, 9);
+    apertar();
+    rodar(j, 18);
+    expect(j.golpe).toBe(-1);
+    apertar();
+    expect(j.etapaGolpe).toBe(1);
+  });
+
+  it('aceita um toque logo após a recuperação e reinicia a sequência após uma pausa', () => {
+    const j = new Partida();
+    const apertar = () => j.passo({ ...PARADO, golpeApertado: true });
+    apertar();
+    rodar(j, 29);
+    expect(j.golpe).toBe(-1);
+    apertar();
+    expect(j.etapaGolpe).toBe(2);
+    rodar(j, 40);
+    apertar();
+    expect(j.etapaGolpe).toBe(1);
+  });
+
+  it('pulo e golpe juntos iniciam um ataque aéreo para o lado do salto', () => {
+    const j = new Partida();
+    j.corpo.lado = -1;
+    const eventos = j.passo({ ...PARADO, pulo: true, puloApertado: true, golpeApertado: true });
+    expect(eventos.map(e => e.tipo)).toEqual(expect.arrayContaining(['golpe', 'pulo']));
+    expect(j.corpo.noChao).toBe(false);
+    expect(j.corpo.vy).toBeLessThan(0);
+    expect(j.etapaGolpe).toBe(0);
+    rodar(j, 6, { ...PARADO, pulo: true });
+    expect(j.caixaGolpe()?.x1).toBe(j.corpo.x);
+  });
+
+  it('segurar baixo no salto troca o ataque aéreo pelo mergulho e produz um único impacto', () => {
+    const j = new Partida();
+    j.passo({ ...PARADO, pulo: true, puloApertado: true, golpeApertado: true });
+    rodar(j, 9, { ...PARADO, pulo: true });
+    j.passo({ ...PARADO, baixo: true });
+    expect(j.mergulho).toBe('queda');
+    const alvo = j.inimigos[0]!;
+    Object.assign(alvo, { x: j.corpo.x + 3, hp: 3 });
+    let impactos = 0;
+    for (let i = 0; i < 35; i++) {
+      const eventos = j.passo({ ...PARADO, baixo: true });
+      impactos += eventos.filter(e => e.tipo === 'impacto-solo').length;
+      expect(eventos.some(e => e.tipo === 'pisao')).toBe(false);
+    }
+    expect(impactos).toBe(1);
+    expect(alvo.hp).toBe(2);
+    expect(j.corpo.noChao).toBe(true);
+    expect(j.mergulho).toBeNull();
+  });
+
+  describe('onda de choque (pulo + baixo + golpe)', () => {
+    /** salta, mergulha com golpe e para no passo em que bate no chão (a onda acabou de nascer) */
+    function bater(j: Partida, comGolpe = true) {
+      j.passo({ ...PARADO, pulo: true, puloApertado: true });
+      rodar(j, 9, { ...PARADO, pulo: true });
+      j.passo({ ...PARADO, pulo: true, baixo: true, golpeApertado: comGolpe });
+      expect(j.mergulho).toBe('queda');
+      for (let i = 0; i < 60 && j.mergulho === 'queda'; i++) j.passo({ ...PARADO, baixo: true });
+      expect(j.mergulho).toBe('impacto');
+    }
+    function colocar(j: Partida, col: number, dy = 0) {
+      const modelo = j.inimigos[0]!;
+      const id = 900 + col;
+      const i = { ...modelo, id, x: (col + 0.5) * T, y: j.ondas[0]!.lin * T - dy, hp: 5, dor: 0, vx: 0, fase: undefined };
+      j.inimigos.push(i);
+      return i;
+    }
+
+    it('nasce no bloco do impacto e alcança até 5 × a altura dela para os dois lados', () => {
+      const j = new Partida();
+      bater(j);
+      const o = j.ondas[0]!;
+      expect(o).toBeDefined();
+      expect(o.esq).toBeLessThanOrEqual(Math.floor(ONDA.alcance / T));
+      expect(o.dir).toBeLessThanOrEqual(Math.floor(ONDA.alcance / T));
+      expect(o.esq + o.dir).toBeGreaterThan(0);
+    });
+
+    it('a onda leva 0,5 s do centro ao último bloco; cada bloco sobe e volta em 0,3 s', () => {
+      const n = Math.floor(ONDA.alcance / T);
+      const o = { col: 20, lin: 5, esq: n, dir: n, t: 0, atingidos: new Set<number>() };
+      const ultimo = 20 + n;
+      const levantados = (t: number) => { o.t = t; return [17, 19, 20, 21, 23, 25, 26].filter((c) => blocoLevantado(o, c)); };
+      expect(n).toBe(5); // um terço do alcance antigo + 25 px
+      expect(n * ONDA.passosPorBloco).toBe(30); // do centro ao último bloco: 0,5 s
+      expect(ONDA.subida).toBe(18); // 0,3 s no ar
+      expect(levantados(0)).toEqual([20]);
+      expect(levantados(6)).toEqual([19, 20, 21]);
+      expect(levantados(18)).toEqual([17, 19, 21, 23]);
+      expect(levantados(30)).toEqual([17, 23, ultimo]);
+      expect(levantados(47)).toEqual([ultimo]);
+      expect(levantados(48)).toEqual([]);
+      // ao subir, branco na hora; depois de descer, volta à cor em 0,3 s
+      o.t = 1;
+      expect(calorDoBloco(o, 20)).toBe(1);
+      expect(calorDoBloco(o, 22)).toBe(0);
+      o.t = ONDA.subida + ONDA.esfria / 2;
+      expect(calorDoBloco(o, 20)).toBeCloseTo(0.5, 1);
+      o.t = ONDA.subida + ONDA.esfria;
+      expect(calorDoBloco(o, 20)).toBe(0);
+      o.t = 0;
+      expect(blocoLevantado(o, ultimo + 1)).toBe(false); // além do alcance
+      expect(ONDA.alcance).toBeCloseTo((5 * 28 * 1.25) / 3 + 25);
+    });
+
+    it('joga 20 px para cima quem está no chão no alcance; fica travado 0,4 s no alto, sem machucar, e é derrotado lá', () => {
+      const j = new Partida();
+      bater(j);
+      const o = j.ondas[0]!;
+      const lado = o.dir >= 3 ? 1 : -1;
+      expect(lado > 0 ? o.dir : o.esq).toBeGreaterThanOrEqual(3);
+      const perto = colocar(j, o.col + lado * 3);
+      const noAr = colocar(j, o.col + lado * 2, 20);
+      const fora = colocar(j, o.col + lado * (Math.floor(ONDA.alcance / T) + 3));
+      for (let n = 0; n < 4 * ONDA.passosPorBloco && !perto.arremesso; n++) j.passo(PARADO);
+      expect(perto.arremesso).toBeDefined();
+      rodar(j, ONDA.voo + 2);
+      const topo = o.lin * T - ONDA.arremesso;
+      expect(perto.y).toBeCloseTo(topo, 5);
+      expect(noAr.arremesso).toBeUndefined();
+      // travado: a heroína encosta nele e não se machuca (os outros inimigos saem da sala para não atrapalhar)
+      j.inimigos = j.inimigos.filter((i) => i === perto || i === fora);
+      const vida = j.hp;
+      Object.assign(j.corpo, { x: perto.x, y: perto.y + 10 });
+      rodar(j, ONDA.travado - 6);
+      expect(j.inimigos).toContain(perto);
+      expect(perto.y).toBeCloseTo(topo, 5);
+      expect(j.hp).toBe(vida);
+      rodar(j, 6);
+      expect(j.inimigos).not.toContain(perto);
+      expect(j.inimigos).toContain(fora);
+    });
+
+    it('o chefe não se fere com a onda', () => {
+      const j = new Partida();
+      bater(j);
+      const o = j.ondas[0]!;
+      const chefe = { tipo: 'transformador', x: (o.col + 0.5) * T, y: o.lin * T, lado: 1, hp: 12, estado: 'aberto', t: 0, dor: 0,
+        de: { x: 0, y: 0 }, para: { x: 0, y: 0 }, saltos: 0 } as const;
+      j.chefe = { ...chefe, de: { x: 0, y: 0 }, para: { x: 0, y: 0 } };
+      rodar(j, 90);
+      expect(j.chefe.hp).toBe(12);
+    });
+
+    it('depois de usada, a onda só volta quando a barra recarrega (7 s)', () => {
+      const j = new Partida();
+      expect(j.cargaOnda).toBe(ONDA.recarga);
+      bater(j);
+      expect(j.ondas).toHaveLength(1);
+      expect(j.cargaOnda).toBeLessThanOrEqual(1); // zerou na batida (o passo já conta 1)
+      rodar(j, 120);
+      expect(j.ondas).toHaveLength(0);
+      bater(j);
+      expect(j.ondas).toHaveLength(0); // ainda recarregando: vira o mergulho comum
+      rodar(j, ONDA.recarga);
+      expect(j.cargaOnda).toBe(ONDA.recarga);
+      bater(j);
+      expect(j.ondas).toHaveLength(1);
+    });
+
+    it('depois da batida com onda, ela fica travada na pose do impacto por 0,3 s', () => {
+      const j = new Partida();
+      j.inimigos = []; // sem ninguém por perto para machucar (o dano tira a pose)
+      bater(j);
+      const x = j.corpo.x;
+      for (let n = 1; n < ONDA.subida - 1; n++) { // a batida já foi o 1º dos 18 passos
+        j.passo({ ...PARADO, dir: true, pulo: true, puloApertado: true });
+        expect(j.mergulho).toBe('impacto');
+        expect(j.corpo.x).toBe(x);
+      }
+      j.passo(PARADO);
+      expect(j.mergulho).toBeNull();
+    });
+
+    it('mergulho só com baixo (sem golpe) continua sem onda', () => {
+      const j = new Partida();
+      bater(j, false);
+      expect(j.ondas).toHaveLength(0);
+    });
+  });
+
+  it('segurar baixo no chão não inicia um ataque', () => {
+    const j = new Partida();
+    rodar(j, 12, { ...PARADO, baixo: true });
+    expect(j.mergulho).toBeNull();
+    expect(j.golpe).toBe(-1);
+  });
+
   it('morrer volta para a repetidora com a vida cheia', () => {
     const j = new Partida('F1-3');
     const s = marcas(j.sala, 'S')[0]!;
@@ -286,6 +489,37 @@ describe('partida', () => {
     expect(j.sala.id).toBe('F2-1');
     expect(j.fim).toBe(false);
     expect(j.pontos).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('três ataques fora da hora no chefe 1 avisam para esperar ele cair', () => {
+    const j = new Partida('F1-5');
+    const b = j.chefe!;
+    const avisos = () => j.eventos.filter((e) => e.tipo === 'chefe-protegido').length;
+    let total = 0;
+    const golpear = () => {
+      j.invencivel = 99;
+      b.estado = 'parado';
+      b.t = 0;
+      j.corpo.x = b.x - 30;
+      j.corpo.lado = 1;
+      j.passo({ ...PARADO, golpeApertado: true });
+      total += avisos();
+      for (let i = 0; i < 30; i++) {
+        b.t = 0;
+        j.passo(PARADO);
+        total += avisos();
+      }
+    };
+    golpear();
+    golpear();
+    expect(total).toBe(0);
+    golpear();
+    expect(total).toBe(1);
+    expect(b.hp).toBe(CHEFE_HP.transformador);
+    // conta de novo do zero: mais três para o próximo aviso
+    golpear();
+    golpear();
+    expect(total).toBe(1);
   });
 
   it('o transformador só machuca quando cai em cima da heroína', () => {
