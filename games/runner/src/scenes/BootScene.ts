@@ -11,7 +11,7 @@ import { carregarFilmes, temFilme } from '../cenarioEmVideo';
 import { hudText } from '@flix/game-kit/src/phaserHud';
 import { ajustarCamera } from '../camera';
 import { versionarFila } from '../recursosVersionados';
-import { prepararPortalVitoria } from '../portalVitoria';
+import { ARO_ARENA, prepararPortais } from '../portalVitoria';
 import { ENEMIES, ENEMY_FRAME, GAME_H, GAME_W, IMAGES, PORTAL, SCENES } from '../theme';
 
 const INIT_TIMEOUT_MS = 1500;
@@ -89,7 +89,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     makeItemTextures(this);
-    prepararPortalVitoria(this);
+    prepararPortais(this);
     // Abertura e movimento contínuo do aro.
     const P = PORTAL;
     const anim = (key: string, sheet: string, de: number, ate: number, fps: number, repeat = 0) => {
@@ -97,6 +97,8 @@ export class BootScene extends Phaser.Scene {
     };
     anim('portal_abre', P.girando.key, P.girando.abrir[0], P.girando.abrir[1], P.girando.fps);
     anim('portal_gira', P.girando.key, P.girando.girar[0], P.girando.girar[1], P.girando.fps, -1);
+    anim('portal_arena_abre', ARO_ARENA, P.girando.abrir[0], P.girando.abrir[1], P.girando.fps);
+    anim('portal_arena_gira', ARO_ARENA, P.girando.girar[0], P.girando.girar[1], P.girando.fps, -1);
     anim('giro-da-moeda', 'moeda-giro', 0, 15, 12.5, -1);
     // Animação de cada inimigo (4 quadros em loop, no ritmo do GIF original)
     for (const e of ENEMIES) {

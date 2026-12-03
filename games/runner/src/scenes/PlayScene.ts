@@ -4,6 +4,7 @@ import { extensaoDaCorrida, paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { RunnerAudio } from '../audio';
+import { criarBotaoMusica, ESPACO_MUSICA } from '../botaoMusica';
 import { apoiarDerrota } from '../pisoDerrota';
 import { CenarioPanoramico, DetalhesDaRota, arquivoPanoramico, estadoPanoramico } from '../orla';
 import { PreparacaoDeVideos, type EntradaDaPartida } from '../preparacaoDeVideos';
@@ -11,7 +12,7 @@ import { versionarFila } from '../recursosVersionados';
 import { CenarioEmVideo, arquivoPercurso, arquivoPortal, temFilme } from '../cenarioEmVideo';
 import { ImagemDecodificada } from '../imagemDecodificada';
 import { Rota } from '../rota';
-import { criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
+import { ARO_ARENA, criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
 import { abrirPainelMelhoria } from '../painelMelhoria';
 import { ajustarCamera } from '../camera';
 import { registrarChefeVencido } from '../chefesVencidos';
@@ -98,7 +99,7 @@ let BAR_X = 0; // começo da barra (o ícone fica à esquerda, o texto à direit
 const GOMO_W = 11;
 const GOMO_GAP = 3;
 const BAR_W = GOMOS * GOMO_W + (GOMOS - 1) * GOMO_GAP;
-const LARGURA_PLACAR_DIREITO = 202;
+const LARGURA_PLACAR_DIREITO = 202 + ESPACO_MUSICA;
 const LINHA_Y = 24; // centro da primeira linha de barras
 const LINHA_H = 26;
 
@@ -116,6 +117,7 @@ export class PlayScene extends Phaser.Scene {
   private quadroMascara?: Phaser.Textures.Frame;
   private coracoes: Phaser.GameObjects.Image[] = [];
   private contadorVidas!: Phaser.GameObjects.BitmapText;
+  private hudDano!: Phaser.GameObjects.BitmapText;
   private toqueSoco = false;
   private runId = '';
   private state: 'playing' | 'portal' | 'dead' | 'vitoria' | 'melhoria' = 'playing';
@@ -339,14 +341,17 @@ export class PlayScene extends Phaser.Scene {
       return coracao.setScale(20 / coracao.width);
     });
     this.contadorVidas = hudText(this, MARGEM_X + 23, 83, '', 2).setDepth(DEPTH.hud).setVisible(false);
+    this.hudDano = hudText(this, MARGEM_X, 111, '', 2).setTint(0xffc588).setDepth(DEPTH.hud);
     this.hudMult = hudText(this, 0, 28, 'x3', 2).setTint(0x5cff9a).setDepth(DEPTH.hud).setVisible(false);
-    hudText(this, GAME_W - MARGEM_X, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
-    this.hudKills = hudText(this, GAME_W - MARGEM_X + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
+    const abatesX = GAME_W - MARGEM_X - ESPACO_MUSICA;
+    hudText(this, abatesX, 6, 'ABATES', 2).setOrigin(1, 0).setDepth(DEPTH.hud);
+    this.hudKills = hudText(this, abatesX + 2, 22, '0', 3.5).setOrigin(1, 0).setDepth(DEPTH.hud);
 
     const ouroX = GAME_W - MARGEM_X - LARGURA_PLACAR_DIREITO;
     this.add.image(ouroX, 31, 'moeda').setOrigin(0, .5).setDisplaySize(42, 42).setDepth(DEPTH.hud);
     hudText(this, ouroX + 46, 6, 'OURO', 2).setDepth(DEPTH.hud);
     this.hudMoedas = hudText(this, ouroX + 44, 22, '0', 3.5).setDepth(DEPTH.hud);
+    criarBotaoMusica(this, 28, DEPTH.hud);
 
     // uma linha por bônus ativo, empilhadas no topo, no centro: [ícone] [gomos] [texto]
     this.bars = BARS.map((b) => {
@@ -558,7 +563,7 @@ export class PlayScene extends Phaser.Scene {
       this.protecaoRestante = Math.max(0, this.protecaoRestante - dt);
       if (this.protecaoRestante === 0) this.sprite.clearTint();
     }
-    this.audio.music(speedAt(this.seconds));
+    this.audio.music(speedAt(this.seconds), this.duelo?.nivel.chefe);
     if (this.state === 'vitoria' || this.state === 'melhoria') {
       this.orla?.animarPortal(this.ladoPortal, dt);
       if (this.state === 'vitoria') this.correrAoPortal(dt);
@@ -653,9 +658,15 @@ export class PlayScene extends Phaser.Scene {
     return ancora + referencia - Math.floor(this.bgX);
   }
 
-  private portalSozinho(x: number, depth: number): Phaser.GameObjects.Sprite {
+  private proximoPortalLevaAoBoss(): boolean {
+    return (this.portais + 1) % 5 === 0;
+  }
+
+  private portalSozinho(x: number, depth: number, arena: boolean): Phaser.GameObjects.Sprite {
     const P = PORTAL.girando;
-    return this.add.sprite(x, GROUND_Y + PORTAL_CHAO, P.key).setOrigin(P.portalX / P.w, P.base / P.h).setScale(0.5).setDepth(depth);
+    return this.add.sprite(x, GROUND_Y + PORTAL_CHAO, arena ? ARO_ARENA : P.key)
+      .setOrigin(P.portalX / P.w, P.base / P.h).setScale(.5).setDepth(depth)
+      .play(arena ? 'portal_arena_abre' : 'portal_abre').chain(arena ? 'portal_arena_gira' : 'portal_gira');
   }
 
   /** O portal surge na direita, vem com o cenário e, ao chegar na personagem, ela entra nele. */
@@ -668,7 +679,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     const x = this.portalX();
-    if (!this.portalVindo && x < GAME_W + 120) this.portalVindo = this.portalSozinho(x, DEPTH.item).play('portal_abre').chain('portal_gira');
+    if (!this.portalVindo && x < GAME_W + 120) this.portalVindo = this.portalSozinho(x, DEPTH.item, this.proximoPortalLevaAoBoss());
     if (!this.portalVindo) return;
     this.portalVindo.x = x;
     if (x <= PORTAL_GATILHO) this.entrarNoPortal();
@@ -681,7 +692,7 @@ export class PlayScene extends Phaser.Scene {
   private entrarNoPortal(): void {
     this.soltarAcelerador();
     this.state = 'portal';
-    this.audio.play('portal', .87);
+    this.audio.play(this.proximoPortalLevaAoBoss() ? 'portal-boss' : 'portal-entrada');
     this.ladoPortal = 'fim';
     this.moedasNaPista.limpar();
     this.orla?.animarPortal(this.ladoPortal, 0);
@@ -694,17 +705,17 @@ export class PlayScene extends Phaser.Scene {
     Object.assign(this.player, { y: 0, vy: 0, ducking: false });
     this.sprite.setVisible(false);
 
-    this.atravessarPortal(PORTAL_GATILHO, true, () => this.trocarPeloPortal(false));
+    this.atravessarPortal(PORTAL_GATILHO, true, () => this.trocarPeloPortal(false), this.proximoPortalLevaAoBoss());
   }
 
   private trocarPeloPortal(vitoria: boolean): void {
-    const arena = !vitoria && (this.portais + 1) % 5 === 0;
+    const arena = !vitoria && this.proximoPortalLevaAoBoss();
     if (arena) this.detalhesDaRota.anteciparAposArena(this.rota.cenario(this.proximoEstado() / SCENE_REPEAT + 1).key);
     this.soltarAcelerador();
     this.state = 'portal';
     if (vitoria) this.entradaAposChefe?.animarPortal('inicio', 0);
     const cortina = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H,
-      vitoria ? 0x251242 : 0x000000).setDepth(DEPTH.tower + 5).setAlpha(0);
+      arena ? 0x251242 : 0x000000).setDepth(DEPTH.tower + 5).setAlpha(0);
     this.tweens.add({ targets: cortina, alpha: 1, duration: 180, onComplete: () => {
       this.portalVindo?.destroy();
       this.portalVindo = null;
@@ -727,12 +738,11 @@ export class PlayScene extends Phaser.Scene {
       this.orla?.animarPortal(this.ladoPortal, 0);
       this.tweens.add({ targets: cortina, alpha: 0, duration: 240, onComplete: () => cortina.destroy() });
       if (vitoria) {
-        const roxo = criarPortalVitoria(this, PORTAL_SAIDA_X, GROUND_Y + PORTAL_CHAO, DEPTH.item);
-        this.portalIndo = roxo;
+        this.portalIndo = criarPortalVitoria(this, PORTAL_SAIDA_X, GROUND_Y + PORTAL_CHAO, DEPTH.item);
         this.time.delayedCall(500, () => this.sairDoPortal(false, true));
       } else {
         const xPortal = arena ? Math.min(PORTAL_SAIDA_X, posicaoJulyaNaArena(GAME_W) - 80) : PORTAL_SAIDA_X;
-        const abre = this.portalSozinho(xPortal, DEPTH.tower + 2).play('portal_abre').chain('portal_gira');
+        const abre = this.portalSozinho(xPortal, DEPTH.tower + 2, arena);
         this.portalIndo = abre;
         abre.anims.timeScale = 1.6;
         abre.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
@@ -744,7 +754,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private sairDoPortal(arena: boolean, vitoria: boolean): void {
-    this.audio.play('portal', vitoria ? 1.27 : 1.16);
+    this.audio.play('portal-saida');
     // O percurso de Goiás já traz o letreiro animado na própria filmagem.
     if (!arena && this.rota.cenario(Math.floor(this.bgX / (SCENE_W * SCENE_REPEAT))).letreiro !== 'go') this.anunciarCenario();
     const destinoX = arena ? posicaoJulyaNaArena(GAME_W) : PLAYER_X;
@@ -768,7 +778,7 @@ export class PlayScene extends Phaser.Scene {
         this.dicasCorrida.forEach(dica => dica.setVisible(true));
       }
       this.updateHud();
-    }, vitoria, destinoX);
+    }, arena, destinoX);
   }
 
   /** A parte da silhueta que cruza o centro do anel passa para o outro lado. */
@@ -890,7 +900,10 @@ export class PlayScene extends Phaser.Scene {
     }
     const passo = duelo.fase === 'vulneravel' ? segundosAtivos : dt;
     const resultado = duelo.atualizar(passo, this.player, this.sprite, this.shadow, socar,
-      impacto => this.audio.play(impacto ? 'abate' : 'laser', impacto ? .8 : .68), levantando, this.absorverImpacto);
+      golpe => {
+        if (golpe === 'soco') this.audio.play('abate', .8);
+        else this.audio.play(`ataques/${duelo.nivel.chefe}-${golpe}`);
+      }, levantando, this.absorverImpacto);
     if (resultado === 'continua') return;
     this.duelo = undefined;
     if (resultado === 'derrota') {
@@ -943,7 +956,7 @@ export class PlayScene extends Phaser.Scene {
     if (largura > 0) return;
     this.sprite.setVisible(false).setCrop();
     this.shadow.setVisible(false);
-    this.audio.play('portal', 1.27);
+    this.audio.play('portal-entrada');
     this.state = 'melhoria';
     this.painelMelhoria = abrirPainelMelhoria(this, this.melhorias, kind => this.escolherMelhoria(kind));
   }
@@ -1586,6 +1599,7 @@ export class PlayScene extends Phaser.Scene {
     this.coracoes.forEach((coracao, i) => coracao.setVisible(agrupadas ? i === 0 : i < vidas));
     this.contadorVidas.setVisible(agrupadas);
     if (agrupadas) this.contadorVidas.setText('x' + vidas);
+    this.hudDano.setText('DANO DO SOCO ' + danoSoco(this.melhorias.soco));
     this.hudDist.setText(`${distanceM(r)} m`);
     this.botaoAcelerar?.setVisible(this.emCorrida())
       .setAlpha(this.dedoAcelerador?.isDown ? 1 : .85);
