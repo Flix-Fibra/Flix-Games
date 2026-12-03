@@ -2,7 +2,7 @@
 type Nome = 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'acerto' | 'bloqueado' | 'dano' | 'morte' | 'item' | 'salva' | 'sala'
   | 'inimigo-morto' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'gancho' | 'alavanca' | 'fase'
   | 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'esquiva' | 'ajuda' | 'polaridade' | 'etapa'
-  | 'parede-trancada' | 'chefe-protegido' | 'impacto-solo';
+  | 'parede-trancada' | 'chefe-protegido' | 'impacto-solo' | 'onda-de-choque';
 
 /** [frequência inicial, final, duração em s, onda, volume] de cada nota, tocadas em sequência */
 type Nota = [number, number, number, OscillatorType, number];
@@ -10,6 +10,8 @@ const SONS: Record<Nome, Nota[]> = {
   pulo: [[240, 420, 0.09, 'square', 0.05]],
   pouso: [[130, 70, 0.06, 'triangle', 0.08]],
   'impacto-solo': [[280, 65, 0.07, 'sawtooth', 0.07], [95, 48, 0.10, 'triangle', 0.10]],
+  // estrondo grave que rola pelo chão
+  'onda-de-choque': [[120, 40, 0.12, 'sawtooth', 0.11], [70, 30, 0.22, 'triangle', 0.12]],
   pisao: [[180, 520, 0.08, 'square', 0.07]],
   impulso: [[200, 900, 0.12, 'sawtooth', 0.05]],
   rachou: [[160, 50, 0.25, 'sawtooth', 0.12]],

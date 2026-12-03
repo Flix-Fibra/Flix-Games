@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { hudText, telaFimDeJogo } from '@flix/game-kit/src/phaserHud';
 import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
-import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, PARARAIOS, RAIO, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
+import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, RAIO, blocoLevantado, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
@@ -39,6 +39,8 @@ export class PlayScene extends Phaser.Scene {
   private toque!: Toque;
   private teclas!: Record<string, Phaser.Input.Keyboard.Key>;
   private cenario!: Phaser.GameObjects.Container;
+  /** desenho dos blocos de piso (linha:coluna), para a onda de choque levantar: objeto e o y original */
+  private piso = new Map<string, { o: Phaser.GameObjects.Components.Transform; y: number }[]>();
   private heroina!: Sprite;
   private inimigos = new Map<number, Sprite>();
   private chefe: Sprite | null = null;
@@ -166,6 +168,7 @@ export class PlayScene extends Phaser.Scene {
   private montarSala(): void {
     const s = this.jogo.base;
     this.cenario.removeAll(true);
+    this.piso.clear();
     this.nucleo?.destroy();
     this.nucleo = null;
     this.nucleoBrilho?.destroy();
@@ -214,10 +217,14 @@ export class PlayScene extends Phaser.Scene {
           bloco.setTint(0x6d7a90);
           continue;
         }
-        if (lin > 0 && !solido(s, col, lin - 1)) add(this.add.image(x, y, `borda${f}`, col % 4).setOrigin(0).setScale(0.5));
-        if (col > 0 && !solido(s, col - 1, lin)) add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0));
-        if (col < s.width - 1 && !solido(s, col + 1, lin)) add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0));
-        if (lin < s.height - 1 && !solido(s, col, lin + 1)) add(this.add.rectangle(x, y + T - 1, T, 1, 0x6f8fae, 0.8).setOrigin(0));
+        // bloco de piso (com ar em cima): guarda tudo o que o desenha, para a onda de choque levantar junto
+        const topo = !solido(s, col, lin - 1);
+        const partes: Phaser.GameObjects.Components.Transform[] = [bloco];
+        if (lin > 0 && topo) partes.push(add(this.add.image(x, y, `borda${f}`, col % 4).setOrigin(0).setScale(0.5)));
+        if (col > 0 && !solido(s, col - 1, lin)) partes.push(add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
+        if (col < s.width - 1 && !solido(s, col + 1, lin)) partes.push(add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
+        if (lin < s.height - 1 && !solido(s, col, lin + 1)) partes.push(add(this.add.rectangle(x, y + T - 1, T, 1, 0x6f8fae, 0.8).setOrigin(0)));
+        if (topo) this.piso.set(`${lin}:${col}`, partes.map((o) => ({ o, y: o.y })));
       }
     }
 
@@ -510,8 +517,18 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- desenho ----------
 
+  /** Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado e volta ao lugar. */
+  private desenharOndas(): void {
+    for (const [chave, partes] of this.piso) {
+      const [lin, col] = chave.split(':').map(Number) as [number, number];
+      const alto = this.jogo.ondas.some((o) => o.lin === lin && blocoLevantado(o, col));
+      for (const p of partes) p.o.y = alto ? p.y - ONDA.altura : p.y;
+    }
+  }
+
   private desenhar(): void {
     const j = this.jogo;
+    this.desenharOndas();
     const c = j.corpo;
     const { ox, oy } = this;
     const h = this.heroina;

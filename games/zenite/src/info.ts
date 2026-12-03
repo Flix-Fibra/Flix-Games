@@ -37,7 +37,7 @@ export const infoControles = (toque: boolean): ConteudoInfo => ({
     ? [['SETAS', 'ANDAR E ESCADA'], ['PULO', 'PULAR'], ['GOLPE', '3 TOQUES: COMBO']]
     : [['SETAS', 'ANDAR E ESCADA'], ['SETA ▲', 'PULAR'], ['X OU J', '3 APERTOS: COMBO']],
   notas: ['SEGURE O PULO PARA IR MAIS ALTO.', toque ? 'PULO + GOLPE: ATAQUE AÉREO.' : 'SETA ▲ + X OU J: ATAQUE AÉREO.',
-    'NO PULO, SEGURE ▼ PARA MERGULHAR.', toque ? '▼: DESCER. PAUSA: HUB.' : '▼: DESCER. P OU ESC: PAUSA.'],
+    'NO PULO, ▼ + GOLPE: ONDA DE CHOQUE.', toque ? '▼: DESCER. PAUSA: HUB.' : '▼: DESCER. P OU ESC: PAUSA.'],
 });
 
 /** Repique (pulo duplo), ganho ao derrubar o Firewall. */
