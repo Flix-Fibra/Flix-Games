@@ -8,7 +8,7 @@ import {
   totalPar, totalStrokes, type HoleEvent, type HoleState, type Run,
 } from './logic';
 import { Mundo3D, type Mira } from './mundo3d';
-import { loadBest, saveBest } from './storage';
+import { loadBest, recorde, saveBest } from './storage';
 import { Telas } from './telas';
 
 /**
@@ -272,6 +272,7 @@ const iniciar = (muted: boolean) => {
 bridge.onHubMessage((msg: HubToGame) => {
   switch (msg.type) {
     case 'init':
+      recorde.doHub(msg.recorde);
       iniciar(msg.muted);
       break;
     case 'mute':

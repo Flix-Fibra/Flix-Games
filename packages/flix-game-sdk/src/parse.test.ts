@@ -63,3 +63,18 @@ describe('normalizeScore', () => {
     expect(normalizeScore(Infinity)).toBe(0);
   });
 });
+
+describe('recorde no init', () => {
+  it('aceita inteiro positivo; o resto vira null', () => {
+    const ler = (recorde: unknown) => {
+      const m = parseHubMessage(ev({ ...base, type: 'init', avatar: null, muted: false, recorde }), HUB, parent);
+      return m && m.type === 'init' ? m.recorde : 'falhou';
+    };
+    expect(ler(4200)).toBe(4200);
+    expect(ler(undefined)).toBeNull();
+    expect(ler(0)).toBeNull();
+    expect(ler(-5)).toBeNull();
+    expect(ler(1.5)).toBeNull();
+    expect(ler('99')).toBeNull();
+  });
+});

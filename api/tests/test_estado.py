@@ -1,7 +1,7 @@
 """Estado dos jogos no servidor (rotas_estado.py): carteira do Network Runner por perfil, em qualquer aparelho."""
 import uuid
 
-from .conftest import com_perfil, novo_cliente
+from .conftest import com_perfil, novo_cliente, sql
 
 
 def _partida(c) -> str:
@@ -64,3 +64,18 @@ def test_estado_e_de_cada_perfil_e_so_do_runner(app_ativo):
     a.post("/api/estado/g01", json={"acao": "importar", "carteira": {"saldo": 50, "niveis": {}}})
     assert b.post("/api/estado/g01", json={"acao": "consultar"}).json()["carteira"]["saldo"] == 0
     assert a.post("/api/estado/g02", json={"acao": "consultar"}).status_code == 404
+
+
+def test_recorde_vem_das_partidas_do_perfil_em_qualquer_aparelho(app_ativo):
+    ref = f"T-{uuid.uuid4().hex[:10].upper()}"
+    c, pid = com_perfil(app_ativo, "Recordista", ref=ref)
+    assert c.get("/api/recorde/g03").json() == {"recorde": None}
+    for pontos in (40, 90, 60):
+        run = str(uuid.uuid4())
+        c.post("/api/partidas/inicio", json={"jogoId": "g03", "runId": run})
+        sql("UPDATE partidas SET iniciada_em = now() - interval '10 minutes' WHERE run_id = %s", run)
+        assert c.post("/api/partidas/fim", json={"runId": run, "pontos": pontos, "duracaoMs": 300000}).json()["aceita"]
+    outro = novo_cliente(app_ativo, ref)
+    outro.put("/api/sessao/perfil", json={"perfilId": pid})
+    assert outro.get("/api/recorde/g03").json() == {"recorde": 90}
+    assert c.get("/api/recorde/g99").status_code == 404

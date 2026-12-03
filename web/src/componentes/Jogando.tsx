@@ -99,6 +99,11 @@ export function Jogando({ jogo, perfilId, avatar, personagem, onFechar, entrando
       ? Promise.all([fotoDoRosto(personagem), fotoDoCorpo(personagem)]).then(([retrato, corpo]) => (retrato ? { retrato, corpo } : null))
       : Promise.resolve(null);
   }, [chavePersonagem]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Recorde do perfil (servidor), pedido já na abertura: o jogo mostra o mesmo recorde em qualquer aparelho.
+  const recorde = useRef<Promise<number | null>>(Promise.resolve(null));
+  useEffect(() => {
+    recorde.current = servico.meuRecorde(jogo.id).then((r) => r.recorde, () => null);
+  }, [jogo.id, perfilId]);
 
   const enviar = useCallback((m: Record<string, unknown>) => {
     // Iframe isolado tem origem "null": não dá para usar a origem como alvo. O destino é a janela
@@ -117,7 +122,10 @@ export function Jogando({ jogo, perfilId, avatar, personagem, onFechar, entrando
       if (m.type === 'ready') {
         pronto.current = true;
         // avatar null = jogo usa o personagem padrão; personagem null = o jogador não criou (ou "Sem avatar")
-        void imagens.current.catch(() => null).then((p) => enviar({ type: 'init', avatar, personagem: p, muted: mudo, locale: 'pt-BR' }));
+        // O recorde não pode atrasar o `init` (o jogo espera só 1,5 s): se demorar, o jogo segue sem ele.
+        const semRecorde = new Promise<null>((ok) => window.setTimeout(() => ok(null), 800));
+        void Promise.all([imagens.current.catch(() => null), Promise.race([recorde.current, semRecorde])])
+          .then(([p, r]) => enviar({ type: 'init', avatar, personagem: p, recorde: r, muted: mudo, locale: 'pt-BR' }));
         setFase((f) => (f.tipo === 'carregando' ? { tipo: 'jogando' } : f));
       } else if (m.type === 'layout') {
         setImersivo(m.imersivo);

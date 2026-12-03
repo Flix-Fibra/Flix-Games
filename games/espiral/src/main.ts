@@ -7,7 +7,7 @@ import {
   CHARGE_MAX, FEVER_STREAK, FLOOR_THICK, FLOORS_PER_PHASE, ROCKET_FLOORS, Tower, floorY, newBall, phaseOf, segmentUnderBall, speedOf, step,
   type BallState,
 } from './logic';
-import { loadBest, saveBest } from './storage';
+import { loadBest, recorde, saveBest } from './storage';
 import { paletteFor } from './theme';
 import { World } from './world';
 
@@ -421,6 +421,8 @@ function finishInit(a: AvatarConfig, muted: boolean, p: PersonagemImagens | null
 bridge.onHubMessage((msg: HubToGame) => {
   switch (msg.type) {
     case 'init':
+      recorde.doHub(msg.recorde);
+      best = loadBest();
       if (initDone) {
         applyPersonagem(msg.personagem ?? null);
         applyAvatar(msg.avatar);

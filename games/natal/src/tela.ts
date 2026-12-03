@@ -1,3 +1,4 @@
+import { criarRecorde } from '@flix/game-sdk';
 import { LARGURA } from './logic';
 
 /**
@@ -33,20 +34,11 @@ export function naTela(x: number, y: number): [number, number] {
   return [(tela.ox + x) * tela.k, (tela.oy + y) * tela.k];
 }
 
-export const RECORDE_CHAVE = 'flix-natal-recorde';
+/** Recorde: no hub vem do servidor (vale em qualquer aparelho); fora dele, fica no localStorage. */
+export const recordeNatal = criarRecorde('flix-natal-recorde');
 
-export function lerRecorde(): number {
-  try {
-    return Number(localStorage.getItem(RECORDE_CHAVE)) || 0;
-  } catch {
-    return 0;
-  }
-}
+export const lerRecorde = (): number => recordeNatal.ler();
 
 export function gravarRecorde(v: number): void {
-  try {
-    localStorage.setItem(RECORDE_CHAVE, String(v));
-  } catch {
-    /* sem armazenamento */
-  }
+  recordeNatal.gravar(v);
 }
