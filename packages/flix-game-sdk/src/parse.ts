@@ -43,6 +43,7 @@ export function parseHubMessage(
         type: 'init',
         avatar: sanitizeAvatar(m.avatar),
         personagem: lerPersonagem(m.personagem),
+        recorde: Number.isSafeInteger(m.recorde) && (m.recorde as number) > 0 ? (m.recorde as number) : null,
         muted: m.muted === true,
         locale: typeof m.locale === 'string' ? m.locale : undefined,
       };

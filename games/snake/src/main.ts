@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { createHubBridge, type HubToGame } from '@flix/game-sdk';
+import { recorde } from './storage';
 import { setMuted } from './audio';
 import game_json from '../game.json';
 import { BootScene } from './scenes/BootScene';
@@ -36,6 +37,7 @@ game.registry.set('bridge', bridge);
 bridge.onHubMessage((msg: HubToGame) => {
   switch (msg.type) {
     case 'init':
+      recorde.doHub(msg.recorde); // antes do menu: a BootScene espera o init
       game.registry.set('hubInit', msg);
       game.events.emit('hub-init', msg);
       break;

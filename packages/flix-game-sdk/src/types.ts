@@ -39,9 +39,10 @@ export interface PersonagemImagens {
  * Mensagens do hub para o jogo, já validadas. No `init`, o avatar já passou pelo catálogo (nunca é nulo).
  * `personagem` (desde o SDK 0.2.0): o personagem novo do jogador, ou null se ele não criou (ou escolheu "Sem avatar");
  * nesse caso o jogo usa o avatar antigo/padrão.
+ * `recorde` (campo opcional, 03/12/2026): melhor resultado do perfil neste jogo, guardado no servidor (null = nenhum ainda).
  */
 export type HubToGame =
-  | { type: 'init'; avatar: AvatarConfig; personagem: PersonagemImagens | null; muted: boolean; locale?: string }
+  | { type: 'init'; avatar: AvatarConfig; personagem: PersonagemImagens | null; recorde?: number | null; muted: boolean; locale?: string }
   | { type: 'restart' }
   | { type: 'pause' }
   | { type: 'resume' }

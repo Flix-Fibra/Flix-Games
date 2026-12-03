@@ -93,6 +93,26 @@ def ranking(jogo_id: str, s: SessaoComPerfil, c: Db, temporada: Temporada = None
     return ranking_do_jogo(c, jogo_id, s["perfil_id"], temporada=temporada)
 
 
+@router.get("/recorde/{jogo_id}")
+def meu_recorde(jogo_id: str, s: SessaoComPerfil, c: Db) -> dict:
+    """Melhor resultado do perfil no jogo, de todos os tempos (o hub entrega ao jogo no `init`).
+
+    Antes o recorde mostrado no jogo ficava só no navegador (e nem isso dentro do hub, que isola o jogo sem
+    armazenamento); agora é o mesmo das partidas aceitas no ranking, em qualquer aparelho.
+    """
+    r = c.execute(
+        """SELECT CASE WHEN j.ordem = 'maior' THEN max(p.pontos) ELSE min(p.pontos) END AS recorde
+             FROM jogos j LEFT JOIN partidas p
+               ON p.jogo_id = j.id AND p.perfil_id = %s AND p.status = 'finalizada'
+            WHERE j.id = %s AND j.publicado
+            GROUP BY j.ordem""",
+        (s["perfil_id"], jogo_id),
+    ).fetchone()
+    if not r:
+        raise HTTPException(404, "Jogo não encontrado.")
+    return {"recorde": r["recorde"]}
+
+
 @router.post("/partidas/inicio", status_code=201)
 def iniciar_partida(dados: Inicio, s: SessaoComPerfil, c: Db) -> dict:
     if not c.execute("SELECT 1 FROM jogos WHERE id = %s AND publicado", (dados.jogo_id,)).fetchone():

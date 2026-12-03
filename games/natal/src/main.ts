@@ -4,7 +4,7 @@ import game_json from '../game.json';
 import { aoGirar, esperarPaisagem } from './girar';
 import { FUNDO_TRENO, Jogo, PO_BONECO, PO_BONUS, TILE, type Entrada, type Evento } from './logic';
 import { Mundo3D } from './mundo/mundo';
-import { gravarRecorde, lerRecorde, medirTela } from './tela';
+import { gravarRecorde, lerRecorde, medirTela, recordeNatal } from './tela';
 import { Interface } from './ui';
 import { som } from './som';
 
@@ -31,6 +31,9 @@ let emPe = false;
 bridge.onHubMessage((msg: HubToGame) => {
   switch (msg.type) {
     case 'init':
+      recordeNatal.doHub(msg.recorde);
+      som.mudo = msg.muted;
+      break;
     case 'mute':
       som.mudo = msg.muted;
       break;
@@ -212,6 +215,11 @@ function quadro(agora: number): void {
 desenharFase();
 mundo.mostrarSeta = false;
 ui.menu(recorde);
+// o recorde do servidor pode chegar depois de o menu aparecer
+recordeNatal.aoReceber(() => {
+  recorde = lerRecorde();
+  if (estado === 'menu') ui.menu(recorde);
+});
 requestAnimationFrame(quadro);
 
 if (toque) aoGirar((p) => (emPe = p));
