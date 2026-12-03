@@ -38,7 +38,6 @@
   </section>
   <script type="module">
     import { NOMES_CHEFES, ORDEM_CHEFES } from './src/progressaoChefes.ts';
-    import { SCENE_REPEAT, SCENE_W } from './src/theme.ts';
 
     const $ = id => document.getElementById(id);
     const frame = $('jogo');
@@ -84,11 +83,7 @@
         const numero = ORDEM_CHEFES.indexOf(selecionado) + 1;
         play.chefes = numero - 1;
         play.portais = numero * 5;
-        play.bgX = (play.portais - 1) * SCENE_REPEAT * SCENE_W;
-        play.bgX = play.fimDoPercurso();
-        play.positionScenery();
-        play.ladoPortal = 'fim';
-        play.orla?.animarPortal('fim', 0);
+        play.iniciarEtapa(play.portais - 1);
         play.comecarDuelo();
         play.audio.music(0, selecionado);
         $('aviso').hidden = true;

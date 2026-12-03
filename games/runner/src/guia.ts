@@ -107,7 +107,7 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
       corpo.add(texto(scene, margem, 314, 'Aéreos: abaixe na altura da cabeça. Os altos passam por cima.', 1.8, 0xffdf88));
       galeria(381, AEREOS, 72);
     } else if (atual === 2) {
-      corpo.add(texto(scene, margem, 162, 'O portal roxo leva à arena do boss.', 2, 0xffdf88));
+      corpo.add(texto(scene, margem, 162, 'A cada 5 portais, o portal roxo leva ao boss.', 2, 0xffdf88));
       corpo.add(texto(scene, margem, 184, 'A vida aparece sobre o boss e o dano do soco, no placar da Julya.', 1.75));
       galeria(250, ORDEM_CHEFES.map(id => ({ key: 'pose_' + id, nome: NOMES_CHEFES[id], oculto: !vencidos.has(id) })), 86);
       linha(347, 'Desviar', 'Pule o ataque rasteiro. Abaixe quando o golpe vier pelo alto.');
@@ -126,7 +126,7 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
         ['Vida extra', 'Soma um coração às vidas que você ainda tem. Dá para acumular.'],
         ['Soco da Julya', 'Fortalece o contra-ataque da Julya na arena.'],
       ] : [
-        ['Objetivo', 'Atravesse os portais. Seus pontos são a distância em metros multiplicada pelos abates.'],
+        ['Objetivo', 'Corra por 1 minuto até o portal. Seus pontos são a distância em metros vezes os abates.'],
         ['Vidas', 'Cada coração protege Julya de um golpe.'],
         ['Moedas e loja', 'Pegue moedas na pista e ganhe prêmios por portais e bosses. Gaste na loja entre corridas.'],
         ['Continuar', 'Na primeira derrota, se tiver pontos, retome com 1 vida e metade da pontuação.'],
