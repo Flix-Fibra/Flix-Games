@@ -17,8 +17,11 @@
  *   "cores":    ["#5B12D6", "#1C037C"]  opcional: cor do card (degradê de cima para baixo), em #rrggbb
  *   "previa":   "img/previa.webp"  opcional: animação curta (WebP ou GIF, sem som) do jogo em ação, na galeria da página "Ver"
  *   "imagens":  ["img/telas/tela-1.webp", ...]  opcional: até 8 telas do jogo (png, jpg ou webp), na mesma galeria
+ * Também grava `versao_midia`: impressão do conteúdo da capa, da prévia e das telas (8 caracteres do SHA-256). O portal
+ * a põe no endereço das imagens (?v=...), então trocar um arquivo mantendo o nome não deixa ninguém com a cópia antiga.
  * Não é publicado aqui: publicar continua sendo decisão do catálogo.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,10 +101,18 @@ for (const pasta of readdirSync(JOGOS).sort()) {
     cores = `, cor1 = ${texto(g.cores[0])}, cor2 = ${texto(g.cores[1])}`;
   }
 
+  // Impressão do conteúdo das imagens: caminho e bytes de cada arquivo, na ordem do game.json.
+  const hash = createHash('sha256');
+  for (const caminho of [capa, previa, ...imagens].filter(Boolean)) {
+    const arquivo = [join(JOGOS, pasta, 'public', caminho), join(JOGOS, pasta, caminho)].find((p) => existsSync(p));
+    hash.update(caminho).update('\0').update(readFileSync(arquivo)).update('\0');
+  }
+  const versao = capa || previa || imagens.length ? hash.digest('hex').slice(0, 8) : null;
+
   linhas.push(
-    `UPDATE jogos SET nome = ${texto(nome)}, capa = ${capa ? texto(capa) : 'NULL'}, pasta = ${texto(pasta)}, previa = ${previa ? texto(previa) : 'NULL'}, imagens = ${sqlImagens}${cores} WHERE id = ${texto(g.catalogo)};`,
+    `UPDATE jogos SET nome = ${texto(nome)}, capa = ${capa ? texto(capa) : 'NULL'}, pasta = ${texto(pasta)}, previa = ${previa ? texto(previa) : 'NULL'}, imagens = ${sqlImagens}, versao_midia = ${versao ? texto(versao) : 'NULL'}${cores} WHERE id = ${texto(g.catalogo)};`,
   );
-  console.error(`ok  ${g.catalogo}  ${pasta}  "${nome}"  capa=${capa ?? '-'}  previa=${previa ?? '-'}  imagens=${imagens.length}${cores ? `  cores=${g.cores.join('/')}` : ''}`);
+  console.error(`ok  ${g.catalogo}  ${pasta}  "${nome}"  capa=${capa ?? '-'}  previa=${previa ?? '-'}  imagens=${imagens.length}  v=${versao ?? '-'}${cores ? `  cores=${g.cores.join('/')}` : ''}`);
 }
 
 if (erros.length) {

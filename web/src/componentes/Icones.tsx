@@ -29,15 +29,20 @@ export const IconeJogo = ({ id }: { id: string }) => <Svg>{DESENHOS[DESENHO_DO_J
 /** Endereço da capa do jogo (servida junto com o jogo, em /games/<pasta>/<capa>), ou null. */
 export function urlDaCapa(jogo: Jogo): string | null {
   if (!jogo.pasta || !jogo.capa) return null;
-  return `/games/${encodeURIComponent(jogo.pasta)}/${jogo.capa.split('/').map(encodeURIComponent).join('/')}`;
+  return urlNoJogo(jogo, jogo.capa);
+}
+
+/**
+ * Endereço de uma imagem dentro da pasta do jogo (capa, prévia, telas), com cada trecho do caminho escapado.
+ * Leva "?v=<versaoMidia>": o Cloudflare deixa o navegador guardar imagens por 4 h, então uma imagem trocada com o
+ * mesmo nome só aparece nova se o endereço mudar (a versão vem do conteúdo, em scripts/sincronizar-catalogo.mjs).
+ */
+export function urlNoJogo(jogo: Jogo, caminho: string): string {
+  const v = jogo.versaoMidia ? `?v=${encodeURIComponent(jogo.versaoMidia)}` : '';
+  return `/games/${encodeURIComponent(jogo.pasta ?? '')}/${caminho.split('/').map(encodeURIComponent).join('/')}${v}`;
 }
 
 /** Endereço da prévia animada do jogo (também servida junto com o jogo), ou null. */
-/** Endereço de um arquivo dentro da pasta do jogo (capa, prévia, telas), com cada trecho do caminho escapado. */
-export function urlNoJogo(jogo: Jogo, caminho: string): string {
-  return `/games/${encodeURIComponent(jogo.pasta ?? '')}/${caminho.split('/').map(encodeURIComponent).join('/')}`;
-}
-
 export function urlDaPrevia(jogo: Jogo): string | null {
   if (!jogo.pasta || !jogo.previa) return null;
   return urlNoJogo(jogo, jogo.previa);

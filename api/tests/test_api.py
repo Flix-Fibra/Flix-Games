@@ -603,3 +603,15 @@ def test_perfil_oculto_comenta_como_jogador_flix(app_ativo):
     a.post("/api/jogos/g03/comentarios", json={"texto": "anônimo aqui"})
     assert b.get("/api/jogos/g03/detalhes").json()["comentarios"][0]["apelido"] == "Jogador Flix"
     assert a.get("/api/jogos/g03/detalhes").json()["comentarios"][0]["apelido"] == "Discreta"
+
+
+def test_versao_midia_so_aceita_impressao_de_8_hexadecimais(app_ativo):
+    import psycopg
+    import pytest
+    sql("UPDATE jogos SET versao_midia = '3fa9c2d1' WHERE id = 'g03'")
+    jogos = {j["id"]: j for j in TestClient(app).get("/api/jogos").json()}
+    assert jogos["g03"]["versaoMidia"] == "3fa9c2d1"
+    for ruim in ("3FA9C2D1", "3fa9c2d", "3fa9c2d1x", "../x", "a&b=c123"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            sql(f"UPDATE jogos SET versao_midia = '{ruim}' WHERE id = 'g03'")
+    sql("UPDATE jogos SET versao_midia = NULL WHERE id = 'g03'")

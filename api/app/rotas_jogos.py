@@ -44,7 +44,7 @@ def listar_jogos(c: Db) -> list[dict]:
     # os jogadores (filtro "Mais jogados" da aba Jogos).
     linhas = c.execute(
         """SELECT j.id, j.nome, j.genero, j.descricao, j.cor1, j.cor2, j.metrica, j.unidade, j.ordem, j.tem_ranking,
-                  j.pasta, j.capa, j.previa, j.imagens, a.media, coalesce(a.total, 0) AS total, coalesce(p.partidas, 0) AS partidas
+                  j.pasta, j.capa, j.previa, j.imagens, j.versao_midia, a.media, coalesce(a.total, 0) AS total, coalesce(p.partidas, 0) AS partidas
              FROM jogos j
              LEFT JOIN (SELECT jogo_id, round(avg(nota)::numeric, 1) AS media, count(*) AS total
                           FROM avaliacoes GROUP BY jogo_id) a ON a.jogo_id = j.id
@@ -55,7 +55,7 @@ def listar_jogos(c: Db) -> list[dict]:
     return [
         {"id": l["id"], "nome": l["nome"], "genero": l["genero"], "descricao": l["descricao"], "cor1": l["cor1"], "cor2": l["cor2"],
          "metrica": l["metrica"], "unidade": l["unidade"], "ordem": l["ordem"], "ranking": l["tem_ranking"], "pasta": l["pasta"], "capa": l["capa"], "previa": l["previa"],
-         "imagens": l["imagens"],
+         "imagens": l["imagens"], "versaoMidia": l["versao_midia"],
          "avaliacao": {"media": float(l["media"]) if l["media"] is not None else None, "total": l["total"]},
          "partidas": l["partidas"]}
         for l in linhas

@@ -20,6 +20,7 @@ export interface Jogo {
   avaliacao?: { media: number | null; total: number }; // média de 1 a 5 (1 casa) e total de notas; media null = sem notas
   partidas?: number;      // partidas terminadas de todos os jogadores (filtro "Mais jogados")
   imagens?: string[];     // telas do jogo (dentro da pasta dele), na galeria da página "Ver" junto da prévia
+  versaoMidia?: string | null; // impressão do conteúdo das imagens (vai no endereço como ?v=, para nunca mostrar cópia antiga)
 }
 
 /** Desempenho de um perfil em um jogo. Sem posição = ainda não pontuou. */
