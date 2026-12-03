@@ -2,7 +2,7 @@
 type Nome = 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'acerto' | 'bloqueado' | 'dano' | 'morte' | 'item' | 'salva' | 'sala'
   | 'inimigo-morto' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'gancho' | 'alavanca' | 'fase'
   | 'impulso' | 'rachou' | 'abismo' | 'antena' | 'antenas' | 'raio' | 'grito' | 'esquiva' | 'ajuda' | 'polaridade' | 'etapa'
-  | 'parede-trancada' | 'impacto-solo';
+  | 'parede-trancada' | 'chefe-protegido' | 'impacto-solo';
 
 /** [frequência inicial, final, duração em s, onda, volume] de cada nota, tocadas em sequência */
 type Nota = [number, number, number, OscillatorType, number];
