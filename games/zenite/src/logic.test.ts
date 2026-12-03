@@ -360,6 +360,37 @@ describe('partida', () => {
     expect(j.pontos).toBeGreaterThanOrEqual(2000);
   });
 
+  it('três ataques fora da hora no chefe 1 avisam para esperar ele cair', () => {
+    const j = new Partida('F1-5');
+    const b = j.chefe!;
+    const avisos = () => j.eventos.filter((e) => e.tipo === 'chefe-protegido').length;
+    let total = 0;
+    const golpear = () => {
+      j.invencivel = 99;
+      b.estado = 'parado';
+      b.t = 0;
+      j.corpo.x = b.x - 30;
+      j.corpo.lado = 1;
+      j.passo({ ...PARADO, golpeApertado: true });
+      total += avisos();
+      for (let i = 0; i < 30; i++) {
+        b.t = 0;
+        j.passo(PARADO);
+        total += avisos();
+      }
+    };
+    golpear();
+    golpear();
+    expect(total).toBe(0);
+    golpear();
+    expect(total).toBe(1);
+    expect(b.hp).toBe(CHEFE_HP.transformador);
+    // conta de novo do zero: mais três para o próximo aviso
+    golpear();
+    golpear();
+    expect(total).toBe(1);
+  });
+
   it('o transformador só machuca quando cai em cima da heroína', () => {
     const j = new Partida('F1-5');
     const b = j.chefe!;

@@ -151,7 +151,12 @@ export interface Chefe {
   de: { x: number; y: number };
   para: { x: number; y: number };
   saltos: number;
+  /** ataques do jogador que bateram no chefe fora da hora (só o chefe 1 conta, para o aviso) */
+  bloqueios?: number;
 }
+
+/** ataques fora da hora no chefe 1 antes de aparecer o aviso para esperar ele cair */
+export const BLOQUEIOS_AVISO = 3;
 
 export interface Faisca {
   x: number;
@@ -184,6 +189,8 @@ export type Evento =
   | { tipo: 'parede-trancada'; x: number; y: number }
   | { tipo: 'impacto-solo'; x: number; y: number }
   | { tipo: 'ajuda' }
+  /** o jogador atacou o chefe 1 algumas vezes fora da hora em que ele se fere */
+  | { tipo: 'chefe-protegido' }
   | { tipo: 'gancho' | 'alavanca' | 'fase' | 'pulo' | 'pouso' | 'pisao' | 'golpe' | 'pulso' | 'dano' | 'morte' | 'salva' | 'sala' | 'chefe-pouso' | 'chefe-morto' | 'fim' | 'bloqueado'; x: number; y: number }
   | { tipo: 'acerto' | 'inimigo-morto'; x: number; y: number; alvo?: Inimigo }
   | { tipo: 'item'; x: number; y: number; item: TipoItem };
@@ -1062,8 +1069,16 @@ export class Partida {
     // o transformador e a Matriarca só se ferem à vista; o núcleo do Firewall, sempre
     if (b.estado !== 'aberto' && b.tipo !== 'firewall') {
       this.eventos.push({ tipo: 'bloqueado', x: b.x, y: b.y - 28 });
+      if (b.tipo === 'transformador') {
+        b.bloqueios = (b.bloqueios ?? 0) + 1;
+        if (b.bloqueios >= BLOQUEIOS_AVISO) {
+          b.bloqueios = 0;
+          this.eventos.push({ tipo: 'chefe-protegido' });
+        }
+      }
       return;
     }
+    b.bloqueios = 0;
     b.hp = Math.max(0, b.hp - dano);
     b.dor = 14;
     this.eventos.push({ tipo: 'acerto', x: b.x, y: b.y - 24 });
