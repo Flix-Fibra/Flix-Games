@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "characters": {
+    "nilo": { "source": "src/art.ts#paintFighter", "origin": "original procedural art", "status": "prototype" },
+    "brasa": { "source": "src/art.ts#paintFighter", "origin": "original procedural art", "status": "prototype" }
+  },
+  "environment": { "estacao-aurora": { "source": "src/art.ts#paintArena", "origin": "original procedural art" } },
+  "fx": { "impact-projectile": { "source": "src/art.ts#paintEffects", "origin": "original procedural art" } },
+  "audio": { "hit-block": { "source": "src/main.ts#hitSound", "origin": "original synthesized oscillators" } },
+  "ui": { "source": "src/style.css", "fonts": "system fonts, no font files distributed" },
+  "thirdPartyRuntime": { "phaser": { "version": "3.90.0", "license": "MIT", "notice": "public/PHASER-LICENSE.txt" } }
+}

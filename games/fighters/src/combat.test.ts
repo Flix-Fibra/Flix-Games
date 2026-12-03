@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { Cpu, Match, type Input } from './combat';
+const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
+function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 470; return m; }
+describe('Flix Fighters combat', () => {
+  it('locks input during intro, then starts 99-second clock', () => {
+    const m = new Match(); advance(m, 99, { move: 1, attack: 'punch' });
+    expect(m.fighters[0].x).toBe(290); expect(m.timer).toBe(5940); advance(m, 2); expect(m.timer).toBe(5939);
+  });
+  it('hits once per move and only after startup', () => {
+    const m = duel(); m.step([{ attack: 'punch' }, {}]); advance(m, 4); expect(m.fighters[1].hp).toBe(100);
+    advance(m, 1); expect(m.fighters[1].hp).toBe(93); advance(m, 30); expect(m.fighters[1].hp).toBe(93);
+  });
+  it('misses outside reach', () => { const m = duel(); m.fighters[1].x = 800; advance(m, 25, { attack: 'punch' }); expect(m.fighters[1].hp).toBe(100); });
+  it('blocks a standing strike with chip damage', () => {
+    const m = duel(); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBe(99);
+  });
+  it('requires crouching guard against low attacks', () => {
+    const m = duel(); advance(m, 14, { attack: 'kick', crouch: true }, { block: true }); expect(m.fighters[1].hp).toBe(90);
+    const n = duel(); advance(n, 14, { attack: 'kick', crouch: true }, { block: true, crouch: true }); expect(n.fighters[1].hp).toBe(99);
+  });
+  it('cannot block while attacking', () => {
+    const m = duel(); m.step([{}, { attack: 'special' }]); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBeLessThan(100);
+  });
+  it('jumps over grounded attacks, lands, and stays inside the arena', () => {
+    const m = duel(); advance(m, 15, { jump: true, move: -1 }); expect(m.fighters[0].y).toBeGreaterThan(90);
+    advance(m, 60, { move: -1 }); expect(m.fighters[0].y).toBe(0); advance(m, 300, { move: -1, run: true }); expect(m.fighters[0].x).toBe(40);
+  });
+  it('separates grounded bodies at the wall', () => {
+    const m = duel(); m.fighters[0].x = 40; m.fighters[1].x = 50; m.step([{}, {}]);
+    expect(m.fighters[0].x).toBeGreaterThanOrEqual(40); expect(m.fighters[1].x - m.fighters[0].x).toBe(50);
+  });
+  it('spends energy once, spawns and resolves a projectile', () => {
+    const m = duel(); m.fighters[1].x = 650; m.step([{ attack: 'special' }, {}]);
+    expect(m.fighters[0].energy).toBeCloseTo(20.025); advance(m, 50); expect(m.fighters[1].hp).toBe(84); expect(m.shots).toHaveLength(0);
+  });
+  it('rejects special with insufficient energy', () => {
+    const m = duel(); m.fighters[0].energy = 0; m.step([{ attack: 'special' }, {}]); expect(m.fighters[0].move).toBeNull();
+  });
+  it('only cancels a confirmed punch into kick', () => {
+    const m = duel(); advance(m, 6, { attack: 'punch' }); advance(m, 5); m.step([{ attack: 'kick' }, {}]); expect(m.fighters[0].move).toBe('kick');
+    const n = duel(); n.fighters[1].x = 700; advance(n, 6, { attack: 'punch' }); n.step([{ attack: 'kick' }, {}]); expect(n.fighters[0].move).toBe('punch');
+  });
+  it('has dodge invulnerability followed by vulnerability and cooldown', () => {
+    const m = duel(); m.fighters[1].x = 920; m.fighters[0].x = 850;
+    advance(m, 7, { attack: 'punch' }, { dodge: true }); expect(m.fighters[1].hp).toBe(100);
+    advance(m, 15); expect(m.fighters[1].dodge).toBe(0); expect(m.fighters[1].dodgeCooldown).toBeGreaterThan(0);
+  });
+  it('awards KO once and ends match at two wins', () => {
+    const m = duel(); m.fighters[0].wins = 1; m.fighters[1].hp = 1; advance(m, 6, { attack: 'punch' });
+    expect(m.phase).toBe('roundEnd'); expect(m.fighters[0].wins).toBe(2); advance(m, 150); expect(m.phase).toBe('matchEnd');
+    const tick = m.tick; advance(m, 500); expect(m.tick).toBe(tick);
+  });
+  it('resolves timeout by health and resets resources next round', () => {
+    const m = duel(); m.timer = 1; m.fighters[0].hp = 50; m.step([{}, {}]); expect(m.winner).toBe(1);
+    advance(m, 130); expect(m.round).toBe(2); expect(m.fighters[0].hp).toBe(100); expect(m.fighters[1].wins).toBe(1); expect(m.timer).toBe(5940);
+  });
+  it('repeats tied round without granting wins', () => {
+    const m = duel(); m.timer = 1; m.step([{}, {}]); expect(m.winner).toBeNull(); advance(m, 130); expect(m.fighters.map(f => f.wins)).toEqual([0, 0]);
+  });
+  it('seeded CPU can finish matches and is deterministic for both characters', () => {
+    for (const character of ['nilo', 'brasa'] as const) {
+      const run = () => {
+        const m = new Match(character), ai = new Cpu(17); let frames = 0;
+        while (m.phase !== 'matchEnd' && frames++ < 24000) m.step([{}, ai.input(m)]);
+        expect(m.phase).toBe('matchEnd'); expect(m.winner).toBe(1); return JSON.stringify(m);
+      };
+      expect(run()).toBe(run());
+    }
+  });
+});
