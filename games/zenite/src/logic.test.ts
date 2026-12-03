@@ -334,29 +334,33 @@ describe('partida', () => {
       expect(o.esq + o.dir).toBeGreaterThan(0);
     });
 
-    it('cada bloco sobe em sequência, do mais perto para o mais longe, fica 1 s levantado e desce', () => {
-      const o = { col: 10, lin: 5, esq: 8, dir: 8, t: 0, atingidos: new Set<number>() };
-      const levantados = (t: number) => { o.t = t; return [6, 8, 10, 12, 14].filter((c) => blocoLevantado(o, c)); };
-      expect(ONDA.subida).toBe(60);
-      expect(levantados(0)).toEqual([10]);
-      expect(levantados(2)).toEqual([8, 10, 12]);
-      expect(levantados(4)).toEqual([6, 8, 10, 12, 14]);
-      expect(levantados(61)).toEqual([6, 8, 12, 14]);
-      expect(levantados(65)).toEqual([]);
-      // ao subir, em brasa na hora; depois de descer, esfria aos poucos
+    it('a onda leva 1 s do centro ao último bloco; cada bloco sobe e volta em 0,3 s', () => {
+      const n = Math.floor(ONDA.alcance / T);
+      const o = { col: 20, lin: 5, esq: n, dir: n, t: 0, atingidos: new Set<number>() };
+      const ultimo = 20 + n;
+      const levantados = (t: number) => { o.t = t; return [16, 18, 20, 22, 24, ultimo].filter((c) => blocoLevantado(o, c)); };
+      expect(n * ONDA.passosPorBloco).toBe(60); // do centro ao último bloco: 1 s
+      expect(ONDA.subida).toBe(18); // 0,3 s no ar
+      expect(levantados(0)).toEqual([20]);
+      expect(levantados(2 * ONDA.passosPorBloco)).toEqual([18, 20, 22]);
+      expect(levantados(4 * ONDA.passosPorBloco)).toEqual([16, 18, 22, 24]);
+      expect(levantados(59)).toEqual([]);
+      expect(levantados(60)).toEqual([ultimo]);
+      expect(levantados(60 + 18)).toEqual([]);
+      // ao subir, branco na hora; depois de descer, volta à cor em 0,3 s
       o.t = 1;
-      expect(calorDoBloco(o, 10)).toBe(1);
-      expect(calorDoBloco(o, 12)).toBe(0);
-      o.t = 60 + ONDA.esfria / 2;
-      expect(calorDoBloco(o, 10)).toBeCloseTo(0.5, 1);
-      o.t = 60 + ONDA.esfria;
-      expect(calorDoBloco(o, 10)).toBe(0);
+      expect(calorDoBloco(o, 20)).toBe(1);
+      expect(calorDoBloco(o, 22)).toBe(0);
+      o.t = ONDA.subida + ONDA.esfria / 2;
+      expect(calorDoBloco(o, 20)).toBeCloseTo(0.5, 1);
+      o.t = ONDA.subida + ONDA.esfria;
+      expect(calorDoBloco(o, 20)).toBe(0);
       o.t = 0;
-      expect(blocoLevantado(o, 19)).toBe(false); // além do alcance
+      expect(blocoLevantado(o, ultimo + 1)).toBe(false); // além do alcance
       expect(ONDA.alcance).toBeCloseTo(5 * 28 * 1.25);
     });
 
-    it('arremessa 10 px para cima quem está no chão dentro do alcance; ao cair, é derrotado', () => {
+    it('joga 20 px para cima quem está no chão no alcance; fica travado 0,4 s no alto, sem machucar, e é derrotado lá', () => {
       const j = new Partida();
       bater(j);
       const o = j.ondas[0]!;
@@ -365,17 +369,23 @@ describe('partida', () => {
       const perto = colocar(j, o.col + lado * 3);
       const noAr = colocar(j, o.col + lado * 2, 20);
       const fora = colocar(j, o.col + lado * (Math.floor(ONDA.alcance / T) + 3));
-      rodar(j, 4);
+      rodar(j, 3 * ONDA.passosPorBloco + 1);
       expect(perto.arremesso).toBeDefined();
-      let maisAlto = perto.y;
-      for (let n = 0; n < ONDA.voo && j.inimigos.includes(perto); n++) {
-        j.passo(PARADO);
-        maisAlto = Math.min(maisAlto, perto.y);
-      }
-      expect(o.lin * T - maisAlto).toBeCloseTo(ONDA.arremesso, 0);
+      rodar(j, ONDA.voo + 2);
+      const topo = o.lin * T - ONDA.arremesso;
+      expect(perto.y).toBeCloseTo(topo, 5);
+      expect(noAr.arremesso).toBeUndefined();
+      // travado: a heroína encosta nele e não se machuca (os outros inimigos saem da sala para não atrapalhar)
+      j.inimigos = j.inimigos.filter((i) => i === perto || i === fora);
+      const vida = j.hp;
+      Object.assign(j.corpo, { x: perto.x, y: perto.y + 10 });
+      rodar(j, ONDA.travado - 6);
+      expect(j.inimigos).toContain(perto);
+      expect(perto.y).toBeCloseTo(topo, 5);
+      expect(j.hp).toBe(vida);
+      rodar(j, 6);
       expect(j.inimigos).not.toContain(perto);
       expect(j.inimigos).toContain(fora);
-      expect(noAr.arremesso).toBeUndefined();
     });
 
     it('o chefe não se fere com a onda', () => {
@@ -385,7 +395,7 @@ describe('partida', () => {
       const chefe = { tipo: 'transformador', x: (o.col + 0.5) * T, y: o.lin * T, lado: 1, hp: 12, estado: 'aberto', t: 0, dor: 0,
         de: { x: 0, y: 0 }, para: { x: 0, y: 0 }, saltos: 0 } as const;
       j.chefe = { ...chefe, de: { x: 0, y: 0 }, para: { x: 0, y: 0 } };
-      rodar(j, 10);
+      rodar(j, 90);
       expect(j.chefe.hp).toBe(12);
     });
 
@@ -395,13 +405,28 @@ describe('partida', () => {
       bater(j);
       expect(j.ondas).toHaveLength(1);
       expect(j.cargaOnda).toBeLessThanOrEqual(1); // zerou na batida (o passo já conta 1)
-      rodar(j, 80);
+      rodar(j, 120);
+      expect(j.ondas).toHaveLength(0);
       bater(j);
       expect(j.ondas).toHaveLength(0); // ainda recarregando: vira o mergulho comum
       rodar(j, ONDA.recarga);
       expect(j.cargaOnda).toBe(ONDA.recarga);
       bater(j);
       expect(j.ondas).toHaveLength(1);
+    });
+
+    it('depois da batida com onda, ela fica travada na pose do impacto por 0,3 s', () => {
+      const j = new Partida();
+      j.inimigos = []; // sem ninguém por perto para machucar (o dano tira a pose)
+      bater(j);
+      const x = j.corpo.x;
+      for (let n = 1; n < ONDA.subida - 1; n++) { // a batida já foi o 1º dos 18 passos
+        j.passo({ ...PARADO, dir: true, pulo: true, puloApertado: true });
+        expect(j.mergulho).toBe('impacto');
+        expect(j.corpo.x).toBe(x);
+      }
+      j.passo(PARADO);
+      expect(j.mergulho).toBeNull();
     });
 
     it('mergulho só com baixo (sem golpe) continua sem onda', () => {

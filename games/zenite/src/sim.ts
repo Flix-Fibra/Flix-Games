@@ -26,11 +26,14 @@ const RECUPERA_MERGULHO = 12;
 export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /**
  * Onda de choque (pedidos de 03/12/2026): pulo + baixo + golpe faz a Iara bater com força no chão. A onda corre pelo
- * piso para os dois lados até 6,25 × a altura dela (5 × + 25%); cada bloco sobe 4 px por 1 s e desce, do mais perto
- * para o mais longe. Ao subir, o bloco fica na cor do fogo na hora; depois de descer, esfria aos poucos (0,4 s). Inimigo em pé num bloco levantado é arremessado 10 px para cima, cai e é derrotado; o chefe só sobe
- * junto com o chão (não se fere). Forte demais para usar sempre: recarrega em 7 s. Tempos em passos de 1/60 s.
+ * piso para os dois lados até 6,25 × a altura dela (5 × + 25%), do mais perto para o mais longe: do centro até o último
+ * bloco leva 1 s. Cada bloco sobe 4 px e volta ao lugar em 0,3 s. Ao subir, fica branco na hora; depois de descer,
+ * volta à cor dele aos poucos (0,3 s).
+ * Inimigo em pé num bloco levantado é jogado 20 px para cima, fica travado lá 0,4 s (sem física nenhuma: não cai nem
+ * machuca quem encosta) e é derrotado no alto. O chefe só sobe junto com o chão (não se fere). Forte demais para usar sempre: recarrega em 7 s. Tempos em passos de 1/60 s.
  */
-export const ONDA = { alcance: 6.25 * ALTURA, passosPorBloco: 1, subida: 60, esfria: 24, altura: 4, arremesso: 10, voo: 24, recarga: 7 * 60 };
+const BLOCOS_ONDA = Math.floor((6.25 * ALTURA) / T);
+export const ONDA = { alcance: 6.25 * ALTURA, passosPorBloco: 60 / BLOCOS_ONDA, subida: 18, esfria: 18, altura: 4, arremesso: 20, voo: 8, travado: 24, recarga: 7 * 60 };
 export interface OndaDeChoque {
   /** coluna e linha (do mapa) do bloco onde ela bateu */
   col: number;
@@ -273,6 +276,8 @@ export class Partida {
   mergulho: 'queda' | 'impacto' | null = null;
   /** o mergulho teve golpe junto (pulo + baixo + golpe): ao bater no chão solta a onda de choque */
   private mergulhoForte = false;
+  /** a batida soltou a onda: ela fica travada na pose do impacto por ONDA.subida passos (0,3 s), como quem caiu com força */
+  impactoForte = false;
   ondas: OndaDeChoque[] = [];
   /** recarga da onda de choque, em passos (cheia = ONDA.recarga: a onda está disponível) */
   cargaOnda = ONDA.recarga;
@@ -341,6 +346,7 @@ export class Partida {
     this.golpe = -1;
     this.mergulho = null;
     this.mergulhoForte = false;
+    this.impactoForte = false;
     this.ondas = [];
     this.limparCombo();
     this.lancando = this.recuo = 0;
@@ -559,6 +565,7 @@ export class Partida {
       this.mergulho = 'impacto';
       this.golpe = 0;
       this.eventos.push({ tipo: 'impacto-solo', x: corpo.x, y: corpo.y });
+      this.impactoForte = false;
       if (this.mergulhoForte && this.cargaOnda >= ONDA.recarga) this.soltarOnda();
       this.mergulhoForte = false;
     } else if (r.pousou) {
@@ -566,7 +573,8 @@ export class Partida {
       if (this.etapaGolpe === 0 && !this.mergulho) this.golpe = -1;
     }
     if (this.golpe >= 0) this.golpe++;
-    if (this.mergulho === 'impacto' && this.golpe >= RECUPERA_MERGULHO) {
+    if (this.mergulho === 'impacto' && this.golpe >= (this.impactoForte ? ONDA.subida : RECUPERA_MERGULHO)) {
+      this.impactoForte = false;
       this.mergulho = null;
       this.golpe = -1;
     } else if (!this.mergulho && this.golpe >= GOLPE_TOTAL) {
@@ -591,14 +599,11 @@ export class Partida {
   private passoInimigos(): void {
     for (const i of [...this.inimigos]) {
       if (i.arremesso) {
-        // sobe 10 px e cai de volta no mesmo lugar; ao tocar o chão, é derrotado
+        // sobe 20 px, fica travado no alto 0,4 s (sem física) e é derrotado lá em cima
         const a = i.arremesso;
         a.t++;
-        i.y = a.y0 - ONDA.arremesso * Math.sin((Math.PI * Math.min(a.t, ONDA.voo)) / ONDA.voo);
-        if (a.t >= ONDA.voo) {
-          i.y = a.y0;
-          this.ferirInimigo(i, i.hp, true);
-        }
+        i.y = a.y0 - ONDA.arremesso * Math.sin((Math.PI / 2) * Math.min(1, a.t / ONDA.voo));
+        if (a.t >= ONDA.voo + ONDA.travado) this.ferirInimigo(i, i.hp, true);
         continue;
       }
       i.t++;
@@ -1139,6 +1144,7 @@ export class Partida {
     while (dir < blocos && piso(col + dir + 1)) dir++;
     this.ondas.push({ col, lin, esq, dir, t: 0, atingidos: new Set() });
     this.cargaOnda = 0;
+    this.impactoForte = true;
     this.eventos.push({ tipo: 'onda-de-choque', x, y });
   }
 
@@ -1156,7 +1162,7 @@ export class Partida {
           continue;
         }
         i.arremesso = { t: 0, y0: i.y };
-        i.dor = ONDA.voo + 1; // no ar, não machuca nem é alvo
+        i.dor = ONDA.voo + ONDA.travado + 1; // no ar, não machuca nem é alvo
         this.eventos.push({ tipo: 'acerto', x: i.x, y: i.y - 8 });
       }
       o.t++;

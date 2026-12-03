@@ -4,8 +4,6 @@ import type { HubBridge } from '@flix/game-sdk';
 import { AVISO_RELOGIO, DT, RELOGIO, T, faseRelogio, ganchoAoAlcance, marcas, solido, ventoAgora, ventos, vertical } from '../logic';
 import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, RAIO, blocoLevantado, calorDoBloco, etapaRuido, GOLPE_ATIVO, GOLPE_PREPARO, PREPARO_MERGULHO, Partida, type Chefe, type Evento, type Inimigo, type TipoItem } from '../sim';
 
-/** cor do bloco em brasa na onda de choque (a textura de pedra multiplicada por ela fica cor de fogo) */
-const FOGO = 0xff6a1a;
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
@@ -227,7 +225,11 @@ export class PlayScene extends Phaser.Scene {
         if (col > 0 && !solido(s, col - 1, lin)) partes.push(add(this.add.rectangle(x, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
         if (col < s.width - 1 && !solido(s, col + 1, lin)) partes.push(add(this.add.rectangle(x + T - 1, y, 1, T, 0x6f8fae, 0.8).setOrigin(0)));
         if (lin < s.height - 1 && !solido(s, col, lin + 1)) partes.push(add(this.add.rectangle(x, y + T - 1, T, 1, 0x6f8fae, 0.8).setOrigin(0)));
-        if (topo) this.piso.set(`${lin}:${col}`, partes.map((o) => ({ o, y: o.y })));
+        if (topo) {
+          // véu branco por cima do bloco: a onda de choque acende o bloco em branco (alfa = quanto está aceso)
+          partes.push(add(this.add.rectangle(x, y, T, T, 0xffffff, 1).setOrigin(0).setAlpha(0)));
+          this.piso.set(`${lin}:${col}`, partes.map((o) => ({ o, y: o.y })));
+        }
       }
     }
 
@@ -521,30 +523,21 @@ export class PlayScene extends Phaser.Scene {
   // ---------- desenho ----------
 
   /**
-   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado. Ao subir, fica na cor do fogo na
-   * hora (os mais perto do centro primeiro); depois de descer, volta aos poucos à cor original.
+   * Onda de choque: cada bloco do piso sobe ONDA.altura px enquanto está levantado. Ao subir, fica branco na hora (os
+   * mais perto do centro primeiro); depois de descer, volta aos poucos à cor original. O branco é o véu (último item).
    */
   private desenharOndas(): void {
     const ondas = this.jogo.ondas;
-    const mistura = (a: number, b: number, k: number) => {
-      const c = (d: number) => Math.round(((a >> d) & 255) + (((b >> d) & 255) - ((a >> d) & 255)) * k);
-      return (c(16) << 16) | (c(8) << 8) | c(0);
-    };
     for (const [chave, partes] of this.piso) {
       const [lin, col] = chave.split(':').map(Number) as [number, number];
-      let alto = false, calor = 0;
+      let alto = false, aceso = 0;
       for (const o of ondas) {
         if (o.lin !== lin) continue;
         alto ||= blocoLevantado(o, col);
-        calor = Math.max(calor, calorDoBloco(o, col));
+        aceso = Math.max(aceso, calorDoBloco(o, col));
       }
-      for (const p of partes) {
-        p.o.y = alto ? p.y - ONDA.altura : p.y;
-        if (p.o instanceof Phaser.GameObjects.Image) {
-          if (calor > 0) p.o.setTint(mistura(0xffffff, FOGO, calor));
-          else if (p.o.isTinted) p.o.clearTint();
-        } else p.o.setFillStyle(mistura(0x6f8fae, FOGO, calor), 0.8 + 0.2 * calor);
-      }
+      for (const p of partes) p.o.y = alto ? p.y - ONDA.altura : p.y;
+      partes[partes.length - 1]!.o.setAlpha(aceso);
     }
   }
 
@@ -571,7 +564,8 @@ export class PlayScene extends Phaser.Scene {
       if (h.anims.currentAnim?.key !== 'morte' || h.texture.key !== 'iara-dano') h.play('morte');
     } else if (j.recuo > 0) quadro('iara-dano', 0);
     else if (j.mergulho === 'queda') quadro('iara-aerea', j.golpe < PREPARO_MERGULHO ? 8 : 9);
-    else if (j.mergulho === 'impacto') quadro('iara-aerea', j.golpe <= 5 ? 10 : 11);
+    // com a onda de choque, fica travada na pose do impacto (caiu com força) até a recuperação
+    else if (j.mergulho === 'impacto') quadro('iara-aerea', j.impactoForte || j.golpe <= 5 ? 10 : 11);
     else if (j.golpe >= 0) {
       const ativo = j.golpe >= GOLPE_PREPARO && j.golpe < GOLPE_PREPARO + GOLPE_ATIVO;
       if (j.etapaGolpe > 0) {
