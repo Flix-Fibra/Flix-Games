@@ -1,19 +1,50 @@
 Áudio do Network Runner
 
-Arcade — Arcade Loop, de Colorosse. Creative Commons Zero 1.0 (CC0).
-https://www.colorosse.com/assets/audio/music/arcade-music-loop
-Arranjo local a partir das quatro faixas separadas de baixo, bateria, acordes
-e melodia. Nove versões da mesma frase musical, de 128 a 160 BPM.
+MÚSICAS
+
+MintoDog — OpenGameArt, Creative Commons Zero 1.0 (CC0).
+Corrida — Amusement park Stage
+https://opengameart.org/content/amusement-park-stage
+Rei do Ping — 8bit Action Miniboss Battle
+https://opengameart.org/content/8bit-action-miniboss-battle
+Porteiro 404 — 8bit Action Boss Battle (Climax)
+https://opengameart.org/content/8bit-action-boss-battle
+
+nene — OpenGameArt, Creative Commons Zero 1.0 (CC0).
+Regente da Estática — Boss Battle #2, 8-bit, V1
+https://opengameart.org/node/84422
+Escavadeira Cega — Boss Battle #8 Metal, loop
+https://opengameart.org/content/boss-battle-8-metal
+Caranguejo Submarino — Boss Battle #4, 8-bit, V1
+https://opengameart.org/content/boss-battle-4-8-bit-re-upload
+Julya de Cache — Boss Battle #1, 8-bit, V2
+https://opengameart.org/content/boss-battle-1-8-bit-re-upload
+
+As sete músicas foram ajustadas em volume e convertidas para MP3.
+
+EFEITOS
 
 Sci-Fi Sounds, de Kenney. Creative Commons Zero 1.0 (CC0).
 https://kenney.nl/assets/sci-fi-sounds
-Fontes: laserSmall_001, thrusterFire_000, spaceEngineSmall_001, forceField_001,
-explosionCrunch_002 e explosionCrunch_000. Edição, loop e mixagem local.
+Fontes do pacote para laser, motor e impactos. Edição, loop e mixagem local.
 
 50 RPG sound effects, de Kenney Vleugels. Creative Commons Zero 1.0 (CC0).
 https://opengameart.org/content/50-rpg-sound-effects
 Fontes: footstep00, footstep03, footstep05 e cloth2.
 
-Salto e bônus: sinais sintetizados para esta versão do jogo.
+Salto, bônus e os três sinais de portal foram sintetizados para o jogo.
+
+ATAQUES DOS CHEFES
+
+As duas variações de cada chefe combinam amostras dos pacotes Sci-Fi Sounds
+e RPG sounds, de Kenney, com Impact, de Iwan 'qubodup' Gabovitch (CC0).
+https://opengameart.org/node/18150
+
+Rei do Ping — língua: slime, tecido e couro. Onda de terra: pedra e passos.
+Regente da Estática — onda alta: pulsos de campo e estática. Onda baixa: campo grave e ruído digital.
+Escavadeira Cega — braço: motor e batida metálica. Disco rente ao chão: motor rotativo e metal.
+Caranguejo Submarino — pinça: trava e metal deslizando. Cabo no chão: couro, tecido e pedra.
+Julya de Cache — punho projetado: pulso eletrônico e impacto. Cópia deslizando: tecido e ruído digital entrecortado.
+Porteiro 404 — punho lançado: trava e propulsor. Mão rasteira: servo, motor e engate.
 
 Termos dos pacotes externos: https://creativecommons.org/publicdomain/zero/1.0/

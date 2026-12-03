@@ -4,6 +4,8 @@ import { abrirGuia, botaoGuia } from '../guia';
 import { abrirLoja } from '../loja';
 import { acessarCarteira, criarCarteira } from '../economia';
 import { SPEED_BASE } from '../logic';
+import { iniciarTrilha } from '../audio';
+import { criarBotaoMusica } from '../botaoMusica';
 import { prepararPrimeiroVideo, type EntradaDaPartida } from '../preparacaoDeVideos';
 import { capaComercial, arquivoPercurso } from '../cenarioEmVideo';
 import { GAME_H, GAME_W } from '../theme';
@@ -45,6 +47,7 @@ export class MenuScene extends Phaser.Scene {
     const ajuda = () => { if (!this.guia) this.guia = abrirGuia(this, fechar); };
     const loja = () => { if (!this.guia) this.guia = abrirLoja(this, fechar); };
     this.add.zone(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H).setInteractive().on('pointerdown', jogar);
+    criarBotaoMusica(this, 32, 1);
     botaoGuia(this, centro, 384, 154, 56, 'JOGAR', jogar, true, 3);
     const atalho = (lado: number, legenda: string, abrir: () => void) => {
       const borda = centro + lado * 89;
@@ -104,6 +107,7 @@ export class MenuScene extends Phaser.Scene {
   private async start(force = false): Promise<void> {
     if (this.starting || (this.guia && !force) || (!force && this.time.now - this.openedAt < ACCEPT_AFTER_MS)) return;
     this.starting = true;
+    iniciarTrilha(this.game);
     try { this.registry.set('carteira', (await acessarCarteira()).carteira); }
     catch { this.registry.set('carteira', criarCarteira()); }
     if (!this.sys.isActive()) return;

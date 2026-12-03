@@ -3,9 +3,10 @@ import { hudText } from '@flix/game-kit/src/phaserHud';
 import { GAME_W, GROUND_Y, SPRITE_ANCHOR, SPRITE_SCALE } from './theme';
 import { ajustarCamera } from './camera';
 import { GolpeFinal } from './efeitosChefe';
+import { HudChefe } from './hudChefe';
 import { hitbox, onGround, type Player } from './logic';
 import {
-  ATAQUES_POR_RODADA, atingiu, dificuldade, ESCALA_CHEFE, PE_NO_GIF, poseDeEspera,
+  ATAQUES_POR_RODADA, atingiu, dificuldade, ESCALA_CHEFE, NOMES_CHEFES, PE_NO_GIF, poseDeEspera,
   posicaoDaArena, QUADROS, QUADRO_DISPARO, quadroDoAtaque, ritmoAtaque, sortearAtaque, TEMPO_QUADRO, type Ataque,
 } from './progressaoChefes';
 
@@ -33,6 +34,7 @@ export class DueloChefe {
   private readonly sombra: Phaser.GameObjects.Ellipse;
   private readonly efeito: Phaser.GameObjects.Graphics;
   private readonly dica: Phaser.GameObjects.BitmapText;
+  private readonly hud: HudChefe;
   private golpe?: GolpeFinal;
   private readonly fundo: Phaser.GameObjects.Rectangle;
   private readonly placa: Phaser.GameObjects.Rectangle;
@@ -51,6 +53,8 @@ export class DueloChefe {
     this.efeito = scene.add.graphics().setDepth(14);
     this.placa = scene.add.rectangle(GAME_W / 2, 226, 320, 40, 0x101325, .86).setDepth(54).setVisible(false);
     this.dica = hudText(scene, GAME_W / 2, 226, '', 2.5).setOrigin(.5).setDepth(55).setVisible(false);
+    const cabeca = this.topo + poseDeEspera(this.nivel.chefe).topo * ESCALA_CHEFE;
+    this.hud = new HudChefe(scene, NOMES_CHEFES[this.nivel.chefe], this.arena.centroChefe, cabeca, this.nivel.socos);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.liberarFaixa, this);
   }
 
@@ -147,15 +151,19 @@ export class DueloChefe {
   }
 
   atualizar(dt: number, jogador: Player, julya: Phaser.GameObjects.Image, sombraJulya: Phaser.GameObjects.Ellipse,
-    socar: boolean, som: (impacto: boolean) => void, levantando = false,
+    socar: boolean, som: (golpe: Ataque | 'soco') => void, levantando = false,
     absorverImpacto?: () => boolean): 'continua' | 'derrota' | 'vitoria' {
     this.tempo += dt;
+    this.hud.avancar(dt);
     const g = this.efeito.clear();
     if (this.fase === 'soco') {
-      if (this.golpe!.desenhar(this.tempo, g, julya, sombraJulya, this.inimigo, this.sombra, () => som(true))) {
+      if (this.golpe!.desenhar(this.tempo, g, julya, sombraJulya, this.inimigo, this.sombra, () => {
+        this.socosDados = Math.min(this.nivel.socos, this.socosDados + this.danoDoSoco);
+        this.hud.definirVida(this.nivel.socos - this.socosDados);
+        som('soco');
+      })) {
         julya.setDepth(10).setAngle(0);
         ajustarCamera(this.scene);
-        this.socosDados += this.danoDoSoco;
         if (this.socosDados >= this.nivel.socos) return 'vitoria';
         this.golpe = undefined;
         Object.assign(jogador, { y: 0, vy: 0, ducking: false, thrusting: false });
@@ -169,6 +177,7 @@ export class DueloChefe {
         this.placa.setVisible(false);
         this.dica.setVisible(false);
         this.desviados = this.socosDados = 0;
+        this.hud.definirVida(this.nivel.socos);
         this.ataque = undefined;
         this.repeticoes = 0;
         this.iniciarAtaque();
@@ -179,7 +188,7 @@ export class DueloChefe {
       if (socar) {
         this.descida = this.tempoParaLevantar = this.tempoGuarda = 0;
         this.fase = 'soco';
-        this.golpe = new GolpeFinal(julya, this.inimigo, false, this.socosDados + this.danoDoSoco >= this.nivel.socos);
+        this.golpe = new GolpeFinal(julya, this.inimigo, false, this.socosDados + this.danoDoSoco >= this.nivel.socos, this.hud.topo);
         this.placa.setVisible(false);
         this.dica.setVisible(false);
         this.tempo = 0;
@@ -189,7 +198,7 @@ export class DueloChefe {
     const atual = this.fase === 'ataque' ? quadroDoAtaque(this.tempo, this.ritmo!) : Math.floor(this.tempo / TEMPO_QUADRO);
     const visivel = Math.min(QUADROS - 1, atual);
     if (this.fase === 'ataque') {
-      if (this.quadro < QUADRO_DISPARO && visivel >= QUADRO_DISPARO) som(false);
+      if (this.quadro < QUADRO_DISPARO && visivel >= QUADRO_DISPARO) som(this.ataque!);
       const agachada = levantando || jogador.ducking;
       const box = hitbox(levantando ? { ...jogador, ducking: true } : jogador, this.arena.xJulya);
       for (let i = Math.min(this.quadro + 1, visivel); i <= visivel; i++) {
@@ -220,6 +229,7 @@ export class DueloChefe {
     this.fundo.destroy();
     this.placa.destroy();
     this.dica.destroy();
+    this.hud.destruir();
     this.liberarFaixa();
   }
 }

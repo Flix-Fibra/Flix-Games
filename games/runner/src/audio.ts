@@ -1,47 +1,143 @@
 import Phaser from 'phaser';
 import { SPEED_BASE, SPEED_MAX } from './logic';
+import type { Chefe } from './progressaoChefes';
+import { urlDoRecurso } from './recursosVersionados';
 
-const TEMPOS = [128, 132, 136, 140, 144, 148, 152, 156, 160] as const;
-const BEATS = 32;
-const MUSIC_VOLUME = 0.32;
+const MUSIC_VOLUME = .42;
+const CHAVE_MUSICA = 'flix-runner.musica.v1';
 const LEVELS = {
   laser: .46, jet: .56, 'passo-a': .060, 'passo-b': .056, salto: .18,
-  pouso: .155, bonus: .32, portal: .31, abate: .30, derrota: .43, deslize: .16,
+  pouso: .155, bonus: .32, 'portal-entrada': .42, 'portal-saida': .39, 'portal-boss': .50,
+  abate: .30, derrota: .43, deslize: .16,
+  'ataques/rei-do-ping-alto': .57, 'ataques/rei-do-ping-terrestre': .59,
+  'ataques/regente-da-estatica-alto': .49, 'ataques/regente-da-estatica-terrestre': .56,
+  'ataques/escavadeira-cega-alto': .53, 'ataques/escavadeira-cega-terrestre': .55,
+  'ataques/caranguejo-submarino-alto': .53, 'ataques/caranguejo-submarino-terrestre': .56,
+  'ataques/julya-de-cache-alto': .50, 'ataques/julya-de-cache-terrestre': .54,
+  'ataques/porteiro-404-alto': .54, 'ataques/porteiro-404-terrestre': .56,
 };
 type Cue = keyof typeof LEVELS;
 type Sound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
+type Tema = 'corrida' | Chefe;
 
 export function preloadAudio(scene: Phaser.Scene): void {
-  for (const bpm of TEMPOS) scene.load.audio('music-' + bpm, 'audio/music-' + bpm + '.mp3');
   for (const cue of Object.keys(LEVELS)) scene.load.audio(cue, 'audio/' + cue + '.wav');
 }
 
-type Phrase = {
-  source: AudioBufferSourceNode;
-  gain: GainNode;
-  bpm: number;
-  start: number;
-  beat: number;
-};
+/** Um único elemento toca por streaming, inclusive em celulares que só liberam o som pelo gesto inicial. */
+class Trilha {
+  private readonly audio = new Audio();
+  habilitada = true;
+  private tema?: Tema;
+  private ativa = false;
+  private tempoDaCorrida = 0;
 
-/** All tempo variations have the same 8 bars, key and sample-aligned downbeat. */
+  constructor(private readonly game: Phaser.Game) {
+    const manager = game.sound;
+    try { this.habilitada = localStorage.getItem(CHAVE_MUSICA) !== 'off'; }
+    catch { /* No iframe isolado, a escolha vale durante a sessão. */ }
+    this.aplicarMudo();
+    this.audio.loop = true;
+    if (manager instanceof Phaser.Sound.WebAudioSoundManager) {
+      const ganho = manager.context.createGain();
+      ganho.gain.value = MUSIC_VOLUME;
+      const fonte = manager.context.createMediaElementSource(this.audio);
+      fonte.connect(ganho).connect(manager.destination);
+      game.events.once(Phaser.Core.Events.DESTROY, () => { fonte.disconnect(); ganho.disconnect(); });
+    }
+    window.addEventListener('pointerup', this.liberar);
+    window.addEventListener('keydown', this.liberar);
+    game.events.on(Phaser.Core.Events.HIDDEN, this.pausar, this);
+    game.events.on(Phaser.Core.Events.PAUSE, this.pausar, this);
+    game.events.once(Phaser.Core.Events.DESTROY, () => {
+      this.reiniciar();
+      window.removeEventListener('pointerup', this.liberar);
+      window.removeEventListener('keydown', this.liberar);
+    });
+  }
+
+  private liberar = (): void => {
+    if (this.ativa && this.audio.paused && !document.hidden && !this.game.isPaused)
+      void this.audio.play().catch(() => { /* Outro gesto pode liberar o áudio. */ });
+  };
+
+  alternar(): void {
+    this.habilitada = !this.habilitada;
+    this.aplicarMudo();
+    if (this.habilitada) this.liberar();
+    try { localStorage.setItem(CHAVE_MUSICA, this.habilitada ? 'on' : 'off'); }
+    catch { /* O valor em memória também vale nas próximas cenas. */ }
+  }
+
+  private aplicarMudo(): void {
+    const manager = this.game.sound;
+    this.audio.muted = !this.habilitada || (manager instanceof Phaser.Sound.HTML5AudioSoundManager && manager.mute);
+  }
+
+  tocar(tema: Tema, velocidade: number): void {
+    if (document.hidden || this.game.isPaused) return;
+    if (this.tema !== tema) {
+      if (this.tema === 'corrida') this.tempoDaCorrida = this.audio.currentTime;
+      this.audio.src = urlDoRecurso('audio/' + tema + '.mp3');
+      this.audio.currentTime = tema === 'corrida' ? this.tempoDaCorrida : 0;
+      this.tema = tema;
+      this.ativa = false;
+    }
+    const manager = this.game.sound;
+    if (manager instanceof Phaser.Sound.HTML5AudioSoundManager) {
+      this.aplicarMudo();
+      this.audio.volume = MUSIC_VOLUME * manager.volume;
+    }
+    const progresso = Phaser.Math.Clamp((velocidade - SPEED_BASE) / (SPEED_MAX - SPEED_BASE), 0, 1);
+    const ritmo = tema === 'corrida' ? 1 + Math.round(progresso * 12) / 100 : 1;
+    if (this.audio.playbackRate !== ritmo) this.audio.playbackRate = ritmo;
+    if (!this.ativa) {
+      this.ativa = true;
+      this.liberar();
+    }
+  }
+
+  pausar(): void {
+    this.ativa = false;
+    this.audio.pause();
+  }
+
+  reiniciar(): void {
+    this.pausar();
+    this.tema = undefined;
+    this.tempoDaCorrida = 0;
+    this.audio.removeAttribute('src');
+    this.audio.load();
+  }
+}
+
+const trilhas = new WeakMap<Phaser.Game, Trilha>();
+export function trilhaDoJogo(game: Phaser.Game): Trilha | undefined {
+  if (game.sound instanceof Phaser.Sound.NoAudioSoundManager) return;
+  let trilha = trilhas.get(game);
+  if (!trilha) {
+    trilha = new Trilha(game);
+    trilhas.set(game, trilha);
+  }
+  return trilha;
+}
+
+export function iniciarTrilha(game: Phaser.Game): void {
+  trilhaDoJogo(game)?.tocar('corrida', SPEED_BASE);
+}
+
 export class RunnerAudio {
   private readonly sounds = new Map<Cue, Sound>();
-  private readonly web?: Phaser.Sound.WebAudioSoundManager;
-  private readonly fallback?: Sound;
-  private current?: Phrase;
-  private next?: Phrase;
-  private savedBeat = 0;
+  private readonly trilha?: Trilha;
   private jetVolume = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
     const manager = scene.sound;
     if (manager instanceof Phaser.Sound.NoAudioSoundManager) return;
+    this.trilha = trilhaDoJogo(scene.game);
     for (const key of Object.keys(LEVELS) as Cue[]) {
       if (scene.cache.audio.exists(key)) this.sounds.set(key, manager.add(key) as Sound);
     }
-    if (manager instanceof Phaser.Sound.WebAudioSoundManager) this.web = manager;
-    else if (scene.cache.audio.exists('music-152')) this.fallback = manager.add('music-152') as Sound;
     scene.game.events.on(Phaser.Core.Events.PAUSE, this.pause, this);
     scene.game.events.on(Phaser.Core.Events.HIDDEN, this.pause, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.destroy, this);
@@ -64,78 +160,21 @@ export class RunnerAudio {
     }
   }
 
-  private beatAt(p: Phrase, time: number): number {
-    return (p.beat + Math.max(0, time - p.start) * p.bpm / 60) % BEATS;
-  }
-
-  private phrase(bpm: number, when: number, beat: number): Phrase | undefined {
-    const buffer = this.scene.cache.audio.get('music-' + bpm) as AudioBuffer | undefined;
-    if (!this.web || !buffer) return;
-    const ctx = this.web.context;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    source.loopEnd = Math.min(buffer.duration, BEATS * 60 / bpm);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, when);
-    gain.gain.linearRampToValueAtTime(MUSIC_VOLUME, when + .012);
-    source.connect(gain).connect(this.web.destination);
-    source.onended = () => { source.disconnect(); gain.disconnect(); };
-    source.start(when, beat * 60 / bpm);
-    return { source, gain, bpm, start: when, beat };
-  }
-
-  music(speed: number): void {
-    const difficulty = Phaser.Math.Clamp((speed - SPEED_BASE) / (SPEED_MAX - SPEED_BASE), 0, 1);
-    const bpm = TEMPOS[Math.round(difficulty * (TEMPOS.length - 1))]!;
-    if (document.hidden || this.scene.game.isPaused) return;
-    if (!this.web) {
-      if (this.fallback?.isPaused) this.fallback.resume();
-      else if (this.fallback && !this.fallback.isPlaying)
-        this.fallback.play({ volume: MUSIC_VOLUME, loop: true });
-      this.fallback?.setRate(bpm / 152);
-      return;
-    }
-    if (this.web.context.state !== 'running') return;
-    const now = this.web.context.currentTime;
-    if (this.next && this.next.start <= now) {
-      this.current = this.next;
-      this.next = undefined;
-    }
-    if (!this.current) {
-      this.current = this.phrase(bpm, now, this.savedBeat);
-      return;
-    }
-    if (this.next || this.current.bpm === bpm) return;
-    const beat = this.beatAt(this.current, now);
-    const downbeat = (Math.floor(beat / 4) + 1) * 4;
-    const when = now + (downbeat - beat) * 60 / this.current.bpm;
-    this.next = this.phrase(bpm, when, downbeat % BEATS);
-    if (this.next) {
-      this.current.gain.gain.setValueAtTime(MUSIC_VOLUME, when);
-      this.current.gain.gain.linearRampToValueAtTime(0, when + .012);
-      this.current.source.stop(when + .013);
-    }
+  music(speed: number, chefe?: Chefe): void {
+    this.trilha?.tocar(chefe ?? 'corrida', speed);
   }
 
   pause(): void {
-    if (this.web && this.current) {
-      const now = this.web.context.currentTime;
-      const active = this.next && this.next.start <= now ? this.next : this.current;
-      this.savedBeat = this.beatAt(active, now);
-      for (const voice of [this.current, this.next]) voice?.source.stop();
-      this.current = this.next = undefined;
-    }
-    if (this.fallback?.isPlaying) this.fallback.pause();
+    this.trilha?.pausar();
     this.jetVolume = 0;
     for (const sound of this.sounds.values()) sound.stop();
   }
 
   private destroy(): void {
     this.pause();
+    this.trilha?.reiniciar();
     this.scene.game.events.off(Phaser.Core.Events.PAUSE, this.pause, this);
     this.scene.game.events.off(Phaser.Core.Events.HIDDEN, this.pause, this);
-    this.fallback?.destroy();
     for (const sound of this.sounds.values()) sound.destroy();
   }
 }
