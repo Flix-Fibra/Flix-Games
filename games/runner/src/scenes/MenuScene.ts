@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { desenharPlacaArcade, hudText } from '@flix/game-kit/src/phaserHud';
 import { abrirGuia, botaoGuia } from '../guia';
 import { abrirLoja } from '../loja';
+import { carregarChefesVencidos } from '../chefesVencidos';
 import { acessarCarteira, criarCarteira } from '../economia';
 import { SPEED_BASE } from '../logic';
 import { prepararPrimeiroVideo, type EntradaDaPartida } from '../preparacaoDeVideos';
@@ -21,6 +22,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    void carregarChefesVencidos(); // o guia mostra os chefes vencidos em qualquer aparelho
     this.starting = false;
     this.entrada = prepararPrimeiroVideo(this.scene.get('Play'), arquivoPercurso('comercial', SPEED_BASE));
     this.openedAt = this.time.now;

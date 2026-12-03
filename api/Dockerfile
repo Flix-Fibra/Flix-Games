@@ -16,6 +16,8 @@ COPY api/tests ./tests
 COPY packages/flix-avatar/src/catalog.json packages/flix-avatar/src/palettes.json ./avatar/
 # Catálogo do personagem Flix (gerado por scripts/personagem/montar.py): a API só aceita ids que estão nele
 COPY web/public/personagem/catalogo.json ./personagem/
+# Preços da loja do Network Runner: os mesmos do jogo (a API confere as compras com eles)
+COPY games/runner/src/precosLoja.json ./runner/
 
 # Não roda como root dentro do container
 RUN useradd --system --uid 10001 --no-create-home flix

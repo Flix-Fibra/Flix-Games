@@ -22,7 +22,7 @@ describe('carteira do runner', () => {
   });
   it('equipa o cosmético ao comprar e cobra uma única vez', () => {
     const c = criarCarteira();
-    c.saldo = catalogo.violeta.precos[0];
+    c.saldo = catalogo.violeta.precos[0]!;
     expect(adquirir(c, 'violeta', 0)).toBe(true);
     expect(c.violeta).toBe(true);
     expect(adquirir(c, 'violeta', 0)).toBe(false);

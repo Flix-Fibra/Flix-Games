@@ -110,7 +110,8 @@ export function Jogando({ jogo, perfilId, avatar, personagem, onFechar, entrando
   useEffect(() => {
     const ouvir = (e: MessageEvent) => {
       if (e.source !== quadro.current?.contentWindow) return; // só deste iframe
-      if (jogo.pasta === 'runner' && atenderLojaRunner(e, perfilId, runAtual.current !== null)) return;
+      if (jogo.pasta === 'runner' && atenderLojaRunner(e, jogo.id, perfilId,
+        runAtual.current ? { runId: runAtual.current, registrada: inicioOk.current } : null)) return;
       const m = lerMensagem(e.data);
       if (!m) return;
       if (m.type === 'ready') {

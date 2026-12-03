@@ -15,6 +15,7 @@ API em http://127.0.0.1:8000 · documentação em http://127.0.0.1:8000/api/docs
 
 - `app/rotas_conta.py`: sessão por aparelho, login simulado (`/api/dev/entrar`, só desenvolvimento), aparelhos, perfis (limite de 4), favoritos.
 - `app/rotas_jogos.py`: catálogo, ranking (maior ou menor vence, por jogo) e partidas (`/api/partidas/inicio` e `/fim`).
+- `app/rotas_estado.py`: estado dos jogos no servidor, por perfil (`/api/estado/{jogo}`). Hoje só o Network Runner: moedas, loja e chefes vencidos valem em qualquer aparelho.
 - `migracoes/`: SQL numerado, aplicado em ordem por `python -m app.migracoes`. Nunca editar uma migração já aplicada; criar a próxima.
 - Toda requisição que altera dados exige o cabeçalho `X-Flix-Games: 1` (proteção contra outro site agir em nome do cliente).
 

@@ -1,10 +1,13 @@
+import precos from './precosLoja.json';
+
+// Os preços ficam em precosLoja.json porque a API confere as compras com o mesmo arquivo.
 export const catalogo = {
-  municao: { nome: 'Munição inicial', icone: 'arma', precos: [250, 600, 1500], descricao: 'Comece cada corrida com mais dois tiros por nível.' },
-  ima: { nome: 'Ímã', icone: 'ima', precos: [300, 750, 1800], descricao: 'Atrai moedas próximas. Cada nível aumenta o alcance.' },
-  bonus: { nome: 'Bônus de moedas', icone: 'bonus', precos: [500, 1200, 3000], descricao: 'Ganhe uma moeda extra a cada cinco recebidas por nível.' },
-  jet: { nome: 'Tanque do jetpack', icone: 'jetpack', precos: [400, 1000, 2500], descricao: 'Cada nível acrescenta dois segundos de voo por coleta.' },
-  vida: { nome: 'Vida inicial', icone: 'vida', precos: [1500, 5000], descricao: 'Comece cada corrida com um coração a mais por nível.' },
-  violeta: { nome: 'Disparo violeta', icone: 'disparo-violeta', precos: [350], descricao: 'Muda a cor das ondas da pistola Wi-Fi.' },
+  municao: { nome: 'Munição inicial', icone: 'arma', precos: precos.municao, descricao: 'Comece cada corrida com mais dois tiros por nível.' },
+  ima: { nome: 'Ímã', icone: 'ima', precos: precos.ima, descricao: 'Atrai moedas próximas. Cada nível aumenta o alcance.' },
+  bonus: { nome: 'Bônus de moedas', icone: 'bonus', precos: precos.bonus, descricao: 'Ganhe uma moeda extra a cada cinco recebidas por nível.' },
+  jet: { nome: 'Tanque do jetpack', icone: 'jetpack', precos: precos.jet, descricao: 'Cada nível acrescenta dois segundos de voo por coleta.' },
+  vida: { nome: 'Vida inicial', icone: 'vida', precos: precos.vida, descricao: 'Comece cada corrida com um coração a mais por nível.' },
+  violeta: { nome: 'Disparo violeta', icone: 'disparo-violeta', precos: precos.violeta, descricao: 'Muda a cor das ondas da pistola Wi-Fi.' },
 } as const;
 
 export type Produto = keyof typeof catalogo;
@@ -37,6 +40,8 @@ export function adquirir(c: Carteira, produto: Produto, nivelEsperado: number): 
   return true;
 }
 
+// Dentro do hub, a carteira fica no servidor (api/app/rotas_estado.py): vale em qualquer aparelho. O IndexedDB abaixo
+// serve só ao jogo aberto sozinho (dev-host) e guarda, no hub, as carteiras antigas até serem levadas para o servidor.
 // O saldo, o resto do bônus e o inventário são gravados na mesma transação,
 // inclusive quando duas abas ganham moedas ou tentam comprar ao mesmo tempo.
 let abertura: Promise<IDBDatabase> | undefined;
@@ -56,7 +61,8 @@ export type PedidoLoja =
   | { acao: 'consultar' }
   | { acao: 'creditar'; base: number }
   | { acao: 'comprar'; produto: Produto; nivel: number }
-  | { acao: 'equipar'; ativo: boolean };
+  | { acao: 'equipar'; ativo: boolean }
+  | { acao: 'chefe'; id: string };
 
 export function pedidoValido(p: unknown): p is PedidoLoja {
   if (!p || typeof p !== 'object' || !('acao' in p)) return false;
@@ -66,11 +72,12 @@ export function pedidoValido(p: unknown): p is PedidoLoja {
     case 'comprar': return 'produto' in p && produtos.includes(p.produto as Produto) &&
       'nivel' in p && typeof p.nivel === 'number' && Number.isSafeInteger(p.nivel) && p.nivel >= 0;
     case 'equipar': return 'ativo' in p && typeof p.ativo === 'boolean';
+    case 'chefe': return 'id' in p && typeof p.id === 'string' && /^[a-z0-9-]{1,40}$/.test(p.id);
     default: return false;
   }
 }
 
-interface RespostaLoja { carteira: Carteira; ganho: number; ok: boolean }
+export interface RespostaLoja { carteira: Carteira; ganho: number; ok: boolean; chefes?: string[] }
 
 export async function transacaoLoja(perfil: string, pedido: PedidoLoja): Promise<RespostaLoja> {
   const db = await banco();
@@ -90,6 +97,7 @@ export async function transacaoLoja(perfil: string, pedido: PedidoLoja): Promise
           ok = carteira.niveis.violeta > 0;
           if (ok) carteira.violeta = pedido.ativo;
           break;
+        case 'chefe': return; // fora do hub, os chefes ficam no localStorage (chefesVencidos.ts)
       }
       if (ok) store.put(carteira, perfil);
     };
@@ -98,14 +106,54 @@ export async function transacaoLoja(perfil: string, pedido: PedidoLoja): Promise
   });
 }
 
+/** Tira do navegador a carteira antiga de um perfil (lida e apagada na mesma transação: só uma aba a leva). */
+export async function retirarCarteiraLocal(perfil: string): Promise<Carteira | undefined> {
+  const db = await banco();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('carteiras', 'readwrite');
+    const store = tx.objectStore('carteiras');
+    const leitura = store.get(perfil);
+    let carteira: Carteira | undefined;
+    leitura.onsuccess = () => {
+      carteira = leitura.result;
+      if (carteira) store.delete(perfil);
+    };
+    tx.oncomplete = () => resolve(carteira);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/** Devolve ao navegador uma carteira antiga que não chegou ao servidor (soma com o que houver lá). */
+export async function devolverCarteiraLocal(perfil: string, antiga: Carteira): Promise<void> {
+  const db = await banco();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('carteiras', 'readwrite');
+    const store = tx.objectStore('carteiras');
+    const leitura = store.get(perfil);
+    leitura.onsuccess = () => {
+      const atual: Carteira | undefined = leitura.result;
+      if (atual) {
+        atual.saldo += antiga.saldo;
+        for (const p of produtos) atual.niveis[p] = Math.max(atual.niveis[p] ?? 0, antiga.niveis[p] ?? 0);
+        atual.violeta ||= antiga.violeta;
+      }
+      store.put(atual ?? antiga, perfil);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export const dentroDoHub = () => window.parent !== window && window.origin === 'null';
+
 // O iframe isolado não tem armazenamento. Somente o hub escolhe o perfil da sessão.
 export function acessarCarteira(pedido: PedidoLoja = { acao: 'consultar' }): Promise<RespostaLoja> {
-  if (window.parent === window || window.origin !== 'null') return transacaoLoja('local', pedido);
+  if (!dentroDoHub()) return transacaoLoja('local', pedido);
   const origem = new URLSearchParams(location.search).get('hubOrigin');
   if (!origem) return Promise.reject(new Error('Hub indisponível'));
   return new Promise((resolve, reject) => {
     const canal = new MessageChannel();
-    const limite = window.setTimeout(() => { canal.port1.close(); reject(new Error('Hub indisponível')); }, 4000);
+    const limite = window.setTimeout(() => { canal.port1.close(); reject(new Error('Hub indisponível')); }, 10000);
     canal.port1.onmessage = e => {
       clearTimeout(limite);
       canal.port1.close();
