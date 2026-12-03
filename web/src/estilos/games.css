@@ -378,6 +378,15 @@ main{position:relative;z-index:2;max-width:1550px;margin:0 auto;padding:4px 16px
 .gx-quem-nota{max-width:320px;margin:14px 0 0;font-size:12px;color:var(--muted);line-height:1.5}
 .gx-trocar{display:inline-flex;align-items:center;gap:6px;margin:8px 0 0 6px;min-height:32px;padding:4px 12px;font-size:12px;border-radius:99px;vertical-align:middle}
 .gx-trocar svg{width:15px;height:15px}
+/* Ações do cartão do perfil. Celular: a largura toda do cartão, em grade 2 x 2 (ao lado da foto não cabiam e quebravam
+   em duas linhas). Computador (900 px+): em linha, embaixo do nome (coluna do meio, segunda linha da grade do cartão). */
+.perfil-acoes{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.perfil-acoes .gx-trocar{margin:0;justify-content:center;min-height:38px;white-space:nowrap}
+@media (min-width:900px){
+  .perfil-conta .perfil-foto,.perfil-conta .perfil-fatos{grid-row:1/span 2}
+  .perfil-acoes{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;margin-top:-10px}
+  .perfil-acoes .gx-trocar{min-height:32px}
+}
 @media (hover:hover){.gx-pf:hover .gx-pf-av{transform:scale(1.05)}}
 
 /* ---------- Aviso (toast) ---------- */
@@ -786,7 +795,25 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
   background:none;color:var(--muted);font-size:15px;font-weight:500;cursor:pointer;transition:color .2s}
 @media (hover:hover){.gx-voltar:hover{color:var(--ink)}}
 
-.gx-detalhe-topo{display:flex;align-items:center;gap:20px;padding-bottom:var(--s4)}
+.gx-detalhe-topo{position:relative;display:flex;align-items:center;gap:20px;padding-bottom:var(--s4)}
+/* Setas discretas dos lados (jogo anterior e próximo): só o traço, apagadas até o mouse ou o foco chegar.
+   No celular ficam na margem da página, na altura da capa; com espaço sobrando (1120 px+), fora da coluna do conteúdo. */
+.gx-detalhe-seta{position:absolute;top:calc(50% - var(--s4) / 2);transform:translateY(-50%);z-index:2;display:grid;place-items:center;
+  width:32px;height:56px;padding:0;border:0;border-radius:12px;background:none;color:var(--muted);opacity:.55;
+  transition:opacity .2s,color .2s,background-color .2s}
+.gx-detalhe-seta svg{width:22px;height:22px;fill:none;stroke-width:1.6} /* fill:none: a regra geral de svg pinta por dentro */
+.gx-detalhe-topo.com-setas{padding-inline:22px} /* no celular, a capa e o texto não encostam nas setas */
+.gx-detalhe-seta.anterior{left:calc(-1 * var(--pad, 16px) + 2px)}
+.gx-detalhe-seta.proximo{right:calc(-1 * var(--pad, 16px) + 2px)}
+.gx-detalhe-seta:focus-visible{opacity:1;color:var(--ink)}
+@media (hover:hover){.gx-detalhe-seta:hover{opacity:1;color:var(--ink);background:var(--hover)}}
+@media (min-width:1120px){
+  .gx-detalhe-topo.com-setas{padding-inline:0}
+  .gx-detalhe-seta{width:44px;height:72px}
+  .gx-detalhe-seta svg{width:26px;height:26px}
+  .gx-detalhe-seta.anterior{left:-72px}
+  .gx-detalhe-seta.proximo{right:-72px}
+}
 .gx-detalhe-capa{flex:none;width:112px;border-radius:24px;box-shadow:0 0 0 1px var(--line)}
 .gx-detalhe-capa .gx-capa-img{width:86%;height:86%}
 .gx-detalhe-info{min-width:0}

@@ -109,6 +109,10 @@ function Traco({ children }: { children: ReactNode }) {
   );
 }
 export const Fechar = () => <Traco><path d="M6 6l12 12M18 6 6 18" /></Traco>;
+/** Seta fina para os lados (passar de jogo em jogo na página do jogo). */
+export const Seta = ({ lado }: { lado: 'esq' | 'dir' }) => (
+  <Traco>{lado === 'esq' ? <path d="M15 5l-7 7 7 7" /> : <path d="M9 5l7 7-7 7" />}</Traco>
+);
 /** Pausar e continuar o jogo (barra do jogo): duas barras / triângulo. */
 export const Pausa = ({ pausado }: { pausado: boolean }) => (
   <Traco>{pausado ? <path d="M8 5.5v13l10.5-6.5z" /> : <path d="M9 6v12M15 6v12" />}</Traco>

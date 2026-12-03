@@ -52,7 +52,9 @@ export function Jogos({ jogos, perfil, onJogar, onFavoritar, onAvaliado }: Props
     else avisar(`"${j.nome}" chega em breve`);
   }
 
-  if (aberto) return <DetalheJogo jogo={aberto} perfil={perfil} onJogar={jogar} onFavoritar={onFavoritar} onVoltar={() => setAberto(null)} onAvaliado={onAvaliado} />;
+  // Setas da página do jogo: passam pelos jogos da lista que está na tela (filtro e pesquisa valendo)
+  if (aberto) return <DetalheJogo jogo={aberto} perfil={perfil} onJogar={jogar} onFavoritar={onFavoritar} onVoltar={() => setAberto(null)} onAvaliado={onAvaliado}
+    lista={lista} onTrocar={setAberto} />;
 
   return (
     <section className="gx-view ativa" aria-label="Jogos">

@@ -194,7 +194,7 @@ function Portal() {
               : <p className="perfil-dica gx-vazio">O ranking aparece quando os jogos chegarem.</p>)}
             {aba === 'creditos' && <Creditos />}
             {aba === 'perfil' && (
-              <Perfil jogos={jogos} perfil={perfil} perfis={perfis} onSalvar={salvar}
+              <Perfil jogos={jogos} perfil={perfil} perfis={perfis} cores={cores} onSalvar={salvar}
                 onTrocarPerfil={() => setQuemAberto(true)} onSair={sair} onAtualizado={trocarPerfil} />
             )}
           </main>

@@ -1,31 +1,32 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { iniciais, limparApelido, limparNome, nomeCompleto, validarApelido, validarNome } from '../dados/apelido';
+import { useCallback, useEffect, useState } from 'react';
+import { iniciais, limparNome, nomeCompleto } from '../dados/apelido';
 import { formatarPontos, tipoAparelho, vistoHa } from '../dados/formatar';
 import { servico } from '../dados/servico';
 import type { AlteracaoPerfil, Aparelho, Jogo, Perfil as TPerfil } from '../dados/tipos';
 import { EditorPersonagem } from './personagem/EditorPersonagem';
 import { fotoDoRosto } from '../personagem/flix';
 import { useAviso } from './Aviso';
-import { Camera, IconeAparelho, Mini, Trocar, Trofeu } from './Icones';
+import { Camera, IconeAparelho, Lapis, Mini, Pessoa, Trocar, Trofeu } from './Icones';
+import { EditarPerfil } from './QuemVaiJogar';
 
 interface Props {
   jogos: Jogo[];
   perfil: TPerfil;
   perfis: TPerfil[];
+  /** Paleta de cores de fundo do perfil (vem da API), para o formulário de editar. */
+  cores: string[];
   onSalvar: (dados: AlteracaoPerfil) => Promise<void>;
   onTrocarPerfil: () => void;
   onSair: () => Promise<void>;
   onAtualizado: (p: TPerfil) => void;
 }
 
-export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair, onAtualizado }: Props) {
+export function Perfil({ jogos, perfil, perfis, cores, onSalvar, onTrocarPerfil, onSair, onAtualizado }: Props) {
   const avisar = useAviso();
-  const [apelido, setApelido] = useState(perfil.apelido);
-  const [nome, setNome] = useState(perfil.nome ?? '');
-  const [sobrenome, setSobrenome] = useState(perfil.sobrenome ?? '');
-  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const [aparelhos, setAparelhos] = useState<Aparelho[] | null>(null);
-  const [editor, setEditor] = useState(false);
+  const [editor, setEditor] = useState(false); // editor do personagem
+  const [editando, setEditando] = useState(false); // formulário "Editar perfil" (nickname, nome, cor)
+  const fecharEdicao = useCallback(() => setEditando(false), []);
   // Foto do rosto do personagem salvo
   const [foto, setFoto] = useState<string | null>(null);
   useEffect(() => {
@@ -36,8 +37,6 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
     return () => { ativo = false; };
   }, [perfil.personagem]);
 
-  useEffect(() => { setApelido(perfil.apelido); setMsg(null); }, [perfil.id, perfil.apelido]);
-  useEffect(() => { setNome(perfil.nome ?? ''); setSobrenome(perfil.sobrenome ?? ''); }, [perfil.id, perfil.nome, perfil.sobrenome]);
   useEffect(() => { servico.aparelhos().then(setAparelhos).catch(() => setAparelhos([])); }, []);
 
   const comRanking = jogos.filter((j) => j.ranking);
@@ -45,17 +44,9 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
   const melhor = [...comPosicao].sort((a, b) => perfil.jogos[a.id]!.posicao! - perfil.jogos[b.id]!.posicao!)[0];
   const feitas = perfil.conquistas.filter((c) => c.feita).length;
 
-  async function salvar(e: FormEvent) {
-    e.preventDefault();
-    const v = limparApelido(apelido);
-    const erro = validarApelido(v, perfis, perfil.id) ?? validarNome(nome, 'nome') ?? validarNome(sobrenome, 'sobrenome'); // ajuda rápida; quem decide é a API
-    if (erro) { setMsg({ tipo: 'erro', texto: erro }); return; }
-    try {
-      await onSalvar({ apelido: v, nome: limparNome(nome), sobrenome: limparNome(sobrenome) });
-      setMsg({ tipo: 'ok', texto: 'Dados salvos.' });
-    } catch (err) {
-      setMsg({ tipo: 'erro', texto: err instanceof Error ? err.message : 'Não foi possível salvar.' });
-    }
+  async function salvarEdicao(dados: AlteracaoPerfil) {
+    await onSalvar(dados); // erro volta para o formulário, que mostra a mensagem
+    avisar('Perfil salvo');
   }
 
   async function ocultar(valor: boolean) {
@@ -65,12 +56,12 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
     } catch (err) { avisar(err instanceof Error ? err.message : 'Não foi possível salvar.'); }
   }
 
-  // Ligar a exibição envia junto o nome digitado (a API exige nome para mostrar)
+  // Ligar a exibição envia junto o nome do perfil (a API exige nome para mostrar)
   async function mostrarNome(valor: boolean) {
-    const n = limparNome(nome);
-    if (valor && !n) { setMsg({ tipo: 'erro', texto: 'Preencha o nome para mostrá-lo no ranking.' }); return; }
+    const n = limparNome(perfil.nome ?? '');
+    if (valor && !n) { avisar('Preencha o nome em Editar perfil para mostrá-lo no ranking.'); return; }
     try {
-      await onSalvar(valor ? { nome: n, sobrenome: limparNome(sobrenome), mostrarNome: true } : { mostrarNome: false });
+      await onSalvar(valor ? { nome: n, sobrenome: limparNome(perfil.sobrenome ?? ''), mostrarNome: true } : { mostrarNome: false });
       avisar(valor ? 'Seu nome aparece no ranking, abaixo do nickname' : 'Seu nome não aparece mais no ranking');
     } catch (err) { avisar(err instanceof Error ? err.message : 'Não foi possível salvar.'); }
   }
@@ -105,6 +96,11 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
             {nomeCompleto(perfil) && <p className="gx-nome-real">{nomeCompleto(perfil)}{perfil.mostrarNome ? '' : ' · só você vê'}</p>}
             <p>Cliente Flix · jogando desde {perfil.desde}</p>
             <span className="perfil-papel">Nível {perfil.nivel}</span>
+          </div>
+          <div className="perfil-acoes">
+            <button className="btn light gx-trocar" type="button" onClick={() => setEditando(true)}><Lapis />Editar perfil</button>
+            {/* O avatar também abre o editor ao toque, mas o "Trocar" sobre ele só aparece com o mouse: no celular, este botão é o caminho visível */}
+            <button className="btn light gx-trocar" type="button" onClick={() => setEditor(true)}><Pessoa />Editar avatar</button>
             <button className="btn light gx-trocar" type="button" onClick={onTrocarPerfil}><Trocar />Trocar perfil</button>
             <button className="btn light gx-trocar" type="button" onClick={() => void onSair()}>Sair da conta</button>
           </div>
@@ -117,20 +113,9 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
 
         <div className="perfil-grade">
           <section className="card">
-            <h3>Nickname, nome e privacidade</h3>
-            <form className="perfil-form" onSubmit={salvar} noValidate>
-              <label>Nickname
-                <input value={apelido} onChange={(e) => setApelido(e.target.value)} maxLength={20} autoComplete="nickname" required />
-              </label>
-              <p className="perfil-dica">Obrigatório e único: nenhum outro jogador pode usar o mesmo. Aparece para todos. De 3 a 20 caracteres: letras, números, espaço, _ ou -. Nicknames ofensivos são removidos pela equipe Flix.</p>
-              <div className="gx-nome-campos">
-                <label>Nome
-                  <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} autoComplete="given-name" required />
-                </label>
-                <label>Sobrenome
-                  <input value={sobrenome} onChange={(e) => setSobrenome(e.target.value)} maxLength={60} autoComplete="family-name" required />
-                </label>
-              </div>
+            <h3>Privacidade no ranking</h3>
+            <p className="perfil-dica">Nickname, nome e cor ficam em <strong>Editar perfil</strong>, no cartão acima.</p>
+            <div className="perfil-form">
               <label className="gx-switch">
                 <input type="checkbox" checked={perfil.mostrarNome} onChange={(e) => mostrarNome(e.target.checked)} />
                 <span className="gx-switch-trilho" aria-hidden="true" />
@@ -141,9 +126,7 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
                 <span className="gx-switch-trilho" aria-hidden="true" />
                 <span><strong>Ocultar meu perfil do ranking</strong><small>Outros clientes não veem seu nickname nem sua posição.</small></span>
               </label>
-              {msg && <p className={'perfil-msg ' + msg.tipo} role="status">{msg.texto}</p>}
-              <button className="btn" type="submit">Salvar</button>
-            </form>
+            </div>
           </section>
 
           <section className="card">
@@ -193,6 +176,7 @@ export function Perfil({ jogos, perfil, perfis, onSalvar, onTrocarPerfil, onSair
         </div>
       </div>
       {editor && <EditorPersonagem perfil={perfil} onSalvo={onAtualizado} onFechar={() => setEditor(false)} />}
+      {editando && <EditarPerfil perfil={perfil} perfis={perfis} cores={cores} onSalvar={salvarEdicao} onFechar={fecharEdicao} />}
     </section>
   );
 }

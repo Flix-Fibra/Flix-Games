@@ -6,7 +6,7 @@ import type { Comentario, Jogo, Perfil, ResumoAvaliacao } from '../dados/tipos';
 import { useAviso } from './Aviso';
 import { BotaoFavoritar } from './BotaoFavoritar';
 import { GaleriaJogo } from './GaleriaJogo';
-import { CapaJogo, Play } from './Icones';
+import { CapaJogo, Play, Seta } from './Icones';
 import { Linha, SemRanking, useRanking } from './ListaRanking';
 
 interface Props {
@@ -17,12 +17,15 @@ interface Props {
   onVoltar: () => void;
   /** Avisa a nova média depois que o jogador avalia (os cartões dos jogos mostram a nota). */
   onAvaliado?: (jogoId: string, avaliacao: ResumoAvaliacao) => void;
+  /** Lista de onde o jogo foi aberto (na ordem da tela): as setas dos lados passam para o anterior e o próximo dela. */
+  lista?: Jogo[];
+  onTrocar?: (jogo: Jogo) => void;
 }
 
 const LIMITE = 500;
 
 /** Página do jogo: jogar, avaliar (1 a 5 estrelas), ranking e comentários dos clientes. */
-export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAvaliado }: Props) {
+export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAvaliado, lista, onTrocar }: Props) {
   const fav = perfil.favoritos.includes(jogo.id);
   const avisar = useAviso();
   const [avaliacao, setAvaliacao] = useState<ResumoAvaliacao | null>(null);
@@ -46,6 +49,25 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
     return () => { ativo = false; };
   }, [jogo.id, perfil.id]);
 
+  // Anterior e próximo na lista de onde veio, dando a volta nas pontas (do último volta ao primeiro)
+  const i = lista ? lista.findIndex((j) => j.id === jogo.id) : -1;
+  const vizinhos = lista && onTrocar && i >= 0 && lista.length > 1
+    ? { anterior: lista[(i - 1 + lista.length) % lista.length]!, proximo: lista[(i + 1) % lista.length]! }
+    : null;
+  // Setas do teclado também passam de jogo (fora de campos de texto e sem janela aberta por cima)
+  useEffect(() => {
+    if (!vizinhos) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      const alvo = e.target instanceof Element ? e.target : null; // o alvo pode ser a própria janela, que não tem closest
+      if (alvo?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (document.documentElement.classList.contains('jogo-aberto')) return;
+      onTrocar!(e.key === 'ArrowLeft' ? vizinhos.anterior : vizinhos.proximo);
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [vizinhos?.anterior.id, vizinhos?.proximo.id, onTrocar]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function avaliar(nota: number) {
     try {
       const r = await servico.avaliar(jogo.id, nota);
@@ -62,7 +84,15 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
       {/* Topo no estilo de página de produto: capa, nome, categoria com a média, e Jogar com a nota ao lado */}
       {/* div, não <header>: o estilo global transforma todo <header> na barra fixa do topo */}
       {/* O alto da página fica na cor do jogo (brilho do topo); a animação do jogo em ação está na galeria, abaixo de Sobre */}
-      <div className="gx-detalhe-topo">
+      <div className={'gx-detalhe-topo' + (vizinhos ? ' com-setas' : '')}>
+        {vizinhos && (
+          <>
+            <button type="button" className="gx-detalhe-seta anterior" onClick={() => onTrocar!(vizinhos.anterior)}
+              aria-label={`Jogo anterior: ${vizinhos.anterior.nome}`} title={vizinhos.anterior.nome}><Seta lado="esq" /></button>
+            <button type="button" className="gx-detalhe-seta proximo" onClick={() => onTrocar!(vizinhos.proximo)}
+              aria-label={`Próximo jogo: ${vizinhos.proximo.nome}`} title={vizinhos.proximo.nome}><Seta lado="dir" /></button>
+          </>
+        )}
         <span data-capa={jogo.id} className="gx-cartao-capa gx-detalhe-capa" style={{ '--t1': jogo.cor1, '--t2': jogo.cor2 } as CSSProperties}>
           <CapaJogo jogo={jogo} />
         </span>
