@@ -288,7 +288,7 @@ describe('partida', () => {
     expect(j.pontos).toBeGreaterThanOrEqual(2000);
   });
 
-  it('três ataques fora da hora no chefe 1 avisam que ele só se fere se recuperando', () => {
+  it('três ataques fora da hora no chefe 1 avisam para esperar ele cair', () => {
     const j = new Partida('F1-5');
     const b = j.chefe!;
     const avisos = () => j.eventos.filter((e) => e.tipo === 'chefe-protegido').length;

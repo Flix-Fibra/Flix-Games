@@ -152,7 +152,7 @@ export interface Chefe {
   bloqueios?: number;
 }
 
-/** ataques fora da hora no chefe 1 antes de aparecer o aviso de que ele só se fere se recuperando */
+/** ataques fora da hora no chefe 1 antes de aparecer o aviso para esperar ele cair */
 export const BLOQUEIOS_AVISO = 3;
 
 export interface Faisca {

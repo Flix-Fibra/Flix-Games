@@ -455,7 +455,7 @@ export class PlayScene extends Phaser.Scene {
     else if (e.tipo === 'abismo') this.cameras.main.shake(220, 0.008);
     else if (e.tipo === 'esquiva') this.efeito('fx-poeira', e.x, e.y, 0.5);
     else if (e.tipo === 'ajuda') this.abrirInfo(infoControles);
-    else if (e.tipo === 'chefe-protegido') this.mostrarAviso('ESTE CHEFÃO SÓ TOMA DANO QUANDO ESTÁ SE RECUPERANDO', 3000);
+    else if (e.tipo === 'chefe-protegido') this.mostrarAviso('AGUARDE O TRANSFORMADOR CAIR PARA ATACAR', 3000);
     else if (e.tipo === 'antena') {
       this.mostrarAviso(`ANTENA REALINHADA ${this.jogo.antenas.size}/${ANTENAS}`, 2000);
       this.efeito('fx-pulso', this.jogo.corpo.x, this.jogo.corpo.y - 14, 0.8);
