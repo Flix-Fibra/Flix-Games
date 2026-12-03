@@ -73,6 +73,8 @@ export const servico = {
   iniciarPartida: (jogoId: string, runId: string) => api<{ runId: string }>('POST', '/partidas/inicio', { jogoId, runId }),
   finalizarPartida: (runId: string, pontos: number, duracaoMs: number) =>
     api<ResultadoPartida>('POST', '/partidas/fim', { runId, pontos, duracaoMs }),
+  /** Estado do jogo guardado no servidor por perfil (hoje: carteira e chefes do Network Runner). */
+  estadoDoJogo: <T>(jogoId: string, pedido: unknown) => api<T>('POST', `/estado/${encodeURIComponent(jogoId)}`, pedido),
 
   catalogoAvatar: () => api<CatalogoAvatar>('GET', '/avatar/catalogo'),
   salvarPersonagem: (perfilId: string, personagem: PersonagemFlix) =>
