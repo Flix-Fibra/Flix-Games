@@ -43,6 +43,20 @@ export const NOVIDADES: Novidade[] = [
   },
   {
     data: '2026-12-03',
+    tipo: 'conteudo',
+    jogoId: 'g07',
+    titulo: 'Nova habilidade: onda de choque',
+    texto: 'No Pátio de Bobinas, a Iara aprende a onda de choque: no meio do pulo, aperte para baixo e ataque ao mesmo tempo para bater no chão e derrubar os inimigos por perto. A barra amarela avisa quando ela está pronta.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'conteudo',
+    jogoId: 'g07',
+    titulo: 'Iara com combo e ataques no ar',
+    texto: 'A Iara agora encadeia três golpes seguidos, ataca durante o pulo e pode mergulhar em direção ao chão. No primeiro chefe, um aviso ensina a hora certa de atacar.',
+  },
+  {
+    data: '2026-12-03',
     tipo: 'plataforma',
     titulo: 'Passe de jogo em jogo',
     texto: 'Na página de cada jogo, as setas dos lados levam ao jogo anterior e ao próximo, sem precisar voltar para a lista.',
