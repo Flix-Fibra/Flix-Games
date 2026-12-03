@@ -6,7 +6,7 @@
 // 'G' ponto de gancho, 'L' alavanca de atalho, 'A' escotilha fechada,
 // 'O' e 'o' plataformas de relógio (alternam: quando uma existe a outra some),
 // '_' abismo (cair custa 2 de vida e volta à entrada da sala), 'K' painel de antena (objetivo da fase 4),
-// '?' cubo de ajuda (passar por ele mostra os controles), 'R' e 'U' plataformas de polaridade (vermelha e azul:
+// '?' cubo de ajuda (passar por ele mostra os controles; no Pátio de Bobinas, a onda de choque), 'R' e 'U' plataformas de polaridade (vermelha e azul:
 // seguram só quem está na mesma cor).
 
 export type EnemyType = 'faisca' | 'drone' | 'rato' | 'bobina' | 'pacote' | 'cooler' | 'gaivota' | 'pararaios' | 'eco' | 'polarizado'
@@ -76,11 +76,12 @@ export const ROOMS: RoomDef[] = [
       '#            H################',
       '#            H               #',
       '#            H               #',
-      '#            H               #',
-      'D            H      E      I #',
+      '#  ?         H               #',
+      'D         E  H  E   E   E  I #',
       '##############################',
     ],
-    enemies: ['faisca', 'faisca'],
+    // 3 faíscas a mais embaixo e o cubo de ajuda da onda de choque logo na entrada (03/12/2026)
+    enemies: ['faisca', 'faisca', 'faisca', 'faisca', 'faisca'],
   },
   {
     id: 'F1-3',
@@ -113,7 +114,7 @@ export const ROOMS: RoomDef[] = [
       '#                            #',
       '#           E                #',
       '#                            #',
-      'D  I  S           E       H  #',
+      'D  I  S   E   E   E   E   H  #',
       '##########################H  #',
       '#                         H  #',
       '#                         H  #',
@@ -123,10 +124,11 @@ export const ROOMS: RoomDef[] = [
       '#                         H  #',
       'D                         H  #',
       '##########        ############',
-      '##########        ############',
+      '##########  E  E  ############',
       '##############################',
     ],
-    enemies: ['drone', 'faisca', 'drone'],
+    // 3 faíscas a mais em cima e 2 no buraco do andar de baixo (03/12/2026)
+    enemies: ['drone', 'faisca', 'faisca', 'faisca', 'faisca', 'drone', 'faisca', 'faisca'],
   },
   {
     id: 'F1-5',

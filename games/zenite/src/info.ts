@@ -15,7 +15,28 @@ export interface ConteudoInfo {
   legenda: string;
   teclas: [string, string][];
   notas: string[];
+  /** desenha embaixo da figura a vida, a energia e a barra de habilidade, como no canto da tela */
+  barraHud?: boolean;
 }
+
+/** cores da vida, da energia e da barra de habilidade (a mesma do HUD da partida) */
+export const COR_VIDA = 0xff4d5e;
+export const COR_ENERGIA = 0x38e8ff;
+export const COR_HABILIDADE = 0xffd23a;
+
+/** Onda de choque (cubo de ajuda na entrada do Pátio de Bobinas). */
+export const infoOndaDeChoque = (toque: boolean): ConteudoInfo => ({
+  titulo: 'NOVA HABILIDADE · ONDA DE CHOQUE',
+  imagem: 'iara-aerea',
+  quadro: 10,
+  legenda: 'ONDA DE CHOQUE',
+  teclas: [],
+  notas: [...(toque
+    ? ['AO PULAR, APERTE ▼ E ATAQUE', 'SIMULTANEAMENTE PARA CAUSAR', 'UMA ONDA DE CHOQUE.']
+    : ['AO PULAR, APERTE S (OU ▼)', 'E ATAQUE SIMULTANEAMENTE PARA', 'CAUSAR UMA ONDA DE CHOQUE.']),
+  'A ONDA DE CHOQUE SÓ ESTARÁ', 'DISPONÍVEL QUANDO A BARRA', 'AMARELA DE HABILIDADE ESTIVER', 'CHEIA.'],
+  barraHud: true,
+});
 
 /** Pulso EMP; `toque` troca o nome das teclas pelos botões da tela. */
 export const infoPulso = (toque: boolean): ConteudoInfo => ({
@@ -154,9 +175,19 @@ export function abrirInfo(cena: Phaser.Scene, info: ConteudoInfo, toque: boolean
   moldura.fillStyle(MAGENTA, 0.9).fillRect(ax - 52, ay + 46, 30, 3);
   painel.add(moldura);
   const brilho = cena.add.ellipse(ax, ay + 4, 96, 70, CIANO, 0.12).setBlendMode(Phaser.BlendModes.ADD);
-  const arma = cena.add.image(ax, ay, info.imagem, info.quadro);
-  arma.setScale(Math.min(2.5, 80 / arma.height, 90 / arma.width)); // o pulso fica em 2,5x, como antes
+  const arma = cena.add.image(ax, info.barraHud ? ay - 14 : ay, info.imagem, info.quadro);
+  arma.setScale(Math.min(2.5, (info.barraHud ? 56 : 80) / arma.height, 90 / arma.width)); // o pulso fica em 2,5x, como antes
   painel.add([brilho, arma]);
+  if (info.barraHud) {
+    // a vida, a energia e a barra de habilidade cheia, desenhadas como no canto da tela
+    const hud = cena.add.graphics();
+    const x = ax - 42, y = ay + 20;
+    hud.fillStyle(0x04070f, 0.8).fillRect(x - 4, y - 2, 88, 26);
+    for (let i = 0; i < 8; i++) hud.fillStyle(COR_VIDA, 1).fillRect(x + i * 8, y, 6, 7);
+    for (let i = 0; i < 10; i++) hud.fillStyle(COR_ENERGIA, 1).fillRect(x + i * 8, y + 9, 6, 5);
+    hud.fillStyle(COR_HABILIDADE, 1).fillRect(x, y + 17, 78, 3);
+    painel.add(hud);
+  }
   const varredura = cena.add.rectangle(ax, ay - 50, 102, 2, CIANO, 0.5).setBlendMode(Phaser.BlendModes.ADD);
   painel.add(varredura);
   painel.add(hudText(cena, ax, ay + 58, info.legenda, 0.5).setOrigin(0.5, 0).setTint(CIANO));
@@ -192,7 +223,8 @@ export function abrirInfo(cena: Phaser.Scene, info: ConteudoInfo, toque: boolean
   const animacoes = [
     cena.tweens.add({ targets: painel, scaleY: 1, alpha: 1, duration: 220, ease: 'Cubic.easeOut' }),
     cena.tweens.add({ targets: varredura, y: ay + 50, duration: 1400, repeat: -1, ease: 'Linear' }),
-    cena.tweens.add({ targets: arma, y: ay - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+    // a figura flutua, menos na onda de choque (a Iara parada na pose do impacto, com a barra embaixo)
+    ...(info.barraHud ? [] : [cena.tweens.add({ targets: arma, y: ay - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })]),
     cena.tweens.add({ targets: brilho, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
     cena.tweens.add({ targets: [botao, rotulo], alpha: 0.55, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
   ];
