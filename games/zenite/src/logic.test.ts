@@ -338,14 +338,14 @@ describe('partida', () => {
       const n = Math.floor(ONDA.alcance / T);
       const o = { col: 20, lin: 5, esq: n, dir: n, t: 0, atingidos: new Set<number>() };
       const ultimo = 20 + n;
-      const levantados = (t: number) => { o.t = t; return [19, 20, 21, 22, 23, 24].filter((c) => blocoLevantado(o, c)); };
-      expect(n).toBe(3); // um terço do alcance antigo (10 blocos)
+      const levantados = (t: number) => { o.t = t; return [17, 19, 20, 21, 23, 25, 26].filter((c) => blocoLevantado(o, c)); };
+      expect(n).toBe(5); // um terço do alcance antigo + 25 px
       expect(n * ONDA.passosPorBloco).toBe(30); // do centro ao último bloco: 0,5 s
       expect(ONDA.subida).toBe(18); // 0,3 s no ar
       expect(levantados(0)).toEqual([20]);
-      expect(levantados(10)).toEqual([19, 20, 21]);
-      expect(levantados(20)).toEqual([19, 21, 22]);
-      expect(levantados(30)).toEqual([22, ultimo]);
+      expect(levantados(6)).toEqual([19, 20, 21]);
+      expect(levantados(18)).toEqual([17, 19, 21, 23]);
+      expect(levantados(30)).toEqual([17, 23, ultimo]);
       expect(levantados(47)).toEqual([ultimo]);
       expect(levantados(48)).toEqual([]);
       // ao subir, branco na hora; depois de descer, volta à cor em 0,3 s
@@ -358,7 +358,7 @@ describe('partida', () => {
       expect(calorDoBloco(o, 20)).toBe(0);
       o.t = 0;
       expect(blocoLevantado(o, ultimo + 1)).toBe(false); // além do alcance
-      expect(ONDA.alcance).toBeCloseTo((5 * 28 * 1.25) / 3);
+      expect(ONDA.alcance).toBeCloseTo((5 * 28 * 1.25) / 3 + 25);
     });
 
     it('joga 20 px para cima quem está no chão no alcance; fica travado 0,4 s no alto, sem machucar, e é derrotado lá', () => {
