@@ -338,15 +338,16 @@ describe('partida', () => {
       const n = Math.floor(ONDA.alcance / T);
       const o = { col: 20, lin: 5, esq: n, dir: n, t: 0, atingidos: new Set<number>() };
       const ultimo = 20 + n;
-      const levantados = (t: number) => { o.t = t; return [16, 18, 20, 22, 24, ultimo].filter((c) => blocoLevantado(o, c)); };
+      const levantados = (t: number) => { o.t = t; return [19, 20, 21, 22, 23, 24].filter((c) => blocoLevantado(o, c)); };
+      expect(n).toBe(3); // um terço do alcance antigo (10 blocos)
       expect(n * ONDA.passosPorBloco).toBe(30); // do centro ao último bloco: 0,5 s
       expect(ONDA.subida).toBe(18); // 0,3 s no ar
       expect(levantados(0)).toEqual([20]);
-      expect(levantados(2 * ONDA.passosPorBloco)).toEqual([18, 20, 22]);
-      expect(levantados(4 * ONDA.passosPorBloco)).toEqual([16, 18, 20, 22, 24]);
-      expect(levantados(29)).toEqual([16, 24]);
-      expect(levantados(30)).toEqual([ultimo]);
-      expect(levantados(30 + 18)).toEqual([]);
+      expect(levantados(10)).toEqual([19, 20, 21]);
+      expect(levantados(20)).toEqual([19, 21, 22]);
+      expect(levantados(30)).toEqual([22, ultimo]);
+      expect(levantados(47)).toEqual([ultimo]);
+      expect(levantados(48)).toEqual([]);
       // ao subir, branco na hora; depois de descer, volta à cor em 0,3 s
       o.t = 1;
       expect(calorDoBloco(o, 20)).toBe(1);
@@ -357,7 +358,7 @@ describe('partida', () => {
       expect(calorDoBloco(o, 20)).toBe(0);
       o.t = 0;
       expect(blocoLevantado(o, ultimo + 1)).toBe(false); // além do alcance
-      expect(ONDA.alcance).toBeCloseTo(5 * 28 * 1.25);
+      expect(ONDA.alcance).toBeCloseTo((5 * 28 * 1.25) / 3);
     });
 
     it('joga 20 px para cima quem está no chão no alcance; fica travado 0,4 s no alto, sem machucar, e é derrotado lá', () => {
@@ -369,7 +370,7 @@ describe('partida', () => {
       const perto = colocar(j, o.col + lado * 3);
       const noAr = colocar(j, o.col + lado * 2, 20);
       const fora = colocar(j, o.col + lado * (Math.floor(ONDA.alcance / T) + 3));
-      rodar(j, 3 * ONDA.passosPorBloco + 1);
+      for (let n = 0; n < 4 * ONDA.passosPorBloco && !perto.arremesso; n++) j.passo(PARADO);
       expect(perto.arremesso).toBeDefined();
       rodar(j, ONDA.voo + 2);
       const topo = o.lin * T - ONDA.arremesso;
