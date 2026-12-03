@@ -1,15 +1,11 @@
-import { MinasNativa } from '../minasNativa';
-import { ResendeNativa } from '../resendeNativa';
-import { extensaoDaCorrida, paisagemEmCamadas } from '../theme';
+import { anteciparTrecho, CenarioInfinito } from '../cenarioInfinito';
+import { DURACAO_FASE_S, RelogioDaFase } from '../relogioDaFase';
 import Phaser from 'phaser';
 import type { HubBridge } from '@flix/game-sdk';
 import { RunnerAudio } from '../audio';
 import { criarBotaoMusica, ESPACO_MUSICA } from '../botaoMusica';
 import { apoiarDerrota } from '../pisoDerrota';
-import { CenarioPanoramico, DetalhesDaRota, arquivoPanoramico, estadoPanoramico } from '../orla';
-import { PreparacaoDeVideos, type EntradaDaPartida } from '../preparacaoDeVideos';
 import { versionarFila } from '../recursosVersionados';
-import { CenarioEmVideo, arquivoPercurso, arquivoPortal, temFilme } from '../cenarioEmVideo';
 import { ImagemDecodificada } from '../imagemDecodificada';
 import { Rota } from '../rota';
 import { ARO_ARENA, criarPortalVitoria, MARGEM_PORTAL_VITORIA } from '../portalVitoria';
@@ -29,7 +25,7 @@ import {
   encontrosDaFase, integrantesDoGrupo, VIRUS_EXTRA_SPEED, ACELERACAO_MANUAL, type Controls, type Melhoria, type PickupKind,
 } from '../logic';
 import {
-  BRIDGE, TERRESTRES, AEREOS, ENEMY_SCALE, FONT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SCENE_REPEAT, SCENE_W, SKY_H, SKY_SCROLL, SPRITE_ANCHOR, START_OFFSET, SPRITE_SCALE,
+  TERRESTRES, AEREOS, ENEMY_SCALE, FONT, GAME_H, GAME_W, GROUND_Y, MARGEM_X, PLAYER_X, PORTAL, SPRITE_ANCHOR, SPRITE_SCALE,
 } from '../theme';
 
 // Portal na troca de estado: quando o centro do portal chega aqui, a animação da Julia entrando começa exatamente
@@ -53,14 +49,9 @@ const ARRASTO = 16; // quanto o dedo precisa andar (unidades do jogo) para valer
 const SLIDE_STEP = 0.06; // segundos por quadro ao entrar no deslize
 const GETUP_S = 0.14; // tempo do quadro de levantar ao soltar o botão de abaixar
 const PICKUP_R = 32; // raio de colisão dos bônus
-const TOWER_H = 520; // altura da torre 5G na tela (o jogo tem 540); a base fica na borda inferior
 const WAVE_INTERVAL = 0.11; // segundos entre ondas de wifi com o jetpack subindo
 
-/**
- * Três planos: o fundo (cidades e ponte, profundidade 0 a 2), o meio (personagem, bônus, vírus e tiros, 5 a 11) e a frente
- * (torre 5G, 12): a personagem passa por trás da torre. A interface fica acima de tudo (50 em diante).
- */
-const DEPTH = { city: 0, bridge: 2, shadow: 5, item: 8, virus: 9, player: 10, shot: 11, tower: 12, hud: 50, over: 90 } as const;
+const DEPTH = { shadow: 5, item: 8, virus: 9, player: 10, shot: 11, tower: 12, hud: 50, over: 90 } as const;
 
 interface Wave {
   img: Phaser.GameObjects.Image;
@@ -125,24 +116,19 @@ export class PlayScene extends Phaser.Scene {
   private portalPremio?: Phaser.GameObjects.Container;
   private painelMelhoria?: Phaser.GameObjects.Container;
   /** Portal vindo pela direita (fim do estado) e o que fica para trás depois da saída. */
-  private ladoPortal: 'inicio' | 'fim' = 'fim';
   private portalVindo: Phaser.GameObjects.Sprite | null = null;
   private portalIndo: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container | null = null;
   private overShown = false;
   private resultadoEnviado = false;
   private continuou = false;
 
-  /** Cenário em 3 posições que se revezam (cidade, torre 5G na emenda e ponte); `bgX` é a distância total percorrida. */
-  private cities: Phaser.GameObjects.Image[] = [];
-  private towers: Phaser.GameObjects.Image[] = [];
-  private bridges: Phaser.GameObjects.Image[] = [];
   private rota!: Rota;
-  private detalhesDaRota!: DetalhesDaRota;
-  private videosDaRota!: PreparacaoDeVideos;
-  private etapaPlanejada = -1;
-  private acelerouNaFase = false;
-  private proximoPercurso?: { etapa: number; arquivo: string };
-  private bgX = 0;
+  private etapa = 0;
+  private cenario?: CenarioInfinito;
+  private readonly relogio = new RelogioDaFase();
+  private distanciaNaFase = 0;
+  private velocidadeDoPortal = 0;
+  private semFoco = false;
   private rotaDaUltimaPartidaPerdida?: Rota;
   private acelerar = false;
   private dedoAcelerador?: Phaser.Input.Pointer;
@@ -153,14 +139,10 @@ export class PlayScene extends Phaser.Scene {
     this.dedoAcelerador = undefined;
     this.botaoAcelerar?.setVisible(false);
   };
-  private resendePreparada?: ResendeNativa;
-  private orla: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa | null = null;
-  private entradaAposChefe?: CenarioPanoramico | CenarioEmVideo | MinasNativa | ResendeNativa;
 
   private player = createPlayer();
   private run = createRun();
   private sprite!: Phaser.GameObjects.Image;
-  private skies: Phaser.GameObjects.Image[] = [];
   private shadow!: Phaser.GameObjects.Ellipse;
 
   private rng = mulberry32(Date.now() & 0xffff);
@@ -215,7 +197,7 @@ export class PlayScene extends Phaser.Scene {
     super('Play');
   }
 
-  create(entrada?: EntradaDaPartida): void {
+  create(): void {
     versionarFila(this.load);
     FIRE_BTN = { ...FIRE_BTN, x: GAME_W - MARGEM_X - 66 };
     // Reserva espaço para o texto de munição e o ícone de ouro em telas estreitas.
@@ -225,9 +207,7 @@ export class PlayScene extends Phaser.Scene {
     this.state = 'playing';
     this.audio = new RunnerAudio(this);
     this.portalVindo = this.portalIndo = null;
-    this.orla = null;
-    this.resendePreparada = undefined;
-    this.entradaAposChefe = undefined;
+    this.semFoco = !document.hasFocus();
     this.helpOpen = false;
     this.overShown = false;
     this.resultadoEnviado = false;
@@ -249,7 +229,6 @@ export class PlayScene extends Phaser.Scene {
     this.seconds = this.stride = this.animT = this.jumpBuffer = this.waveTimer = this.fireTimer = 0;
     this.rota = this.rotaDaUltimaPartidaPerdida ?? new Rota();
     this.soltarAcelerador();
-    this.bgX = START_OFFSET;
     this.waves = [];
     this.wavePool = [];
     this.pickups = [];
@@ -260,18 +239,11 @@ export class PlayScene extends Phaser.Scene {
     this.duckPointers.clear();
     this.nextPickupIn = 500; // o primeiro bônus aparece cedo
     this.nextVirusIn = 900;
-    this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
-
-    this.cities = [];
-    this.towers = [];
-    this.bridges = [];
-    this.skies = [];
-    this.detalhesDaRota = new DetalhesDaRota(this);
-    this.videosDaRota = new PreparacaoDeVideos(this, entrada);
-    this.etapaPlanejada = -1;
-    this.acelerouNaFase = false;
-    this.proximoPercurso = undefined;
-    this.positionScenery();
+    this.iniciarEtapa(0);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.cenario?.destroy();
+      this.cenario = undefined;
+    });
     this.buildPlayer();
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.pintarProtecao, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -302,27 +274,6 @@ export class PlayScene extends Phaser.Scene {
   }
 
   // ---- montagem ---------------------------------------------------------------------------------------------------
-
-  /**
-   * Cenário infinito: a lista `SCENES` com cada cenário repetido `SCENE_REPEAT` vezes e uma torre 5G sobre cada emenda, que esconde o
-   * corte entre as imagens (sem fade). Só três posições existem; elas trocam de imagem conforme o cenário rola.
-   */
-  private criarCamadasEstaticas(key: string): void {
-    this.skies = [0, 1].map(() => this.add.image(0, 0, key + '_ceu')
-      .setOrigin(0, 0).setDepth(DEPTH.city - 1).setDisplaySize(SCENE_W, SKY_H));
-    this.cities = [];
-    this.towers = [];
-    this.bridges = [];
-    for (let i = 0; i < 3; i++) {
-      this.cities.push(this.add.image(0, 0, key).setOrigin(0, 0).setDepth(DEPTH.city));
-      // a torre é o plano da frente: a personagem passa por trás dela
-      const t = this.add.image(0, GAME_H, 'torre').setOrigin(0.5, 1).setDepth(DEPTH.tower);
-      t.setScale(TOWER_H / t.height);
-      this.towers.push(t);
-      // cenário com rio: a ponte fica por cima da água, com o piso na linha do chão, e a personagem corre sobre ela
-      this.bridges.push(this.add.image(0, GROUND_Y - BRIDGE.deckTop, 'ponte').setOrigin(0, 0).setDepth(DEPTH.bridge));
-    }
-  }
 
   private buildPlayer(): void {
     this.shadow = this.add.ellipse(PLAYER_X, GROUND_Y + 2, 56, 10, 0x000000, 0.32).setDepth(DEPTH.shadow);
@@ -400,9 +351,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private anunciarCenario(): void {
-    const index = Math.floor(this.bgX / (SCENE_W * SCENE_REPEAT));
     this.animacaoLetreiro?.stop();
-    const placa = this.letreiro.setTexture('letreiro_' + this.rota.cenario(index).letreiro).setVisible(true);
+    const placa = this.letreiro.setTexture('letreiro_' + this.rota.cenario(this.etapa).letreiro).setVisible(true);
     const escala = Math.min(66 / placa.height, GAME_W * .45 / placa.width);
     const centro = GAME_W / 2;
     placa.setPosition(centro - 65, 145).setScale(escala * .78, escala * .86).setAlpha(0);
@@ -430,7 +380,7 @@ export class PlayScene extends Phaser.Scene {
     if (open) this.animacaoLetreiro?.pause();
     else this.animacaoLetreiro?.resume();
     if (open) this.audio.pause();
-    if (open) this.orla?.pausar();
+    if (open) this.relogio.pausar();
     if (open) {
       this.helpPanel = abrirGuia(this, () => this.toggleHelp(false), true, !!this.duelo);
       this.jumpBuffer = 0;
@@ -471,18 +421,33 @@ export class PlayScene extends Phaser.Scene {
         if (this.state === 'playing' && !this.helpOpen && !this.game.isPaused) this.teclasDoQuadro.add(key);
       });
     }
-    this.game.events.on(Phaser.Core.Events.BLUR, this.soltarAcelerador);
-    this.game.events.on(Phaser.Core.Events.PAUSE, this.soltarAcelerador);
+    const suspenderEntrada = () => {
+      this.relogio.pausar();
+      this.soltarAcelerador();
+      this.gestos.clear();
+      this.jumpPointers.clear();
+      this.duckPointers.clear();
+      this.jumpBuffer = 0;
+      this.firePressed = this.toqueSoco = false;
+      limpar();
+    };
+    const perderFoco = () => {
+      this.semFoco = true;
+      suspenderEntrada();
+    };
+    const recuperarFoco = () => { this.semFoco = false; };
+    this.game.events.on(Phaser.Core.Events.BLUR, perderFoco);
+    this.game.events.on(Phaser.Core.Events.FOCUS, recuperarFoco);
+    this.game.events.on(Phaser.Core.Events.HIDDEN, suspenderEntrada);
+    this.game.events.on(Phaser.Core.Events.PAUSE, suspenderEntrada);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, limpar);
-    this.game.events.on(Phaser.Core.Events.BLUR, limpar);
-    this.game.events.on(Phaser.Core.Events.PAUSE, limpar);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.game.events.off(Phaser.Core.Events.BLUR, this.soltarAcelerador);
-      this.game.events.off(Phaser.Core.Events.PAUSE, this.soltarAcelerador);
+      this.game.events.off(Phaser.Core.Events.BLUR, perderFoco);
+      this.game.events.off(Phaser.Core.Events.FOCUS, recuperarFoco);
+      this.game.events.off(Phaser.Core.Events.HIDDEN, suspenderEntrada);
+      this.game.events.off(Phaser.Core.Events.PAUSE, suspenderEntrada);
       this.botaoAcelerar = undefined;
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, limpar);
-      this.game.events.off(Phaser.Core.Events.BLUR, limpar);
-      this.game.events.off(Phaser.Core.Events.PAUSE, limpar);
     });
     for (const key of [this.keys.d, this.keys.right]) {
       key.on('down', () => {
@@ -492,7 +457,7 @@ export class PlayScene extends Phaser.Scene {
     kb.addCapture([K.SPACE, K.UP, K.DOWN, K.RIGHT]);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.state !== 'playing') return;
-      if (this.helpOpen) return;
+      if (this.helpOpen || this.semFoco || document.hidden) return;
       // posição no mundo de 960x540 (p.x/p.y vêm na tela desenhada em 2x, RENDER, e erravam os botões)
       const { x, y } = this.noMundo(p);
       const acelerar = this.botaoAcelerar;
@@ -558,25 +523,22 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
 
-    if (this.helpOpen) return; // jogo parado enquanto a ajuda está aberta
+    if (this.helpOpen || this.semFoco || document.hidden) return;
     if (this.state === 'playing' && this.protecaoRestante > 0) {
       this.protecaoRestante = Math.max(0, this.protecaoRestante - dt);
       if (this.protecaoRestante === 0) this.sprite.clearTint();
     }
     this.audio.music(speedAt(this.seconds), this.duelo?.nivel.chefe);
     if (this.state === 'vitoria' || this.state === 'melhoria') {
-      this.orla?.animarPortal(this.ladoPortal, dt);
       if (this.state === 'vitoria') this.correrAoPortal(dt);
       return;
     }
     if (this.state === 'portal') {
       this.audio.jet(false, dt);
-      this.orla?.animarPortal(this.ladoPortal, dt);
       return;
     }
 
     if (this.duelo) {
-      this.orla?.animarPortal(this.ladoPortal, dt);
       this.atualizarDuelo(dt, deltaMs / 1000);
       if (this.duelo?.fase !== 'soco') this.desenharImpacto(dt);
       return;
@@ -584,7 +546,9 @@ export class PlayScene extends Phaser.Scene {
     this.seconds += dt;
     const ritmo = speedAt(this.seconds);
     const speed = this.velocidadeDaCorrida(ritmo);
-    if (speed > ritmo) this.acelerouNaFase = true;
+    this.relogio.atualizar(performance.now());
+    // Fixe a velocidade da aproximação antes de o portal aparecer: D nunca o faz saltar de posição.
+    if (!this.velocidadeDoPortal && this.relogio.restante <= 9) this.velocidadeDoPortal = speed;
 
     // controles
     const k = this.keys;
@@ -621,7 +585,8 @@ export class PlayScene extends Phaser.Scene {
       if (step !== previousStep) this.audio.play(step % 2 ? 'passo-a' : 'passo-b');
     }
 
-    this.scrollScenery(speed * dt, speed);
+    this.distanciaNaFase += speed * dt;
+    this.cenario!.posicionar(this.distanciaNaFase);
     this.updatePortal();
     if (this.state !== 'playing') return; // entrou no portal neste quadro
     this.updateSpawns(speed, dt);
@@ -640,22 +605,9 @@ export class PlayScene extends Phaser.Scene {
 
   // ---- portal na troca de estado ----------------------------------------------------------------------------------
 
-  /** Índice do primeiro trecho do próximo estado (cada estado tem SCENE_REPEAT trechos seguidos). */
-  private proximoEstado(): number {
-    return (Math.floor(Math.floor(this.bgX / SCENE_W) / SCENE_REPEAT) + 1) * SCENE_REPEAT;
-  }
-
-  private fimDoPercurso(): number {
-    return this.proximoEstado() * SCENE_W - GAME_W - 80;
-  }
-
-  /** O pedestal fica no mesmo ponto do piso durante toda a aproximação e a saída. */
   private portalX(lado: 'entrada' | 'saida' = 'entrada'): number {
-    const entrada = lado === 'entrada';
-    const ancora = entrada ? PORTAL_GATILHO : PORTAL_SAIDA_X;
-    if (this.orla) return ancora + this.orla.deslocamentoDoPiso(entrada ? 1 : 0);
-    const referencia = entrada ? this.fimDoPercurso() : (this.proximoEstado() - SCENE_REPEAT) * SCENE_W + START_OFFSET;
-    return ancora + referencia - Math.floor(this.bgX);
+    if (lado === 'saida') return PORTAL_SAIDA_X - this.distanciaNaFase;
+    return PORTAL_GATILHO + this.relogio.restante * (this.velocidadeDoPortal || speedAt(this.seconds));
   }
 
   private proximoPortalLevaAoBoss(): boolean {
@@ -692,10 +644,9 @@ export class PlayScene extends Phaser.Scene {
   private entrarNoPortal(): void {
     this.soltarAcelerador();
     this.state = 'portal';
+    this.relogio.pausar();
     this.audio.play(this.proximoPortalLevaAoBoss() ? 'portal-boss' : 'portal-entrada');
-    this.ladoPortal = 'fim';
     this.moedasNaPista.limpar();
-    this.orla?.animarPortal(this.ladoPortal, 0);
     for (const v of this.viruses) { v.img.destroy(); v.sombra.destroy(); }
     this.viruses = [];
     for (let i = this.pickups.length - 1; i >= 0; i--) this.destroyPickup(i);
@@ -710,10 +661,8 @@ export class PlayScene extends Phaser.Scene {
 
   private trocarPeloPortal(vitoria: boolean): void {
     const arena = !vitoria && this.proximoPortalLevaAoBoss();
-    if (arena) this.detalhesDaRota.anteciparAposArena(this.rota.cenario(this.proximoEstado() / SCENE_REPEAT + 1).key);
     this.soltarAcelerador();
     this.state = 'portal';
-    if (vitoria) this.entradaAposChefe?.animarPortal('inicio', 0);
     const cortina = this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H,
       arena ? 0x251242 : 0x000000).setDepth(DEPTH.tower + 5).setAlpha(0);
     this.tweens.add({ targets: cortina, alpha: 1, duration: 180, onComplete: () => {
@@ -723,19 +672,7 @@ export class PlayScene extends Phaser.Scene {
       this.portalIndo = null;
       this.portalPremio?.destroy();
       this.portalPremio = undefined;
-      if (!arena) {
-        if (vitoria && this.entradaAposChefe) {
-          this.orla?.destroy();
-          this.orla = this.entradaAposChefe;
-          this.entradaAposChefe = undefined;
-          this.orla.exibirEntrada();
-        }
-        this.bgX = this.proximoEstado() * SCENE_W + START_OFFSET;
-        this.encontros = encontrosDaFase(this.bgX, this.fimDoPercurso(), this.rng, this.chefes);
-        this.ladoPortal = 'inicio';
-        this.positionScenery();
-      }
-      this.orla?.animarPortal(this.ladoPortal, 0);
+      if (!arena) this.iniciarEtapa(this.etapa + 1);
       this.tweens.add({ targets: cortina, alpha: 0, duration: 240, onComplete: () => cortina.destroy() });
       if (vitoria) {
         this.portalIndo = criarPortalVitoria(this, PORTAL_SAIDA_X, GROUND_Y + PORTAL_CHAO, DEPTH.item);
@@ -755,8 +692,7 @@ export class PlayScene extends Phaser.Scene {
 
   private sairDoPortal(arena: boolean, vitoria: boolean): void {
     this.audio.play('portal-saida');
-    // O percurso de Goiás já traz o letreiro animado na própria filmagem.
-    if (!arena && this.rota.cenario(Math.floor(this.bgX / (SCENE_W * SCENE_REPEAT))).letreiro !== 'go') this.anunciarCenario();
+    if (!arena) this.anunciarCenario();
     const destinoX = arena ? posicaoJulyaNaArena(GAME_W) : PLAYER_X;
     this.atravessarPortal(this.portalIndo!.x, false, () => {
       this.sprite.setX(destinoX).setFlipX(false).setVisible(true).setAlpha(1).setCrop();
@@ -869,7 +805,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   emCorrida(): boolean {
-    return this.state === 'playing' && !this.duelo && !this.helpOpen;
+    return this.state === 'playing' && !this.duelo && !this.helpOpen && !this.semFoco && !document.hidden;
   }
 
   private abaixando(): boolean {
@@ -921,15 +857,6 @@ export class PlayScene extends Phaser.Scene {
     this.jetReservado = 0;
     Object.assign(this.player, { y: 0, vy: 0, ducking: false, thrusting: false });
     this.state = 'vitoria';
-    const chave = this.rota.cenario(this.proximoEstado() / SCENE_REPEAT).key;
-    const proxima = chave.slice(4);
-    if (proxima === 'mg') this.entradaAposChefe = new MinasNativa(this, true);
-    else if (proxima === 'resende') this.entradaAposChefe = new ResendeNativa(this, true);
-    else if (temFilme(proxima)) this.entradaAposChefe = new CenarioEmVideo(this, proxima, this.percursoDaEtapa(this.proximoEstado() / SCENE_REPEAT, proxima), this.videosDaRota, true);
-    else {
-      const uf = estadoPanoramico(chave);
-      if (uf) this.entradaAposChefe = new CenarioPanoramico(this, DEPTH.tower, uf, true, this.videosDaRota);
-    }
     const x = GAME_W - MARGEM_PORTAL_VITORIA;
     this.portalPremio = criarPortalVitoria(this, x, GROUND_Y + PORTAL_CHAO, DEPTH.item);
     this.gestos.clear();
@@ -976,98 +903,15 @@ export class PlayScene extends Phaser.Scene {
     return teclado || this.dedoAcelerador?.isDown ? base * ACELERACAO_MANUAL : base;
   }
 
-  private scrollScenery(dx: number, velocidade: number): void {
-    this.bgX = Math.min(this.bgX + dx, this.fimDoPercurso());
-    this.positionScenery(velocidade);
-  }
-
-  private percursoDaEtapa(etapa: number, uf: Parameters<typeof arquivoPercurso>[0]): string {
-    return this.proximoPercurso?.etapa === etapa
-      ? this.proximoPercurso.arquivo : arquivoPercurso(uf, speedAt(this.seconds));
-  }
-
-  private prepararTransicao(etapa: number, atual: string, velocidade: number): void {
-    if (this.etapaPlanejada === etapa) return;
-    this.etapaPlanejada = etapa;
-    const seguinte = this.rota.cenario(etapa + 1).key;
-    const uf = seguinte.slice(4);
-    const arquivos: string[] = [];
-    if (uf === 'resende' && atual === 'mg' && !this.resendePreparada) this.resendePreparada = new ResendeNativa(this, true);
-    if (temFilme(atual)) arquivos.push(arquivoPortal(atual, 'fim'));
-    this.proximoPercurso = undefined;
-    if (temFilme(uf)) {
-      arquivos.push(arquivoPortal(uf, 'inicio'));
-      const tempo = this.seconds;
-      const base = speedAt(tempo);
-      // Estima o tempo até o portal com a velocidade atual
-      // e escolhe uma única edição para toda a fase seguinte.
-      const segundosAtePortal = (this.fimDoPercurso() - this.bgX) / velocidade;
-      const ritmo = speedAt(tempo + segundosAtePortal) * (this.acelerouNaFase ? ACELERACAO_MANUAL : Math.max(1, velocidade / base));
-      const arquivo = arquivoPercurso(uf, ritmo);
-      this.proximoPercurso = { etapa: etapa + 1, arquivo };
-      arquivos.push(arquivo);
-    } else {
-      const panoramico = estadoPanoramico(seguinte);
-      if (panoramico) arquivos.push(arquivoPanoramico(this, panoramico));
-    }
-    this.acelerouNaFase = false;
-    this.videosDaRota.planejar(arquivos, temFilme(atual) && this.state === 'portal' ? arquivoPortal(atual, 'inicio') : undefined);
-  }
-
-  /** Posiciona as três imagens visíveis e a torre 5G no início de cada uma. */
-  private positionScenery(velocidade = speedAt(this.seconds)): void {
-    const off = Math.floor(this.bgX);
-    const first = Math.floor(off / SCENE_W);
-    const estado = Math.floor(first / SCENE_REPEAT);
-    const key = this.rota.cenario(estado).key;
-    const id = key.slice(4);
-    const uf = paisagemEmCamadas(id) || temFilme(id) ? id : estadoPanoramico(key);
-    if (this.orla && this.orla.estado !== uf) {
-      this.orla.destroy();
-      this.orla = null;
-    }
-    this.detalhesDaRota.preparar(estado, key, this.rota.cenario(estado + 1).key);
-    if (uf) {
-      if (!this.orla) {
-        for (const layer of [...this.skies, ...this.cities, ...this.towers, ...this.bridges]) layer.setVisible(false);
-        if (uf === 'mg') this.orla = new MinasNativa(this);
-        else if (uf === 'resende') {
-          this.orla = this.resendePreparada ?? new ResendeNativa(this);
-          this.resendePreparada = undefined;
-          this.orla.exibirEntrada();
-        } else this.orla = temFilme(uf) ? new CenarioEmVideo(this, uf, this.percursoDaEtapa(estado, uf), this.videosDaRota) : new CenarioPanoramico(this, DEPTH.tower, uf, false, this.videosDaRota);
-      }
-      const extensao = extensaoDaCorrida();
-      const deslocamento = this.bgX - estado * SCENE_REPEAT * SCENE_W - START_OFFSET;
-      this.prepararTransicao(estado, id, velocidade);
-      this.orla.posicionar(Phaser.Math.Clamp(deslocamento / extensao, 0, 1), velocidade / extensao, this.state === 'playing');
-      return;
-    }
-    this.prepararTransicao(estado, id, velocidade);
-    if (!this.cities.length) this.criarCamadasEstaticas(key);
-    for (const layer of this.skies) layer.setVisible(true);
-    const skyKey = key + '_ceu';
-    const skyOffset = Math.floor(this.bgX * SKY_SCROLL) % SCENE_W;
-    this.skies.forEach((layer, i) => {
-      if (layer.texture.key !== skyKey) layer.setTexture(skyKey).setDisplaySize(SCENE_W, SKY_H);
-      layer.x = i * SCENE_W - skyOffset;
-    });
-    for (let j = 0; j < 3; j++) {
-      const k = first + j; // índice do trecho no cenário infinito
-      const scene = this.rota.cenario(Math.floor(k / SCENE_REPEAT));
-      const x = k * SCENE_W - off;
-      if (!this.textures.exists(scene.key)) {
-        this.cities[j]!.setVisible(false);
-        this.towers[j]!.setVisible(false);
-        this.bridges[j]!.setVisible(false);
-        continue;
-      }
-      this.cities[j]!.setTexture(scene.key).setPosition(x, 0).setVisible(x < GAME_W && x + SCENE_W > 0);
-      const t = this.towers[j]!;
-      t.setPosition(x, GAME_H).setVisible(Math.abs(x - GAME_W / 2) < GAME_W / 2 + t.displayWidth / 2);
-      const br = this.bridges[j]!;
-      br.setPosition(x + BRIDGE.x, GROUND_Y - BRIDGE.deckTop).setVisible(scene.bridge && br.x < GAME_W && br.x + br.width > 0);
-    }
+  private iniciarEtapa(etapa: number): void {
+    this.etapa = etapa;
+    this.relogio.reiniciar();
+    this.distanciaNaFase = 0;
+    this.velocidadeDoPortal = 0;
+    this.encontros = encontrosDaFase(0, DURACAO_FASE_S, this.rng, this.chefes);
+    this.cenario?.destroy();
+    this.cenario = new CenarioInfinito(this, this.rota.cenario(etapa).key.slice(4), etapa);
+    anteciparTrecho(this, this.rota.cenario(etapa + 1).key.slice(4), etapa + 1);
   }
 
   // ---- personagem -----------------------------------------------------------------------------------------------
@@ -1191,8 +1035,8 @@ export class PlayScene extends Phaser.Scene {
     this.nextPickupIn -= speed * dt;
     this.nextVirusIn -= speed * dt;
     const encontro = this.encontros[0];
-    if (encontro && encontro.inicio - this.bgX <= speed * .85) {
-      if (this.bgX < encontro.inicio) return;
+    if (encontro && encontro.inicio - this.relogio.decorrido <= .85) {
+      if (this.relogio.decorrido < encontro.inicio) return;
       const velocidadeInimigo = speed + VIRUS_EXTRA_SPEED;
       const frente = GAME_W + 60;
       // Um item que anda mais devagar ainda pode estar cruzando o caminho do grupo.
@@ -1202,7 +1046,7 @@ export class PlayScene extends Phaser.Scene {
       const grupo = integrantesDoGrupo(encontro.alturas, speed);
       const comprimento = grupo[grupo.length - 1]!.deslocamento;
       this.encontros.shift();
-      if ((this.fimDoPercurso() - this.bgX) / speed < chegada + comprimento / velocidadeInimigo + .4) return;
+      if (this.relogio.restante < chegada + comprimento / velocidadeInimigo + .4) return;
       for (const { h, deslocamento } of grupo) this.spawnVirus(h, frente + deslocamento);
       const respiro = speed * (comprimento / velocidadeInimigo + .85);
       this.nextVirusIn = respiro + nextVirusGap(this.rng, virusDensityAt(this.seconds)) * .5;
@@ -1494,14 +1338,10 @@ export class PlayScene extends Phaser.Scene {
     this.rotaDaUltimaPartidaPerdida = this.rota;
     this.soltarAcelerador();
     this.state = 'dead';
-    this.videosDaRota.limpar();
-    this.etapaPlanejada = -1;
-    this.acelerouNaFase = false;
-    this.proximoPercurso = undefined;
+    this.relogio.pausar();
     this.animacaoLetreiro?.stop();
     this.animacaoLetreiro = undefined;
     this.letreiro.setVisible(false);
-    this.orla?.pausar();
     this.audio.pause();
     this.audio.play('derrota');
     this.toggleHelp(false);

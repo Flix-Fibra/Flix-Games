@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111523">
+  <title>Cenários · Network Runner</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: dark; font-family: 'Segoe UI', system-ui, sans-serif; background: #0d111b; color: #e9f1ff }
+    body { margin: 0; min-height: 100vh; padding: clamp(14px, 2.6vw, 38px) }
+    main { max-width: min(1140px, max(760px, calc((100dvh - 225px) * 1.78)) ); margin: auto }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.2rem; margin-bottom: 13px }
+    .brand { color: #b9f2e0; font-size: .77rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase }
+    h1 { font-size: clamp(1.25rem, 3.1vw, 1.7rem); letter-spacing: -.025em; margin: 0 }
+    #visor { aspect-ratio: 16/9; width: 100%; background: #151c27; overflow: hidden; border-radius: 9px 9px 0 0 }
+    #visor canvas { display: block }
+    .painel { background: #18202e; border: 1px solid #313b4f; padding: 12px 14px; border-radius: 0 0 9px 9px }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+    .controles { display: flex; flex-wrap: wrap; gap: 10px 15px; align-items: end }
+    label { display: grid; gap: .3rem; color: #b9c6d8; font-size: .81rem; font-weight: 600 }
+    select, button { font: inherit; font-size: .91rem; font-weight: 600; border: 1px solid #415065; border-radius: 5px;
+      color: #edf5fc; background: #212c3d; min-height: 38px; padding: 6px 10px }
+    :focus-visible { outline: 2px solid #a8f0db; outline-offset: 2px }
+    button { cursor: pointer; margin-left: auto; min-width: 90px }
+    button:hover { background: #344358 }
+    .linha { display: flex; align-items: center; gap: 12px; margin-top: 12px }
+    .linha label { font-variant-numeric: tabular-nums; white-space: nowrap; color: #dfe8f0 }
+    input[type=range] { flex: 1; width: 0; height: 21px; margin: 0; accent-color: #86dbbe; cursor: pointer }
+    #aviso { color: #ffcfb4; margin: 8px 0 0; font-size: .86rem }
+    @media(max-width: 560px) {
+      body { padding: 12px 8px }
+      .controles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+      .controles label, .controles select { min-width: 0 }
+      button { width: 100% }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><span class="brand">Network Runner</span><h1>Prévia de cenários</h1></header>
+    <div id="visor" aria-label="Julya correndo pelo cenário selecionado"></div>
+    <div class="painel">
+      <fieldset id="painel" aria-label="Controles da prévia" disabled>
+        <div class="controles">
+          <label>Trecho<select id="trecho"></select></label>
+          <label>Clima<select id="clima"></select></label>
+          <label>Velocidade<select id="velocidade"><option value="normal">Normal</option><option value="acelerada">Acelerada</option></select></label>
+          <button type="button" id="alternar">Pausar</button>
+        </div>
+        <div class="linha">
+          <label for="posicao">Tempo da fase</label>
+          <input type="range" id="posicao" min="0" step=".1" value="0" aria-label="Posição no minuto da fase">
+          <output id="tempo" for="posicao">0:00 / 1:00</output>
+        </div>
+      </fieldset>
+      <p id="aviso" role="status">Carregando a paisagem…</p>
+    </div>
+  </main>
+  <script type="module" src="./src/previaDeCenarios.ts"></script>
+</body>
+</html>

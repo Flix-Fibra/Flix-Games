@@ -1,13 +1,9 @@
-import { carregarMinas } from '../minasNativa';
-import { carregarResende } from '../resendeNativa';
-import { paisagemEmCamadas } from '../theme';
 import Phaser from 'phaser';
 import type { HubToGame } from '@flix/game-sdk';
 import { makeItemTextures } from '../art';
 import { ORDEM_CHEFES, ACOES } from '../progressaoChefes';
 import { preloadAudio } from '../audio';
-import { carregarOrla, estadoPanoramico } from '../orla';
-import { carregarFilmes, temFilme } from '../cenarioEmVideo';
+import { carregarCenarioInfinito } from '../cenarioInfinito';
 import { hudText } from '@flix/game-kit/src/phaserHud';
 import { ajustarCamera } from '../camera';
 import { versionarFila } from '../recursosVersionados';
@@ -50,15 +46,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', desenhar);
     preloadAudio(this);
     for (const [key, file] of IMAGES) this.load.image(key, `img/${file}`);
-    const estaticos = SCENES.filter(s => !paisagemEmCamadas(s.key.slice(4)) && !temFilme(s.key.slice(4)) && !estadoPanoramico(s.key));
-    for (const s of estaticos) {
-      this.load.image(s.key, 'img/' + s.file);
-      this.load.image(s.key + '_ceu', 'img/' + s.file.replace('.webp', '-ceu.webp'));
-    }
-    if (estaticos.length) {
-      this.load.image('torre', 'img/torre.png');
-      this.load.image('ponte', 'img/ponte.png');
-    }
+    carregarCenarioInfinito(this);
     for (const e of ENEMIES) {
       this.load.spritesheet(e.key, `img/${e.file}`, { frameWidth: ENEMY_FRAME, frameHeight: ENEMY_FRAME });
     }
@@ -81,10 +69,7 @@ export class BootScene extends Phaser.Scene {
     for (const nome of new Set(SCENES.map(cenario => cenario.letreiro))) {
       this.load.image('letreiro_' + nome, 'img/letreiros/' + nome + '.png');
     }
-    carregarOrla(this);
-    carregarFilmes(this);
-    carregarMinas(this);
-    carregarResende(this);
+
   }
 
   create(): void {
