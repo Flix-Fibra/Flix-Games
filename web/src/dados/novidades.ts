@@ -38,6 +38,12 @@ export const NOVIDADES: Novidade[] = [
   {
     data: '2026-12-03',
     tipo: 'plataforma',
+    titulo: 'Veja cada jogo em ação',
+    texto: 'Na página de cada jogo, em Sobre, agora tem uma animação do jogo rodando e novas imagens, para você conhecer antes de jogar.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'plataforma',
     titulo: 'Passe de jogo em jogo',
     texto: 'Na página de cada jogo, as setas dos lados levam ao jogo anterior e ao próximo, sem precisar voltar para a lista.',
   },

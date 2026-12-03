@@ -3,6 +3,8 @@
   "catalogo": "g07",
   "name": "Zênite",
   "capa": "img/capa-cheia.png",
+  "previa": "img/previa.webp",
+  "imagens": ["img/telas/tela-1.webp", "img/telas/tela-2.webp", "img/telas/tela-3.webp", "img/telas/tela-4.webp"],
   "_nome_de_trabalho": "Zênite: A Torre do Sinal. No catálogo como G07 desde 01/12/2026.",
   "avatarTier": "A",
   "avatarViews": [

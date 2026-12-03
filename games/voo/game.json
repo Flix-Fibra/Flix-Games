@@ -5,6 +5,8 @@
   "name": "Voo Rasante",
   "_nome_de_trabalho": "G02. Nome provisório; validar com o marketing antes de publicar.",
   "cores": ["#F59E0B", "#B45309"],
+  "previa": "img/previa.webp",
+  "imagens": ["img/telas/tela-1.webp", "img/telas/tela-2.webp", "img/telas/tela-3.webp"],
   "avatarTier": "A",
   "avatarViews": ["side"],
   "rankingMetric": "score",

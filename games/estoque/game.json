@@ -3,6 +3,8 @@
   "catalogo": "g10",
   "capa": "img/capa-cheia.png",
   "name": "Estoque Flix",
+  "previa": "img/previa.webp",
+  "imagens": ["img/telas/tela-1.webp", "img/telas/tela-2.webp", "img/telas/tela-3.webp", "img/telas/tela-4.webp"],
   "_nome_de_trabalho": "G10. Validar o nome com o marketing antes de publicar.",
   "avatarTier": "B",
   "avatarViews": ["portrait"],
