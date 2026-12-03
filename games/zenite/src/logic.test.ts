@@ -334,19 +334,19 @@ describe('partida', () => {
       expect(o.esq + o.dir).toBeGreaterThan(0);
     });
 
-    it('a onda leva 1 s do centro ao último bloco; cada bloco sobe e volta em 0,3 s', () => {
+    it('a onda leva 0,5 s do centro ao último bloco; cada bloco sobe e volta em 0,3 s', () => {
       const n = Math.floor(ONDA.alcance / T);
       const o = { col: 20, lin: 5, esq: n, dir: n, t: 0, atingidos: new Set<number>() };
       const ultimo = 20 + n;
       const levantados = (t: number) => { o.t = t; return [16, 18, 20, 22, 24, ultimo].filter((c) => blocoLevantado(o, c)); };
-      expect(n * ONDA.passosPorBloco).toBe(60); // do centro ao último bloco: 1 s
+      expect(n * ONDA.passosPorBloco).toBe(30); // do centro ao último bloco: 0,5 s
       expect(ONDA.subida).toBe(18); // 0,3 s no ar
       expect(levantados(0)).toEqual([20]);
       expect(levantados(2 * ONDA.passosPorBloco)).toEqual([18, 20, 22]);
-      expect(levantados(4 * ONDA.passosPorBloco)).toEqual([16, 18, 22, 24]);
-      expect(levantados(59)).toEqual([]);
-      expect(levantados(60)).toEqual([ultimo]);
-      expect(levantados(60 + 18)).toEqual([]);
+      expect(levantados(4 * ONDA.passosPorBloco)).toEqual([16, 18, 20, 22, 24]);
+      expect(levantados(29)).toEqual([16, 24]);
+      expect(levantados(30)).toEqual([ultimo]);
+      expect(levantados(30 + 18)).toEqual([]);
       // ao subir, branco na hora; depois de descer, volta à cor em 0,3 s
       o.t = 1;
       expect(calorDoBloco(o, 20)).toBe(1);

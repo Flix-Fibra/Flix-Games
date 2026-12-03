@@ -7,7 +7,7 @@ import { ANTENAS, BOBINA, CHEFE_HP, ENERGIA_MAX, NUCLEO, MURO, ONDA, PARARAIOS, 
 import { ALTURA_TELA, LARGURA_TELA, ajustarCamera } from '../tela';
 import { Toque, type Botao } from '../toque';
 import { som } from '../som';
-import { abrirInfo, infoAlternador, infoControles, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
+import { COR_HABILIDADE, abrirInfo, infoAlternador, infoControles, infoOndaDeChoque, infoFragmento, infoGancho, infoNucleo, infoImpulso, infoPulso, infoRepique, type ConteudoInfo } from '../info';
 
 const AVISO_ITEM: Record<TipoItem, string> = {
   lampada: 'ENERGIA CHEIA',
@@ -141,7 +141,7 @@ export class PlayScene extends Phaser.Scene {
     if (q.has('debug') && q.has('info')) {
       const paineis: Record<string, (toque: boolean) => ConteudoInfo> = {
         pulso: infoPulso, impulso: infoImpulso, repique: infoRepique, controles: infoControles, alternador: infoAlternador,
-        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho,
+        fragmento: infoFragmento, nucleo: infoNucleo, gancho: infoGancho, onda: infoOndaDeChoque,
       };
       this.abrirInfo(paineis[q.get('info') ?? ''] ?? infoPulso);
     }
@@ -467,7 +467,8 @@ export class PlayScene extends Phaser.Scene {
     } else if (e.tipo === 'impulso') this.efeito('fx-pulso', this.jogo.corpo.x - this.jogo.corpo.lado * 10, this.jogo.corpo.y - 14, 0.5);
     else if (e.tipo === 'abismo') this.cameras.main.shake(220, 0.008);
     else if (e.tipo === 'esquiva') this.efeito('fx-poeira', e.x, e.y, 0.5);
-    else if (e.tipo === 'ajuda') this.abrirInfo(infoControles);
+    // cada cubo de ajuda explica uma coisa: no Pátio de Bobinas, a onda de choque; nos outros, os controles
+    else if (e.tipo === 'ajuda') this.abrirInfo(this.jogo.sala.id === 'F1-2' ? infoOndaDeChoque : infoControles);
     else if (e.tipo === 'chefe-protegido') this.mostrarAviso('AGUARDE O TRANSFORMADOR CAIR PARA ATACAR', 3000);
     else if (e.tipo === 'antena') {
       this.mostrarAviso(`ANTENA REALINHADA ${this.jogo.antenas.size}/${ANTENAS}`, 2000);
@@ -938,8 +939,9 @@ export class PlayScene extends Phaser.Scene {
     }
     const cheia = j.cargaOnda >= ONDA.recarga;
     const total = ENERGIA_MAX * 8 - 2;
-    g.fillStyle(0x2a1408, 1).fillRect(6, yOnda, total, 3);
-    g.fillStyle(cheia ? (j.passos % 30 < 15 ? 0xffd23a : 0xff7a12) : 0xc8501e, 1)
+    g.fillStyle(0x2a2408, 1).fillRect(6, yOnda, total, 3);
+    // barra amarela de habilidade: cheia, pisca clara (a onda está disponível); recarregando, mais escura
+    g.fillStyle(cheia ? (j.passos % 30 < 15 ? COR_HABILIDADE : 0xfff08a) : 0xb08a1c, 1)
       .fillRect(6, yOnda, Math.round((total * j.cargaOnda) / ONDA.recarga), 3);
     if (j.temAlternador) {
       const x = 10 + Math.max(j.hpMax, ENERGIA_MAX) * 8;

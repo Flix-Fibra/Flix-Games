@@ -27,13 +27,13 @@ export const ALCANCE = 40; // 2,5 tiles a partir do centro
 /**
  * Onda de choque (pedidos de 03/12/2026): pulo + baixo + golpe faz a Iara bater com força no chão. A onda corre pelo
  * piso para os dois lados até 6,25 × a altura dela (5 × + 25%), do mais perto para o mais longe: do centro até o último
- * bloco leva 1 s. Cada bloco sobe 4 px e volta ao lugar em 0,3 s. Ao subir, fica branco na hora; depois de descer,
+ * bloco leva 0,5 s. Cada bloco sobe 4 px e volta ao lugar em 0,3 s. Ao subir, fica branco na hora; depois de descer,
  * volta à cor dele aos poucos (0,3 s).
  * Inimigo em pé num bloco levantado é jogado 20 px para cima, fica travado lá 0,4 s (sem física nenhuma: não cai nem
  * machuca quem encosta) e é derrotado no alto. O chefe só sobe junto com o chão (não se fere). Forte demais para usar sempre: recarrega em 7 s. Tempos em passos de 1/60 s.
  */
 const BLOCOS_ONDA = Math.floor((6.25 * ALTURA) / T);
-export const ONDA = { alcance: 6.25 * ALTURA, passosPorBloco: 60 / BLOCOS_ONDA, subida: 18, esfria: 18, altura: 4, arremesso: 20, voo: 8, travado: 24, recarga: 7 * 60 };
+export const ONDA = { alcance: 6.25 * ALTURA, passosPorBloco: 30 / BLOCOS_ONDA, subida: 18, esfria: 18, altura: 4, arremesso: 20, voo: 8, travado: 24, recarga: 7 * 60 };
 export interface OndaDeChoque {
   /** coluna e linha (do mapa) do bloco onde ela bateu */
   col: number;
