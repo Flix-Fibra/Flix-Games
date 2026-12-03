@@ -61,7 +61,7 @@ export class GolpeFinal {
   private acertou = false;
 
   constructor(julya: Phaser.GameObjects.Image, chefe: Phaser.GameObjects.Sprite, aereo: boolean,
-    private readonly final = true) {
+    private readonly final: boolean, private readonly topoDoPainel: number) {
     this.inicioX = julya.x;
     this.inicioY = julya.y;
     this.chefeX = chefe.x;
@@ -98,7 +98,7 @@ export class GolpeFinal {
     const zoom = 1 + .55 * foco;
     const raioX = GAME_W / (2 * zoom), raioY = GAME_H / (2 * zoom);
     const cx = Phaser.Math.Clamp((x + chefe.x) / 2, raioX, GAME_W - raioX);
-    const cy = Phaser.Math.Clamp(this.contatoY, raioY, GAME_H - raioY);
+    const cy = Phaser.Math.Clamp(Math.min(this.contatoY, this.topoDoPainel - 4 + raioY), raioY, GAME_H - raioY);
     julya.scene.cameras.main.setZoom(RENDER * zoom).centerOn(cx, cy);
 
     if (!this.final && recuo > 0 && recuo < 1) {

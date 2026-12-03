@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Arenas · Network Runner</title>
+  <style>
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    body{margin:0;background:#0a142a;color:#fff;font:600 16px system-ui,sans-serif}
+    #palco{position:fixed;inset:0 0 44px} iframe{width:100%;height:100%;border:0}
+    nav{position:fixed;inset:auto 0 0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:10px;background:#101c34}
+    button,a{font:inherit;color:inherit;cursor:pointer}
+    button{background:#203451;border:1px solid #64799a;padding:5px 13px;border-radius:4px}
+    button:focus-visible,a:focus-visible{outline:3px solid #ffda77;outline-offset:2px}
+    #seletor{position:fixed;inset:0;overflow:auto;display:grid;align-content:safe center;justify-items:center;padding:16px;background:radial-gradient(ellipse at 50% 0,#292149,#0a162d 70%)}
+    h1{font-size:clamp(20px,4vw,34px);margin:0 0 14px;color:#f7e9ff}
+    #lista{display:grid;width:min(790px,100%);grid-template-columns:repeat(3,1fr);gap:10px}
+    a{min-width:0;text-decoration:none;border:2px solid #635585;background:#19253f;display:grid;place-items:center;text-align:center;padding:10px;gap:5px}
+    a:hover,a:focus-visible{background:#303155;border-color:#cc9df5}
+    a img{width:100%;height:clamp(55px,12vh,110px);object-fit:contain;image-rendering:pixelated}
+    #aviso{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:8px;background:#101c34;color:#f7e9ff}
+    @media(max-width:550px){#lista{grid-template-columns:repeat(2,1fr)}}
+  </style>
+</head>
+<body>
+  <main id="palco">
+    <iframe id="jogo" title="Arena do Network Runner" src="./?debug" allow="autoplay; fullscreen 'none'"></iframe>
+    <div id="aviso" role="status" hidden></div>
+  </main>
+  <nav aria-label="Controles da arena">
+    <button id="repetir" disabled>Repetir duelo</button>
+    <button id="escolher">Trocar de chefe</button>
+    <button id="som" hidden>Ativar som</button>
+  </nav>
+  <section id="seletor">
+    <h1>Escolha o chefe</h1>
+    <div id="lista"></div>
+  </section>
+  <script type="module">
+    import { NOMES_CHEFES, ORDEM_CHEFES } from './src/progressaoChefes.ts';
+    import { SCENE_REPEAT, SCENE_W } from './src/theme.ts';
+
+    const $ = id => document.getElementById(id);
+    const frame = $('jogo');
+    const chefeNaURL = () => ORDEM_CHEFES.find(id => '#' + id === location.hash);
+    let selecionado, jogo, iniciando = false;
+    let carregado = false;
+
+    function exibirSelecao() {
+      selecionado = undefined;
+      $('seletor').hidden = false;
+      $('aviso').hidden = true;
+      $('repetir').disabled = true;
+      $('som').hidden = true;
+      if (jogo?.scene.isActive('Play')) {
+        const play = jogo.scene.getScene('Play');
+        play.audio.pause();
+        play.scene.start('Menu');
+      }
+      $('lista').querySelector('a').focus();
+    }
+
+    function abrir(id) {
+      selecionado = id;
+      $('seletor').hidden = true;
+      $('repetir').disabled = true;
+      $('aviso').textContent = 'Preparando ' + NOMES_CHEFES[id] + '…';
+      if (matchMedia('(pointer: coarse) and (orientation: portrait)').matches)
+        $('aviso').textContent = 'Gire o celular para entrar na arena.';
+      $('aviso').hidden = false;
+      if (carregado) iniciar();
+    }
+
+    function iniciar() {
+      if (!selecionado || iniciando) return;
+      const play = jogo.scene.getScene('Play');
+      const menu = jogo.scene.getScene('Menu');
+      if (!menu.sys.isActive() && !play.sys.isActive()) return;
+      iniciando = true;
+      frame.contentWindow.focus();
+      play.events.once('create', () => {
+        iniciando = false;
+        if (!selecionado) { play.scene.start('Menu'); return; }
+        const numero = ORDEM_CHEFES.indexOf(selecionado) + 1;
+        play.chefes = numero - 1;
+        play.portais = numero * 5;
+        play.bgX = (play.portais - 1) * SCENE_REPEAT * SCENE_W;
+        play.bgX = play.fimDoPercurso();
+        play.positionScenery();
+        play.ladoPortal = 'fim';
+        play.orla?.animarPortal('fim', 0);
+        play.comecarDuelo();
+        play.audio.music(0, selecionado);
+        $('aviso').hidden = true;
+        $('repetir').disabled = false;
+        frame.contentWindow.focus();
+        // Ao chegar à escolha de melhoria, o teste já terminou.
+        const terminou = () => {
+          const musica = play.audio.trilha?.audio;
+          $('som').hidden = !musica || !play.audio.trilha.habilitada || play.state !== 'playing' || play.helpOpen ||
+            (!musica.paused && jogo.sound.context?.state !== 'suspended');
+          if (play.state === 'melhoria') voltar();
+        };
+        play.events.on('postupdate', terminou);
+        play.events.once('shutdown', () => play.events.off('postupdate', terminou));
+      });
+      if (play.sys.isActive()) play.scene.restart();
+      else menu.start(true);
+    }
+
+    function voltar() {
+      history.replaceState(null, '', location.pathname + location.search);
+      exibirSelecao();
+    }
+
+    for (const id of ORDEM_CHEFES) {
+      const link = document.createElement('a');
+      link.href = '#' + id;
+      link.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.replaceState(null, '', link.hash);
+        liberarSom();
+        abrir(id);
+      };
+      const img = new Image();
+      img.src = './img/chefes/' + id + '.webp';
+      img.alt = '';
+      link.append(img, document.createTextNode(NOMES_CHEFES[id]));
+      $('lista').append(link);
+    }
+    $('repetir').onclick = () => abrir(selecionado);
+    $('escolher').onclick = voltar;
+    function liberarSom() {
+      const contexto = jogo?.sound?.context;
+      if (contexto?.state === 'suspended') contexto.resume().catch(() => {});
+      if (jogo?.scene.isActive('Play')) jogo.scene.getScene('Play').audio.trilha?.liberar();
+    }
+    $('som').onclick = () => { frame.contentWindow.focus(); liberarSom(); };
+    window.addEventListener('hashchange', () => chefeNaURL() ? abrir(chefeNaURL()) : exibirSelecao());
+    if (chefeNaURL()) abrir(chefeNaURL());
+    function aguardarJogo() {
+      jogo = frame.contentWindow.__flixGame;
+      if (!jogo?.scene.isActive('Menu')) { setTimeout(aguardarJogo, 80); return; }
+      carregado = true;
+      const menu = jogo.scene.getScene('Menu');
+      // O botão de reinício da tela de derrota repete o chefe selecionado.
+      menu.events.on('create', iniciar);
+      iniciar();
+    }
+    aguardarJogo();
+  </script>
+</body>
+</html>

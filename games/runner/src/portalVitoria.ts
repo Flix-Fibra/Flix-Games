@@ -1,22 +1,20 @@
 import Phaser from 'phaser';
 import { PORTAL } from './theme';
 
-const ARO = 'portal_vitoria_aro';
+export const ARO_ARENA = 'portal_arena_aro';
 const LUZ = 'portal_vitoria_luz';
-const ABRIR = 'portal_vitoria_abrir';
-const GIRAR = 'portal_vitoria_girar';
 const ESCALA = .56;
 export const MARGEM_PORTAL_VITORIA = 84;
 
-export function prepararPortalVitoria(cena: Phaser.Scene): void {
+export function prepararPortais(cena: Phaser.Scene): void {
   const original = PORTAL.girando;
-  if (!cena.textures.exists(ARO)) {
+  if (!cena.textures.exists(ARO_ARENA)) {
     // Reaproveita o metal, o pedestal e todos os quadros do vórtice da Flix.
     // O excesso de vermelho identifica a iluminação; as partes neutras retêm o detalhe.
     const origem = cena.textures.get(original.key);
     const ultimo = original.girar[1]!;
     const colunas = 8;
-    const atlas = cena.textures.createCanvas(ARO, colunas * original.w, Math.ceil((ultimo + 1) / colunas) * original.h)!;
+    const atlas = cena.textures.createCanvas(ARO_ARENA, colunas * original.w, Math.ceil((ultimo + 1) / colunas) * original.h)!;
     const ctx = atlas.context;
     for (let i = 0; i <= ultimo; i++) {
       const frame = origem.get(i);
@@ -37,25 +35,19 @@ export function prepararPortalVitoria(cena: Phaser.Scene): void {
     }
     ctx.putImageData(imagem, 0, 0);
     atlas.refresh();
-    cena.textures.addSpriteSheet(ARO, atlas, { frameWidth: original.w, frameHeight: original.h, endFrame: ultimo });
+    cena.textures.addSpriteSheet(ARO_ARENA, atlas, { frameWidth: original.w, frameHeight: original.h, endFrame: ultimo });
   }
   if (!cena.textures.exists(LUZ)) {
     const luz = cena.textures.createCanvas(LUZ, 128, 128)!;
     const gradiente = luz.context.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gradiente.addColorStop(0, 'rgba(245,218,255,.95)');
-    gradiente.addColorStop(.20, 'rgba(209,143,255,.85)');
-    gradiente.addColorStop(.51, 'rgba(160,73,255,.53)');
-    gradiente.addColorStop(.77, 'rgba(126,40,255,.21)');
-    gradiente.addColorStop(1, 'rgba(113,34,246,0)');
+    gradiente.addColorStop(0, 'rgba(255,241,199,.95)');
+    gradiente.addColorStop(.20, 'rgba(255,212,127,.85)');
+    gradiente.addColorStop(.51, 'rgba(255,178,64,.53)');
+    gradiente.addColorStop(.77, 'rgba(248,134,35,.21)');
+    gradiente.addColorStop(1, 'rgba(246,109,34,0)');
     luz.context.fillStyle = gradiente;
     luz.context.fillRect(0, 0, 128, 128);
     luz.refresh();
-  }
-  if (!cena.anims.exists(ABRIR)) {
-    cena.anims.create({ key: ABRIR, frames: cena.anims.generateFrameNumbers(ARO,
-      { start: original.abrir[0], end: original.abrir[1] }), frameRate: 18 });
-    cena.anims.create({ key: GIRAR, frames: cena.anims.generateFrameNumbers(ARO,
-      { start: original.girar[0], end: original.girar[1] }), frameRate: 13, repeat: -1 });
   }
 }
 
@@ -65,8 +57,8 @@ export function criarPortalVitoria(cena: Phaser.Scene, x: number, y: number, dep
   const portal = cena.add.container(x, y).setDepth(depth);
   const halo = cena.add.image(0, -76, LUZ).setDisplaySize(169, 207);
   const reflexo = cena.add.image(0, -2, LUZ).setDisplaySize(133, 17);
-  const aro = cena.add.sprite(0, 0, ARO, 0).setOrigin(original.portalX / original.w, original.base / original.h)
-    .setScale(ESCALA).play(ABRIR).chain(GIRAR);
+  const aro = cena.add.sprite(0, 0, original.key, 0).setOrigin(original.portalX / original.w, original.base / original.h)
+    .setScale(ESCALA).play({ key: 'portal_abre', frameRate: 18 }).chain({ key: 'portal_gira', frameRate: 13 });
   const nucleo = cena.add.image(0, -73, LUZ).setDisplaySize(37, 54).setBlendMode(Phaser.BlendModes.ADD);
   const faiscas = cena.add.graphics();
   portal.add([halo, reflexo, aro, nucleo, faiscas]);
@@ -89,8 +81,8 @@ export function criarPortalVitoria(cena: Phaser.Scene, x: number, y: number, dep
       const fx = Math.round(lado * (43 + Math.sin(u * Math.PI) * 12 - u * 14));
       const fy = Math.round(-13 - u * 112 - (i % 3) * 12);
       const brilho = Math.sin(u * Math.PI) * abertura;
-      faiscas.fillStyle(0xaa6bff, brilho * .70).fillRect(fx - 1, fy + 1, 3, 4);
-      faiscas.fillStyle(0xf6dcff, brilho).fillRect(fx, fy, 2, 2);
+      faiscas.fillStyle(0xffb448, brilho * .70).fillRect(fx - 1, fy + 1, 3, 4);
+      faiscas.fillStyle(0xffedbc, brilho).fillRect(fx, fy, 2, 2);
     }
   };
   cena.events.on(Phaser.Scenes.Events.UPDATE, animarLuz);

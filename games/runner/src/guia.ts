@@ -2,10 +2,9 @@ import Phaser from 'phaser';
 import { desenharPlacaArcade, hudText } from '@flix/game-kit/src/phaserHud';
 import { AEREOS, GAME_H, GAME_W, TERRESTRES } from './theme';
 import { chefesVencidos } from './chefesVencidos';
-import { ORDEM_CHEFES } from './progressaoChefes';
+import { NOMES_CHEFES, ORDEM_CHEFES } from './progressaoChefes';
 
 const secoes = ['Controles', 'Inimigos', 'Bosses', 'Itens', 'Partida'];
-const nomesChefes = ['Rei do Ping', 'Regente da Estática', 'Escavadeira Cega', 'Caranguejo Submarino', 'Julya de Cache', 'Porteiro 404'];
 
 function texto(scene: Phaser.Scene, x: number, y: number, valor: string, px = 2, cor = 0xffffff) {
   return hudText(scene, x, y, valor.toUpperCase(), px).setTint(cor);
@@ -108,8 +107,9 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
       corpo.add(texto(scene, margem, 314, 'Aéreos: abaixe na altura da cabeça. Os altos passam por cima.', 1.8, 0xffdf88));
       galeria(381, AEREOS, 72);
     } else if (atual === 2) {
-      corpo.add(texto(scene, margem, 162, 'Atravesse portais para encontrar os bosses.', 2, 0xffdf88));
-      galeria(244, ORDEM_CHEFES.map((id, n) => ({ key: 'pose_' + id, nome: nomesChefes[n]!, oculto: !vencidos.has(id) })), 86);
+      corpo.add(texto(scene, margem, 162, 'O portal roxo leva à arena do boss.', 2, 0xffdf88));
+      corpo.add(texto(scene, margem, 184, 'A vida aparece sobre o boss e o dano do soco, no placar da Julya.', 1.75));
+      galeria(250, ORDEM_CHEFES.map(id => ({ key: 'pose_' + id, nome: NOMES_CHEFES[id], oculto: !vencidos.has(id) })), 86);
       linha(347, 'Desviar', 'Pule o ataque rasteiro. Abaixe quando o golpe vier pelo alto.');
       linha(417, 'Contra-atacar', 'Quando aparecer o aviso, ' + (toque ? 'toque na tela' : 'aperte Espaço') + ' em até 5 segundos. Se o tempo acabar, o duelo recomeça.');
     } else {
@@ -118,7 +118,7 @@ export function abrirGuia(scene: Phaser.Scene, fechar: () => void, emJogo = fals
         ['Abaixar', toque ? 'Arraste para baixo e segure. Solte para levantar.' : 'Segure S ou ▼ para deslizar. No ar, o comando acelera a queda.'],
         ['Atirar', toque ? 'Com a pistola, toque em ATIRAR. Use o outro dedo para pular ou abaixar.' : 'Com a pistola, aperte Espaço para atirar. Sem munição, Espaço também pula.'],
         ['Acelerar', toque ? 'Segure ACELERAR para correr. Solte para voltar ao ritmo normal.' : 'Segure D ou a seta direita para correr. Solte para desacelerar.'],
-        ['Abrir o guia', toque ? 'No menu inicial, toque no botão ? para consultar o guia.' : 'Durante a partida, aperte H para abrir o guia. H ou Esc volta ao jogo.'],
+        ['Guia e música', (toque ? 'O botão ? abre o guia no menu.' : 'H abre o guia. H ou Esc volta ao jogo.') + ' A nota musical liga ou desliga só a trilha.'],
       ] : atual === 3 ? [
         ['Pistola Wi-Fi', 'Derruba um inimigo comum com um tiro. A melhoria dá mais munição.'],
         ['Jetpack', 'Segure o pulo para voar. Se for atingida, Julya perde o jetpack e conserva a vida.'],

@@ -7,6 +7,14 @@ export const ORDEM_CHEFES = [
   'rei-do-ping', 'regente-da-estatica', 'escavadeira-cega', 'caranguejo-submarino', 'julya-de-cache', 'porteiro-404',
 ] as const;
 export type Chefe = typeof ORDEM_CHEFES[number];
+export const NOMES_CHEFES: Record<Chefe, string> = {
+  'rei-do-ping': 'Rei do Ping',
+  'regente-da-estatica': 'Regente da Estática',
+  'escavadeira-cega': 'Escavadeira Cega',
+  'caranguejo-submarino': 'Caranguejo Submarino',
+  'julya-de-cache': 'Julya de Cache',
+  'porteiro-404': 'Porteiro 404',
+};
 export type Ataque = 'alto' | 'terrestre';
 export const ACOES = ['entrada', 'alto', 'terrestre'] as const;
 export const ESCALA_CHEFE = 1.25;
@@ -64,7 +72,7 @@ export function sortearAtaque(ultimo: Ataque | undefined, repeticoes: number, rn
 
 export function poseDeEspera(chefe: Chefe) {
   const [x, y, direita, base] = quadros[chefe].entrada as [number, number, number, number];
-  return { x: (x + direita) / 2, y: (y + base) / 2, direita };
+  return { x: (x + direita) / 2, y: (y + base) / 2, topo: y, direita };
 }
 
 export function atingiu(chefe: Chefe, ataque: Ataque, quadro: number, agachada: boolean, pes: number, cabeca: number) {
