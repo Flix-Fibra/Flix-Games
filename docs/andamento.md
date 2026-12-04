@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.4 em revisão.** Passos com apoio dos pés, salto por cima, dash com duplo toque e arena que acompanha os dois jogadores. [Comparação com jogos de luta](FLIX_FIGHTERS_MOVIMENTO.md) e [gravações e testes](TEST_REPORTS/fighters-04.md). Aguardando avaliação de jogabilidade e aprovação antes de integrar.
+
 **04/12/2026 — Flix Fighters 0.3 em revisão.** Mural de escolha, entrada da Brasa, comandos com WASD ou setas, defesa no recuo, ataques baixo e aéreo. [Pesquisa e alternativas gratuitas](FLIX_FIGHTERS_MOVIMENTO.md) e [validação da luta](TEST_REPORTS/fighters-03.md). Aguardando teste em aparelho físico e aprovação para integrar.
 
 **04/12/2026 — [F/C] Flix Fighters 0.2, em revisão.** Controles simplificados no PC e no toque, guarda ao parar, pranchas de animação, apresentação, contagem e especiais elementais. 21 testes de regras e 17 verificações no Chrome. [Guia de jogo](../games/fighters/README.md) e [relatório com capturas](TEST_REPORTS/fighters-02.md). [D] Teste em celular físico e aceite para integração pendentes.

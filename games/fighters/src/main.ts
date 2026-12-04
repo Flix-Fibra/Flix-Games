@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Cpu, INTRO_FRAMES, Match, MOVES, ROSTER, type Character } from './combat';
 import { paintEffects, paintShadows } from './art';
 import { Controls, KEY_CONTROLS, type Control } from './controls';
-import { createStage, preloadStage } from './stage';
+import { createStage, frameDuel, initialView, preloadStage } from './stage';
 import { paintBrasa, preloadBrasa } from './brasa';
 import { paintNilo, preloadNilo } from './nilo';
 import { selectionMarkup, updateSelection } from './selection';
@@ -21,11 +21,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div id="touch-controls" class="touch-controls" aria-label="Controles de luta">
 <div class="touch-directions"><button data-control="left" aria-label="Andar para a esquerda">←</button><button data-control="up" aria-label="Pular">↑</button><button data-control="down" aria-label="Agachar">↓</button><button data-control="right" aria-label="Andar para a direita">→</button></div>
 <div class="touch-actions"><button data-control="strike">Golpe</button><button data-control="special">Especial</button></div></div>
-<footer class="footer"><div class="controls"><kbd>WASD</kbd> ou setas · <kbd>Q / Z</kbd> ataque · <kbd>E / X</kbd> especial · Recue para defender</div><div><button id="pause-button">Pausar</button> <button id="help-button" aria-expanded="false">Comandos +</button></div></footer>
-<div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. E ou X usa 30 de energia no especial. Segure a direção oposta ao rival para recuar defendendo. No toque, use os direcionais e os dois botões. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
+<footer class="footer"><div class="controls"><kbd>WASD</kbd> ou setas · <kbd>Q / Z</kbd> ataque · <kbd>E / X</kbd> especial · Direção 2× para dash · Recue para defender</div><div><button id="pause-button">Pausar</button> <button id="help-button" aria-expanded="false">Comandos +</button></div></footer>
+<div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. E ou X usa 30 de energia no especial. Segure a direção oposta ao rival para recuar defendendo. Para saltar por cima, combine direção e pulo perto do rival. No toque, segure ← ou → e arraste o polegar para cima. Dois toques rápidos na mesma direção lateral dão um dash no teclado ou no toque. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let selected: Character = 'nilo', match = new Match(), cpu = new Cpu(), mode: 'menu' | 'play' | 'pause' | 'result' = 'menu';
+let arenaView = initialView();
 let accumulator = 0, frames = 0, measureTime = 0, fps = 0, sound: AudioContext | null = null, muted = false;
 const muteButton = document.createElement('button');
 muteButton.textContent = 'Som: ligado'; muteButton.setAttribute('aria-pressed', 'false');
@@ -47,6 +48,7 @@ function showMode(next: typeof mode) {
 }
 function start() {
   controls.useTouch(matchMedia('(pointer: coarse)').matches);
+  arenaView = initialView();
   match = new Match(selected); cpu = new Cpu(42, el<HTMLSelectElement>('difficulty').value as 'easy' | 'normal');
   showMode('play'); (document.activeElement as HTMLElement)?.blur();
   try { sound ??= new AudioContext(); void sound.resume().catch(() => {}); } catch { /* Audio optional. */ }
@@ -75,14 +77,24 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => controls.release(e.code));
 for (const button of touchButtons) {
   const control = button.dataset.control as Control;
+  const swipeStarts = new Map<number, number>();
   button.addEventListener('pointerdown', e => {
     if (mode !== 'play' || e.button !== 0) return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     controls.press(String(e.pointerId), control, match, 'touch');
+    if (control === 'left' || control === 'right') swipeStarts.set(e.pointerId, e.clientY);
     button.dataset.held = 'true';
   });
+  button.addEventListener('pointermove', e => {
+    const startY = swipeStarts.get(e.pointerId);
+    if (mode !== 'play' || startY === undefined || startY - e.clientY < 18) return;
+    swipeStarts.delete(e.pointerId);
+    controls.press('jump-' + e.pointerId, 'up', match, 'touch');
+  });
   const release = (e: PointerEvent) => {
+    swipeStarts.delete(e.pointerId);
+    controls.release('jump-' + e.pointerId);
     controls.release(String(e.pointerId));
     delete button.dataset.held;
   };
@@ -143,7 +155,7 @@ function hud() {
   if (callout !== lastCallout) { el('callout').textContent = callout; lastCallout = callout; }
 }
 class Arena extends Phaser.Scene {
-  drawStage!: (shift: number) => void;
+  drawStage!: ReturnType<typeof createStage>;
   shadows!: Phaser.GameObjects.Graphics;
   effects!: Phaser.GameObjects.Graphics;
   bodies!: Record<Character, Phaser.GameObjects.Graphics>;
@@ -171,8 +183,9 @@ class Arena extends Phaser.Scene {
         }
       }
     }
-    const shift = (match.fighters[0].x + match.fighters[1].x) / 2 - 480;
-    this.drawStage(shift);
+    if (mode === 'play') arenaView = frameDuel(arenaView, ...match.fighters, delta);
+    if (mode === 'menu') arenaView = initialView();
+    this.drawStage(arenaView);
     paintShadows(this.shadows, match);
     paintEffects(this.effects, match);
     const intro = match.phase === 'intro' ? 1 - match.phaseTime / INTRO_FRAMES : null;
@@ -191,9 +204,9 @@ class Arena extends Phaser.Scene {
 }
 const game = new Phaser.Game({ type: Phaser.CANVAS, parent: 'stage', width: 960, height: 540,
   backgroundColor: '#101d30', banner: false, audio: { noAudio: true }, scene: Arena,
-  fps: { target: 60 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } });
+  fps: { target: 60, smoothStep: false }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } });
 showMode('menu');
 if (new URLSearchParams(location.search).has('debug')) {
   Object.assign(window, { __fighters: { get match() { return match; }, get mode() { return mode; }, get fps() { return fps; },
-    get renderer() { return game.config.renderType; }, snapshot: () => JSON.parse(JSON.stringify(match)) } });
+    get camera() { return { ...arenaView }; }, get renderer() { return game.config.renderType; }, snapshot: () => JSON.parse(JSON.stringify(match)) } });
 }

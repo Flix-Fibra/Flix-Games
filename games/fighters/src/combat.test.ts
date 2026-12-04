@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Cpu, INTRO_FRAMES, Match, type Input } from './combat';
+import { ARENA, Cpu, INTRO_FRAMES, Match, type Input } from './combat';
 const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
 function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 470; return m; }
 describe('Flix Fighters combat', () => {
@@ -44,11 +44,52 @@ describe('Flix Fighters combat', () => {
   });
   it('jumps over grounded attacks, lands, and stays inside the arena', () => {
     const m = duel(); advance(m, 15, { jump: true, move: -1 }); expect(m.fighters[0].y).toBeGreaterThan(90);
-    advance(m, 60, { move: -1 }); expect(m.fighters[0].y).toBe(0); advance(m, 300, { move: -1, run: true }); expect(m.fighters[0].x).toBe(40);
+    advance(m, 60, { move: -1 }); expect(m.fighters[0].y).toBe(0); advance(m, 300, { move: -1, run: true }); expect(m.fighters[0].x).toBe(ARENA.left);
+  });
+  it('clears a standing rival with either character, in either direction, and turns on landing', () => {
+    for (const char of ['brasa', 'nilo'] as const) {
+      for (const dir of [-1, 1]) {
+        for (const spacing of [50, 90, 120, 150]) {
+          const m = new Match(char); m.phase = 'fight';
+          const [jumper, rival] = m.fighters;
+          jumper.x = 480 - dir * spacing; rival.x = 480;
+          let crossed = false;
+          for (let frame = 0; frame < 50; frame++) {
+            m.step([{ jump: frame === 0, move: frame === 0 ? dir : 0 }, {}]);
+            if (jumper.y > 0) expect(jumper.facing).toBe(dir);
+            if (!crossed && (jumper.x - rival.x) * dir > 0) {
+              expect(jumper.y).toBeGreaterThanOrEqual(rival.char === 'nilo' ? 207 : 184);
+              crossed = true;
+            }
+          }
+          expect(crossed).toBe(true); expect(rival.x).toBe(480);
+          expect(jumper.y).toBe(0); expect(jumper.facing).toBe(-dir);
+          expect(rival.facing).toBe(dir);
+        }
+      }
+    }
+  });
+  it('accepts a slightly late diagonal, keeps a neutral jump vertical, and prevents walking through a corner', () => {
+    const late = duel(), vertical = duel();
+    advance(late, 1, {jump: true}); advance(late, 3);
+    advance(late, 1, {move: 1}); advance(late, 45);
+    expect(late.fighters[0].x).toBeGreaterThan(late.fighters[1].x);
+    advance(vertical, 1, {jump: true}); advance(vertical, 15); advance(vertical, 1, {move: 1}); advance(vertical, 40);
+    expect(vertical.fighters[0].x).toBe(400);
+    const corner = duel(); corner.fighters[0].x = ARENA.right - 50; corner.fighters[1].x = ARENA.right;
+    advance(corner, 1, {jump: true, move: 1}); advance(corner, 48);
+    expect(corner.fighters.map(f => f.x)).toEqual([ARENA.right - 50, ARENA.right]);
   });
   it('separates grounded bodies at the wall', () => {
-    const m = duel(); m.fighters[0].x = 40; m.fighters[1].x = 50; m.step([{}, {}]);
-    expect(m.fighters[0].x).toBeGreaterThanOrEqual(40); expect(m.fighters[1].x - m.fighters[0].x).toBe(50);
+    const m = duel(); m.fighters[0].x = ARENA.left; m.fighters[1].x = ARENA.left + 10; m.step([{}, {}]);
+    expect(m.fighters[0].x).toBeGreaterThanOrEqual(ARENA.left); expect(m.fighters[1].x - m.fighters[0].x).toBe(50);
+  });
+  it('can interrupt a dash on hit, and a dash stops at an occupied wall', () => {
+    const m = duel(); advance(m, 1, {attack:'punch'}, {dash:-1});
+    advance(m, 5); expect(m.fighters[1].hp).toBeLessThan(100); expect(m.fighters[1].dash).toBe(0);
+    const wall = duel(); wall.fighters[0].x = ARENA.right - 78; wall.fighters[1].x = ARENA.right;
+    advance(wall, 1, {dash:1}); advance(wall, 15);
+    expect(wall.fighters.map(f=>f.x)).toEqual([ARENA.right - 50, ARENA.right]);
   });
   it('spends energy once, spawns and resolves a projectile', () => {
     const m = duel(); m.fighters[1].x = 650; m.step([{ attack: 'special' }, {}]);

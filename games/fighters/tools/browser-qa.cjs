@@ -39,6 +39,11 @@ async function run() {
   await send('Runtime.enable'); await send('Network.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug' });
+  if (process.env.QA_MOVEMENT_ONLY === '1') {
+    await wait('window.__fighters && document.querySelector("canvas")');
+    await require('./movement-qa.cjs')({send, evaluate, key, output, errors});
+    return;
+  }
   await wait('window.__fighters && document.querySelector("canvas")'); await delay(400); await shot('01-menu');
   await evaluate('document.querySelector("[data-character=brasa]").click()');
   await wait('document.querySelector("[data-poster=brasa]:not([hidden]) img")?.naturalWidth > 0');
@@ -83,10 +88,26 @@ async function run() {
     await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5800;
       __fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=60`);
   }
+  // The higher arc carries Brasa's foot over a standing opponent on ascent.
+  // Time this hit on the descent, as the player would on a jump-in.
+  async function waitForDescent() {
+    const descending = await evaluate(`new Promise(resolve => {
+      const deadline = performance.now() + 2000;
+      function frame() {
+        const p = __fighters.match.fighters[0];
+        if (p.y > 0 && p.vy < -4) resolve(true);
+        else if (performance.now() > deadline) resolve(false);
+        else requestAnimationFrame(frame);
+      }
+      frame();
+    })`);
+    assert.ok(descending, 'jump reaches its falling phase');
+  }
   await positionRivals(); await key('ArrowDown'); await delay(50); await tap('KeyZ');
   await wait("__fighters.match.impacts.some(hit=>hit.move==='low')"); await shot('08-rasteira'); await key('ArrowDown','keyUp');
   results.push('Arrow down and Z land a low attack');
-  await positionRivals(); await key('KeyD'); await key('KeyW'); await tap('KeyZ');
+  await positionRivals(); await evaluate('__fighters.match.fighters[1].x = 660');
+  await key('KeyD'); await key('KeyW'); await waitForDescent(); await tap('KeyZ');
   await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); await shot('09-aereo');
   await key('KeyD','keyUp'); await key('KeyW','keyUp'); results.push('Diagonal jump attack hits during flight');
   await positionRivals(); await tap('KeyX'); await wait("__fighters.match.impacts.some(hit=>hit.move==='special')");
@@ -122,7 +143,8 @@ async function run() {
   await touch('touchStart',[down]); await touch('touchStart',[down,strike]); await touch('touchEnd',[]);
   await wait("__fighters.match.impacts.some(hit=>hit.move==='low')"); results.push('Touch crouching attack hits');
   await positionRivals();
-  await touch('touchStart',[up]); await touch('touchStart',[up,strike]); await touch('touchEnd',[]);
+  await touch('touchStart',[up]); await waitForDescent();
+  await touch('touchStart',[up,strike]); await touch('touchEnd',[]);
   await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); results.push('Touch jumping attack hits');
   await positionRivals();
   await evaluate('__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=459;__fighters.match.fighters[1].stun=150');

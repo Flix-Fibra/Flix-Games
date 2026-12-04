@@ -104,3 +104,40 @@ it('hits low from crouch and actually damages with a diagonal jump attack', () =
     }
   }
 });
+
+it('switches the retreat key after a real jump over the opponent', () => {
+  const { match, controls, advance } = setup();
+  controls.press('KeyD', 'right', match);
+  controls.press('KeyW', 'up', match);
+  advance(1);
+  controls.release('KeyW');
+  controls.release('KeyD');
+  advance(45);
+  const [player, opponent] = match.fighters;
+  expect(player.x).toBeGreaterThan(opponent.x);
+  expect(player.facing).toBe(-1);
+  controls.press('KeyD', 'right', match);
+  advance(1);
+  expect(player.block).toBe(true);
+  controls.release('KeyD');
+  controls.press('KeyA', 'left', match);
+  advance(1);
+  expect(player.block).toBe(false);
+});
+
+it('requires two released taps of one direction within 12 ticks for a dash', () => {
+  const { match, controls, advance } = setup();
+  match.fighters[1].x = 920;
+  controls.press('KeyD', 'right', match); advance(1);
+  controls.press('ArrowRight', 'right', match); advance(1);
+  expect(match.fighters[0].dash).toBe(0);
+  controls.release('KeyD'); controls.release('ArrowRight');
+  advance(12); controls.press('KeyD', 'right', match); advance(1);
+  expect(match.fighters[0].dash).toBe(0);
+  controls.release('KeyD'); controls.press('KeyD', 'right', match); advance(1);
+  expect(match.fighters[0].dash).toBe(12);
+  const afterFirst = match.fighters[0].x;
+  advance(11);
+  expect(match.fighters[0].x - afterFirst).toBe(97);
+  expect(match.fighters[0].block).toBe(false);
+});

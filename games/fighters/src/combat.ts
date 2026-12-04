@@ -1,12 +1,16 @@
 /** Fixed 60 Hz simulation. No DOM, renderer, wall clock or global randomness. */
 export type Character = 'nilo' | 'brasa';
 export type Move = 'punch' | 'kick' | 'low' | 'air' | 'special';
-export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; attack?: Move }
+export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; dash?: number; attack?: Move }
+export const ARENA = { left: -112, right: 1072, cameraLeft: -224, cameraRight: 1184 } as const;
+const DASH_SPEED = [4, 7, 10, 12, 13, 13, 12, 10, 8, 6, 4, 2] as const;
 export const INTRO_FRAMES = 180;
 export const ROSTER = {
   nilo: { name: 'NILO', element: 'Condutor elétrico', color: 0x5ee9ff, speed: 3.4 },
   brasa: { name: 'BRASA', element: 'Pulso de fogo', color: 0xff7958, speed: 3.7 },
 };
+// 60 Hz. Both fighters clear the taller standing silhouette during the middle of the arc.
+const JUMP = { lift: 22.5, gravity: 1.15, speed: 6.6, directionWindow: 6 } as const;
 export const MOVES = {
   punch: { startup: 5, active: 3, recovery: 12, damage: 7, stun: 19, cost: 0 },
   kick: { startup: 10, active: 4, recovery: 19, damage: 12, stun: 24, cost: 0 },
@@ -26,7 +30,8 @@ function bodyHeight(f: Fighter) {
 }
 export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
-  airStrikeUsed: boolean; airVelocity: number;
+  airStrikeUsed: boolean; airVelocity: number; walkVelocity: number;
+  dash: number; dashDir: number; dashCooldown: number;
   wins: number; move: Move | null; age: number; connected: boolean; hit: boolean;
   stun: number; dodge: number; dodgeCooldown: number; crouch: boolean; block: boolean;
   walking: boolean; combo: number; comboTimer: number;
@@ -34,11 +39,30 @@ export interface Fighter {
 export interface Shot { owner: number; x: number; y: number; dir: number; life: number }
 export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean; move: Move; element: Character; dir: number }
 export function fighter(char: Character, x: number, facing: number, wins = 0): Fighter {
-  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, move: null, age: 0,
+  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, walkVelocity: 0, dash: 0, dashDir: 0, dashCooldown: 0, move: null, age: 0,
     connected: false, hit: false, stun: 0, dodge: 0, dodgeCooldown: 0, crouch: false, block: false,
     walking: false, combo: 0, comboTimer: 0 };
 }
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+// The shoulders narrow near the head. A jumper can exchange sides once the feet clear it.
+function separateBodies(a: Fighter, b: Fighter, side: number) {
+  const lower = a.y <= b.y ? a : b;
+  const overlapHeight = bodyHeight(lower) - Math.abs(a.y - b.y);
+  if (overlapHeight <= 0) return;
+  const gap = 50 * clamp(overlapHeight / 48, 0, 1);
+  if ((b.x - a.x) * side >= gap) return;
+  if ((a.y > 0) !== (b.y > 0)) {
+    const jumper = a.y > 0 ? a : b;
+    const grounded = jumper === a ? b : a;
+    const direction = jumper === a ? -side : side;
+    jumper.x = clamp(grounded.x + direction * gap, ARENA.left, ARENA.right);
+    grounded.x = clamp(jumper.x - direction * gap, ARENA.left, ARENA.right);
+  } else {
+    const middle = clamp((a.x + b.x) / 2, ARENA.left + gap / 2, ARENA.right - gap / 2);
+    a.x = middle - side * gap / 2;
+    b.x = middle + side * gap / 2;
+  }
+}
 export class Match {
   fighters: [Fighter, Fighter]; shots: Shot[] = []; impacts: Impact[] = [];
   phase: 'intro' | 'fight' | 'roundEnd' | 'matchEnd' = 'intro';
@@ -65,13 +89,13 @@ export class Match {
       return;
     }
     this.timer--;
-    this.fighters.forEach((f, i) => this.updateFighter(f, this.fighters[1 - i]!, inputs[i]!, i));
     const [a, b] = this.fighters;
-    // Body separation applies on the ground, including walls; jumps can cross sides.
-    if (Math.abs(a.y - b.y) < 85 && Math.abs(a.x - b.x) < 50) {
-      const dir = a.x <= b.x ? 1 : -1;
-      const mid = clamp((a.x + b.x) / 2, 65, 895);
-      a.x = mid - dir * 25; b.x = mid + dir * 25;
+    const previousSide = Math.sign(b.x - a.x) || a.facing;
+    this.fighters.forEach((f, i) => this.updateFighter(f, this.fighters[1 - i]!, inputs[i]!, i));
+    separateBodies(a, b, previousSide);
+    // Resolve the landing orientation after both fighters and their pushboxes have moved.
+    for (const [f, enemy] of [[a, b], [b, a]] as const) {
+      if (f.y === 0 && !f.move && !f.stun && !f.dodge && !f.dash) f.facing = enemy.x >= f.x ? 1 : -1;
     }
     // Snapshot active attacks before applying hits, allowing simultaneous trades.
     const strikes = this.fighters.map((f, i) => ({ f, i, move: f.move, active: f.move && !f.hit &&
@@ -99,7 +123,7 @@ export class Match {
         this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, shot.y); shot.life = 0;
       }
     }
-    this.shots = this.shots.filter(s => s.life > 0 && s.x > -30 && s.x < 990);
+    this.shots = this.shots.filter(s => s.life > 0 && s.x > ARENA.left - 90 && s.x < ARENA.right + 90);
     if (a.hp <= 0 || b.hp <= 0 || this.timer <= 0) {
       this.winner = a.hp === b.hp ? null : a.hp > b.hp ? 0 : 1;
       if (this.winner !== null) this.fighters[this.winner]!.wins++;
@@ -110,10 +134,16 @@ export class Match {
     f.walking = false; f.energy = Math.min(100, f.energy + 0.025);
     if (f.comboTimer > 0) f.comboTimer--; else f.combo = 0;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
+    if (f.dashCooldown > 0) f.dashCooldown--;
+    if (f.dash > 0) f.dash--;
+    const direction = clamp(input.move ?? 0, -1, 1);
     if (f.y > 0 || f.vy > 0) {
+      if (!f.stun && f.airVelocity === 0 && f.vy >= JUMP.lift - (JUMP.directionWindow - 1) * JUMP.gravity) {
+        f.airVelocity = direction * JUMP.speed;
+      }
       f.y = Math.max(0, f.y + f.vy);
-      f.vy -= 0.55;
-      f.x = clamp(f.x + f.airVelocity, 40, 920);
+      f.vy -= JUMP.gravity;
+      f.x = clamp(f.x + f.airVelocity, ARENA.left, ARENA.right);
       if (f.y === 0) {
         f.vy = 0;
         f.airVelocity = 0;
@@ -122,13 +152,27 @@ export class Match {
       }
     }
     if (f.stun > 0) { f.stun--; return; }
-    if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, 40, 920); return; }
-    if (!f.move) f.facing = enemy.x >= f.x ? 1 : -1;
-    const direction = clamp(input.move ?? 0, -1, 1);
+    if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, ARENA.left, ARENA.right); return; }
+    if (!f.dash && !f.move && f.y === 0) f.facing = enemy.x >= f.x ? 1 : -1;
+    if (input.dash && !f.dashCooldown && !f.move && !f.y && !input.jump && !input.attack && !input.crouch) {
+      f.dash = DASH_SPEED.length;
+      f.dashDir = Math.sign(input.dash);
+      f.dashCooldown = DASH_SPEED.length + 9;
+      f.walkVelocity = 0;
+      f.block = false;
+      f.crouch = false;
+    }
+    if (f.dash) {
+      const retreatScale = f.dashDir === f.facing ? 1 : .82;
+      const speed = DASH_SPEED[DASH_SPEED.length - f.dash]!;
+      f.x = clamp(f.x + f.dashDir * speed * retreatScale, ARENA.left, ARENA.right);
+      return;
+    }
     if (input.jump && f.y === 0 && !f.move && !input.block) {
-      f.vy = 11.5;
+      f.vy = JUMP.lift;
+      f.walkVelocity = 0;
       f.y = 0.1;
-      f.airVelocity = direction * ROSTER[f.char].speed;
+      f.airVelocity = direction * JUMP.speed;
       f.crouch = false;
     }
     let requested = input.attack;
@@ -149,6 +193,7 @@ export class Match {
     }
     if ((!f.move || cancel) && requested && f.energy >= MOVES[requested].cost && !input.block) {
       if (requested === 'air') f.airStrikeUsed = true;
+      f.walkVelocity = 0;
       f.move = requested; f.age = 0; f.hit = false; f.connected = false;
       f.energy -= MOVES[requested].cost; f.block = false; f.crouch = requested === 'low';
       return;
@@ -156,12 +201,18 @@ export class Match {
     if (f.move) return;
     f.crouch = !!input.crouch && f.y === 0; f.block = !!input.block && f.y === 0;
     if (input.dodge && f.y === 0 && f.dodgeCooldown === 0) {
+      f.walkVelocity = 0;
       f.dodge = 20; f.dodgeCooldown = 65; f.block = false; return;
     }
+    if (f.crouch) f.walkVelocity = 0;
     if (!f.crouch && f.y === 0) {
       const speed = f.block ? 0.58 : input.run ? 1.65 : 1;
-      f.x = clamp(f.x + direction * ROSTER[f.char].speed * speed, 40, 920);
-      f.walking = direction !== 0;
+      const desired = direction * ROSTER[f.char].speed * speed;
+      const acceleration = direction ? 1.35 : 1.9;
+      f.walkVelocity += clamp(desired - f.walkVelocity, -acceleration, acceleration);
+      const nextX = clamp(f.x + f.walkVelocity, ARENA.left, ARENA.right);
+      f.walking = Math.abs(nextX - f.x) > 0.01;
+      f.x = nextX;
     }
   }
   private damage(owner: number, move: Move, target: Fighter, sourceX: number, height: number) {
@@ -171,9 +222,11 @@ export class Match {
     const impactX = target.x - Math.sign(target.x - sourceX) * BODY_HALF_WIDTH;
     const amount = MOVES[move].damage + (attacker.char === 'brasa' && move !== 'special' ? 1 : 0);
     target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
+    target.walkVelocity = 0;
+    target.dash = 0;
     target.block = blocked;
     target.stun = blocked ? 10 : MOVES[move].stun; target.move = null;
-    target.x = clamp(target.x + Math.sign(target.x - sourceX) * (blocked ? 8 : 14), 40, 920);
+    target.x = clamp(target.x + Math.sign(target.x - sourceX) * (blocked ? 8 : 14), ARENA.left, ARENA.right);
     attacker.connected = !blocked; attacker.energy = Math.min(100, attacker.energy + (blocked ? 2 : 7));
     if (!blocked) { attacker.combo++; attacker.comboTimer = 60; }
     this.freeze = blocked ? 3 : 5;

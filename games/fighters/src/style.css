@@ -43,6 +43,7 @@ button:disabled { opacity: .55; cursor: default; }
 .edition, .arena-label, .eyebrow, .clock small, .fighter-name small, .metrics { font-family: "Courier New", monospace; }
 .edition { color: #d8c3a4; font-size: 10px; letter-spacing: .14em; }
 .arena {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -431,4 +432,17 @@ a { color: #ffe2a8; }
 }
 @media (any-pointer: coarse) and (orientation: landscape) and (max-height: 620px) {
   .arena { width: min(100%, calc((100svh - 132px) * 16 / 9)); }
+}
+
+/* Landscape phones may have a wide viewport but a narrow, height-constrained arena. */
+@container (max-width: 600px) {
+  .hud { padding: 4px 9px; gap: 9px; grid-template-columns: 1fr 39px 1fr; }
+  .fighter-name { font-size: 15px; margin-bottom: 2px; }
+  .fighter-name small { font-size: 7px; }
+  .health { height: 8px; border-width: 1px; }
+  .meter { height: 3px; margin-top: 3px; }
+  .rounds { font-size: 10px; margin-top: 1px; }
+  .clock { padding: 1px 2px 4px; line-height: .9; }
+  .clock small { font-size: 7px; }
+  .clock strong { font-size: 22px; }
 }

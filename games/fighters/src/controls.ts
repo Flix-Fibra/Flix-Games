@@ -9,12 +9,22 @@ export class Controls {
   private requests: Request[] = [];
   private jumpFrames = 0;
   private touch = false;
+  private lastTap: { direction: number; tick: number } | null = null;
+  private dash = 0;
 
   press(source: string, control: Control, match: Match, device: 'keyboard' | 'touch' = 'keyboard') {
     if (this.held.has(source)) return;
     this.touch = device === 'touch';
+    const duplicateDirection = [...this.held.values()].includes(control);
     this.held.set(source, control);
     if (match.phase !== 'fight') return;
+    if (!duplicateDirection && (control === 'left' || control === 'right')) {
+      const direction = control === 'right' ? 1 : -1;
+      if (this.lastTap?.direction === direction && match.tick - this.lastTap.tick <= 12) {
+        this.dash = direction;
+        this.lastTap = null;
+      } else this.lastTap = { direction, tick: match.tick };
+    }
     if (control === 'up') this.jumpFrames = 8;
     if (control !== 'strike' && control !== 'special') return;
 
@@ -37,7 +47,7 @@ export class Controls {
   }
 
   release(source: string) { this.held.delete(source); }
-  clear() { this.held.clear(); this.requests = []; this.jumpFrames = 0; }
+  clear() { this.held.clear(); this.requests = []; this.jumpFrames = 0; this.lastTap = null; this.dash = 0; }
 
   useTouch(enabled: boolean) { this.touch = enabled; }
 
@@ -49,18 +59,21 @@ export class Controls {
     if (match.phase !== 'fight') {
       this.requests = [];
       this.jumpFrames = 0;
+      this.dash = 0; this.lastTap = null;
       return {};
     }
-    const jump = this.jumpFrames > 0 && !match.freeze && !player.stun && !player.move && player.y === 0;
+    const jump = this.jumpFrames > 0 && !match.freeze && !player.stun && !player.dash && !player.move && player.y === 0;
     if (jump) this.jumpFrames = 0;
     else if (this.jumpFrames && !match.freeze) this.jumpFrames--;
 
-    const base = { move, crouch, jump };
+    const dash = this.dash;
+    if (!match.freeze) this.dash = 0;
+    const base = { move, crouch, jump, dash };
     const next = this.requests[0];
     if (next && !match.freeze) {
       next.frames--;
       const cancel = !!next.follows && player.move === next.follows && player.connected;
-      if (!player.stun && ((!player.move && !next.follows) || cancel)) {
+      if (!player.dash && !player.stun && ((!player.move && !next.follows) || cancel)) {
         this.requests.shift();
         return { ...base, attack: next.move };
       }

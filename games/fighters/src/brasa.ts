@@ -3,12 +3,18 @@ import { INTRO_FRAMES, MOVES, type Fighter } from './combat';
 
 const BASE = 'brasa-cels';
 const MOTION = 'brasa-motion';
+const FOOTWORK = 'brasa-footwork';
 const BASE_COUNT = 18;
 const FRAME_WIDTH = 450;
 const FRAME_HEIGHT = 384;
 const FLOOR = 366;
 const HIP_AXIS = 210;
 const SCALE = 0.56;
+const GAIT_DISTANCE = 72;
+const GAIT_FRAMES = 32;
+const GAIT_SCALE = SCALE / .70;
+const GAIT_ORIGIN_X = (HIP_AXIS - 74) * .70 / 219;
+const GAIT_ORIGIN_Y = (FLOOR - 28) * .70 / 238;
 
 const pose = {
   ready: 0, walk: 1, guard: 2, punch: 3, kick: 4, hurt: 5,
@@ -21,17 +27,29 @@ const pose = {
   walkReach: 42, walkDown: 43, walkPass: 44, walkUp: 45,
 } as const;
 
-const walkCycle = [pose.walkReach, pose.walkDown, pose.walkPass, pose.walkUp];
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
 
-type Actor = { sprite: Phaser.GameObjects.Image; previousX: number; stride: number; lastTick: number };
+type Actor = {
+  sprite: Phaser.GameObjects.Image;
+  shoulders: Phaser.GameObjects.Image;
+  guard: Phaser.GameObjects.Image;
+  previousX: number;
+  lastTick: number;
+  stride: number;
+  walkingPose: boolean;
+  lift: number;
+  guardBlend: number;
+  airborne: boolean;
+  landing: number;
+};
 const actors = new WeakMap<Phaser.GameObjects.Graphics, Actor>();
 
 export function preloadBrasa(scene: Phaser.Scene) {
   const art = import.meta.env.BASE_URL + 'art/brasa/';
   scene.load.spritesheet(BASE, art + 'poses.webp', { frameWidth: FRAME_WIDTH, frameHeight: FRAME_HEIGHT });
   scene.load.atlas(MOTION, art + 'motion.webp', art + 'motion.json');
+  scene.load.atlas(FOOTWORK, art + 'footwork.webp', art + 'footwork.json');
 }
 
 function actorFor(graphics: Phaser.GameObjects.Graphics, x: number): Actor {
@@ -39,9 +57,13 @@ function actorFor(graphics: Phaser.GameObjects.Graphics, x: number): Actor {
   if (!actor) {
     const sprite = graphics.scene.add.image(0, 0, BASE, pose.ready).setDepth(5);
     sprite.setOrigin(HIP_AXIS / FRAME_WIDTH, FLOOR / FRAME_HEIGHT);
-    actor = { sprite, previousX: x, stride: 0, lastTick: -1 };
+    const gaitLayer = (frame: string) => graphics.scene.add.image(0, 0, FOOTWORK, frame)
+      .setOrigin(GAIT_ORIGIN_X, GAIT_ORIGIN_Y).setDepth(5).setVisible(false);
+    const shoulders = gaitLayer('open-0'), guard = gaitLayer('guard-0');
+    actor = { sprite, shoulders, guard, previousX: x, stride: 0, lastTick: -1,
+      walkingPose: false, lift: 0, guardBlend: 0, airborne: false, landing: 0 };
     actors.set(graphics, actor);
-    graphics.once('destroy', () => sprite.destroy());
+    graphics.once('destroy', () => { sprite.destroy(); shoulders.destroy(); guard.destroy(); });
   }
   return actor;
 }
@@ -107,14 +129,22 @@ function attackFrame(f: Fighter): number {
   }
 }
 
-function bodyFrame(f: Fighter, stride: number, intro: number | null) {
+function bodyFrame(f: Fighter, intro: number | null) {
   if (intro !== null) return introFrame(intro);
   if (f.stun > 0) return f.block ? pose.guard : pose.hurt;
   if (f.move) return attackFrame(f);
+  if (f.dash > 0) {
+    if (f.dashDir === f.facing) return f.dash > 9 ? pose.runStart : f.dash > 3 ? pose.runStart + 5 : pose.brake;
+    return f.dash > 9 ? pose.lowGuard : f.dash > 3 ? pose.walkUp : pose.guard;
+  }
   if (f.dodge > 0) return pose.slide;
-  if (f.y > 0) return f.vy > 2 ? pose.airRise : pose.airFold;
+  if (f.y > 0 || f.vy > 0) {
+    if (f.y < 1) return pose.squat;
+    if (f.vy > 6) return pose.airRise;
+    if (f.vy > -7) return pose.airChamber;
+    return f.vy < -16 ? pose.airRise : pose.airFold;
+  }
   if (f.crouch) return f.block ? pose.lowGuard : pose.squat;
-  if (f.walking) return walkCycle[Math.floor(stride) % walkCycle.length]!;
   return f.block ? pose.guard : pose.ready;
 }
 
@@ -164,17 +194,55 @@ function effects(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro
 
 export function paintBrasa(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro: number | null) {
   const actor = actorFor(g, f.x);
-  // Distance, not wall time, determines which foot is planted. Backsteps reverse that cycle.
-  if (f.walking && intro === null && actor.lastTick !== tick) {
-    const delta = Math.max(-10, Math.min(10, f.x - actor.previousX)) * f.facing;
-    actor.stride = (actor.stride + delta / 11 + 4) % 4;
+  const grounded = intro === null && f.y === 0 && !f.vy && !f.stun && !f.move && !f.crouch && !f.dodge && !f.dash;
+  if (actor.lastTick !== tick) {
+    const elapsed = Math.max(1, Math.min(6, tick - actor.lastTick));
+    const landed = actor.airborne && f.y === 0 && !f.vy && intro === null;
+    actor.landing = landed ? 6 : Math.max(0, actor.landing - elapsed);
+    actor.airborne = intro === null && (f.y > 0 || f.vy > 0);
+    if (grounded && f.walking) {
+      const travel = Math.max(-12 * elapsed, Math.min(12 * elapsed, f.x - actor.previousX)) * f.facing;
+      actor.stride = (actor.stride + travel + GAIT_DISTANCE) % GAIT_DISTANCE;
+      actor.walkingPose = true;
+    } else if (!grounded && !f.dash) {
+      actor.walkingPose = false;
+      actor.stride = 0;
+    }
+    const liftTarget = f.walking ? 1 : 0;
+    actor.lift += Math.sign(liftTarget - actor.lift) * Math.min(Math.abs(liftTarget - actor.lift), elapsed * .21);
+    const guardTarget = f.block ? 1 : 0;
+    actor.guardBlend += Math.sign(guardTarget - actor.guardBlend) * Math.min(Math.abs(guardTarget - actor.guardBlend), elapsed * .3);
   }
   actor.previousX = f.x;
   actor.lastTick = tick;
 
-  const frame = bodyFrame(f, actor.stride, intro);
-  const motion = frame >= BASE_COUNT;
   const sprite = actor.sprite;
+  if (grounded && actor.walkingPose) {
+    const sample = actor.stride * GAIT_FRAMES / GAIT_DISTANCE;
+    const nearest = Math.round(sample), cell = nearest % GAIT_FRAMES;
+    // Correct sub-cel movement as well: the supporting sole stays at its world X.
+    const residual = (nearest - sample) * GAIT_DISTANCE / GAIT_FRAMES;
+    const x = g.x + residual * f.facing;
+    const feet = 'feet-' + Math.round(actor.lift * 2) + '-' + cell;
+    if (sprite.texture.key !== FOOTWORK || sprite.frame.name !== feet) {
+      sprite.setTexture(FOOTWORK, feet).setOrigin(GAIT_ORIGIN_X, GAIT_ORIGIN_Y);
+    }
+    sprite.setPosition(x, g.y).setScale(GAIT_SCALE * f.facing, GAIT_SCALE).setAngle(0).setAlpha(1);
+    const upper = (layer: Phaser.GameObjects.Image, frame: string, alpha: number) => {
+      layer.setVisible(alpha > 0);
+      if (alpha <= 0) return;
+      if (layer.frame.name !== frame) layer.setFrame(frame).setOrigin(GAIT_ORIGIN_X, GAIT_ORIGIN_Y);
+      layer.setPosition(x, g.y).setScale(GAIT_SCALE * f.facing, GAIT_SCALE).setAlpha(alpha);
+    };
+    upper(actor.shoulders, 'open-' + cell, 1 - actor.guardBlend);
+    upper(actor.guard, 'guard-' + cell, actor.guardBlend);
+    g.clear();
+    return;
+  }
+  actor.shoulders.setVisible(false);
+  actor.guard.setVisible(false);
+  const frame = bodyFrame(f, intro);
+  const motion = frame >= BASE_COUNT;
   const key = motion ? MOTION : BASE;
   const cel = motion ? String(frame - BASE_COUNT) : frame;
   if (sprite.texture.key !== key || sprite.frame.name !== cel) {
@@ -203,8 +271,19 @@ export function paintBrasa(g: Phaser.GameObjects.Graphics, f: Fighter, tick: num
     const weight = attack * recovery;
     dx = (f.move === 'air' ? 3 : 6) * weight;
     sx += weight * .013;
-  } else if (f.walking && f.y <= 0) {
-    dy = -Math.abs(Math.sin(actor.stride * Math.PI / 2)) * 2;
+  } else if (f.dash > 0) {
+    const travel = Math.sin((12 - f.dash) / 11 * Math.PI);
+    const forward = f.dashDir === f.facing;
+    angle = (forward ? 9 : -8) * travel;
+    dy -= (forward ? 3 : 8) * travel;
+    sy -= (f.dash < 4 ? .045 : .015) * travel;
+  } else if (f.y > 0 || f.vy > 0) {
+    angle = 3.2 * Math.max(-1, Math.min(1, f.vy / 19));
+    sy += .025 * Math.min(1, Math.abs(f.vy) / 21);
+  } else if (actor.landing && !f.stun && !f.dodge) {
+    const weight = smooth(actor.landing / 6);
+    sy -= .092 * weight;
+    sx += .034 * weight;
   } else if (!f.stun && !f.dodge) {
     const breath = Math.sin(tick / 10.5);
     sy += breath * .008;

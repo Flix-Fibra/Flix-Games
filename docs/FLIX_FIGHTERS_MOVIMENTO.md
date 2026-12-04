@@ -26,3 +26,18 @@ Os três recursos foram pesquisados. O jogo usa os desenhos produzidos para Bras
 2. **Ataque.** Exercitar abaixo, acima e fora do alcance do rival. Conferir que o efeito nasce na região atingida, só uma vez por golpe. O especial deve sair da palma nos dois lados da arena.
 3. **Controle.** Testar na mesma partida as duas famílias de teclas, o ataque durante salto diagonal e a defesa após cruzar o rival. Um toque rápido entre dois passos da simulação tem que sobreviver até a leitura de entrada.
 4. **Desempenho.** Medir mediana e P95 entre quadros com o desenho completo. Uma média próxima de 60 FPS pode esconder um intervalo de 33 ms durante a entrada. Validar também no computador mais fraco disponível e em celular físico.
+
+## Revisão 0.4 · passada e salto por cima
+
+A distância entre os pés e o chão expôs um problema na 0.3. O pé do saltador atingia 126,1 px acima do piso. Os corpos em guarda mediam aproximadamente 184 px e 207 px. A regra liberava a passagem a partir de apenas 85 px de separação vertical. Era possível cruzar pelo tronco e também bater no corpo durante a descida e voltar ao lado de partida.
+
+| Referência observada | Comparação com o Fighters |
+|---|---|
+| O guia de Ryu em *Street Fighter X Tekken* apresenta 4 quadros de preparação e indica 35 quadros no campo de duração tanto para o salto vertical quanto para o diagonal. O guia também ilustra o uso do salto para trocar o lado de ataque. [Tabela e exemplos da Capcom](https://static.capcom.com/streetfighter/downloads/04P_sf_Ryu.pdf#page=2) | Medimos 43 passos com os pés fora do chão na 0.3. Na 0.4 são 41 a 60 Hz, com ápice de 231,6 px. O salto responde de imediato. A semelhança buscada foi cruzar com um arco curto e legível. Os campos de tempo dos dois jogos têm convenções diferentes. |
+| Em *Guilty Gear Xrd*, a equipe posa quadros-chave individualmente e descreve a decisão de desativar a interpolação automática entre eles. [Apresentação da Arc System Works, p. 27](https://media.gdcvault.com/gdc2015/presentations/Motomura_Junya_GuiltyGearXrd.pdf#page=27) | Na 0.3, quatro poses da Brasa completavam um ciclo em apenas 44 px. A troca de desenho também alterava a posição do tronco e dos pés. A revisão priorizou manter o pé de apoio no mesmo ponto da arena e deslocar o quadril por cima dele. |
+
+O manual de *Ultra Street Fighter IV* descreve dois toques para a frente ou para trás como comando de dash. No Fighters, a janela escolhida para os dois toques é de 12 passos, ou 0,20 s. O avanço de 101 px e o recuo de 82,82 px são parâmetros próprios. A câmera responde à distância entre os lutadores e à aproximação da parede, conforme a referência de enquadramento pedida para a arena. [Manual da Capcom, p. 4](https://static.capcom.com/manuals/usfiv/USFIV_360_DMNL_EN.pdf#page=4)
+
+Para repetir a medida, colocar os lutadores em solo plano, dar um único comando de salto diagonal e contar os passos até voltar ao chão. Com 120 px entre os centros e adversário parado, na 0.3 a Brasa cruzava a 89 px de altura e o Nilo pousava do mesmo lado. Na 0.4 ambos passam a cerca de 231 px. O teste de regressão repete o caso com os dois lutadores à esquerda e à direita, a distâncias iniciais de 50, 90, 120 e 150 px, verifica a altura na troca de lado e a orientação depois do pouso. Contra uma CPU que se movimenta, a distância inicial e a reação do adversário mudam o ponto de encontro.
+
+Os recursos de animação de terceiros pesquisados na 0.3 seguem como opções para elencos futuros. Para esta revisão trabalhamos com a arte própria aprovada e a versão anterior do jogo como controle para a comparação visual.

@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "characters": {
     "nilo": {
       "art": "public/art/nilo/",
@@ -10,8 +10,10 @@
         "public/art/nilo/poses.webp",
         "public/art/nilo/motion.webp",
         "public/art/nilo/technique.webp",
-        "public/art/nilo/stance.webp"
-      ]
+        "public/art/nilo/stance.webp",
+        "public/art/nilo/footwork.webp"
+      ],
+      "footworkSource": "tools/bake-nilo-footwork.py"
     },
     "brasa": {
       "art": "public/art/brasa/",
@@ -21,8 +23,11 @@
       "sheets": [
         "public/art/brasa/poses.webp",
         "public/art/brasa/motion.webp",
-        "public/art/brasa/motion.json"
-      ]
+        "public/art/brasa/motion.json",
+        "public/art/brasa/footwork.webp",
+        "public/art/brasa/footwork.json"
+      ],
+      "footworkSource": "tools/bake-brasa-footwork.cjs"
     }
   },
   "environment": {
