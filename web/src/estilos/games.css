@@ -149,15 +149,7 @@ main{position:relative;z-index:2;max-width:1550px;margin:0 auto;padding:4px 16px
 .gx-corpo-inteiro .pf-previa,.gx-corpo-inteiro .pf-foto{filter:drop-shadow(0 12px 24px rgba(0,0,0,.35))}
 :root:not([data-theme=dark]) .gx-ficha-3x4{background:#F2F2F7}
 :root:not([data-theme=dark]) .gx-corpo-inteiro{background:#F7F7FA}
-.gx-faixas.gx-favoritos{grid-template-columns:minmax(0,1fr)} /* um quadro só: ocupa a linha inteira */
-/* Favoritos do Início: capas menores que na aba Jogos (largura fixa, sem esticar) e botões mais compactos */
-.gx-favoritos .gx-grade-jogos{grid-template-columns:repeat(auto-fill,minmax(140px,168px));gap:var(--s3)}
-.gx-favoritos .gx-cartao-capa{border-radius:18px}
-.gx-favoritos .gx-cartao-info strong{font-size:14px}
-.gx-favoritos .gx-cartao-info small{font-size:12px}
-.gx-favoritos .gx-cartao-botoes{gap:6px}
-.gx-favoritos .gx-cartao-jogar,.gx-favoritos .gx-cartao-ver{min-height:30px;padding:0 11px;font-size:13px}
-.gx-favoritos .gx-cartao-fav{width:30px;height:30px}
+/* Favoritos do Início: mesma pesquisa, filtros e cartões da aba Jogos (FiltroJogos.tsx), sem regra própria */
 .gx-tile-nome{position:absolute;left:2px;top:calc(100% + 9px);white-space:nowrap;font-size:13px;font-weight:600;color:var(--ink);opacity:0;transition:opacity .3s}
 .gx-tile.ativo .gx-tile-nome{opacity:1}
 .gx-tile-fav{position:absolute;top:7px;right:7px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.45);color:#FF6961}
@@ -803,6 +795,19 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
   transition:opacity .2s,color .2s,background-color .2s}
 .gx-detalhe-seta svg{width:22px;height:22px;fill:none;stroke-width:1.6} /* fill:none: a regra geral de svg pinta por dentro */
 .gx-detalhe-topo.com-setas{padding-inline:22px} /* no celular, a capa e o texto não encostam nas setas */
+/* Deslizar o dedo no topo troca de jogo: o navegador fica só com a rolagem vertical e o zoom de pinça; a capa e o
+   texto acompanham o dedo (--arrasto, do DetalheJogo) e o jogo novo entra pelo lado de onde veio */
+.gx-detalhe-topo.com-setas{touch-action:pan-y pinch-zoom}
+.gx-detalhe-topo>.gx-detalhe-capa,.gx-detalhe-topo>.gx-detalhe-info{translate:var(--arrasto,0px) 0;opacity:var(--arrasto-op,1);
+  transition:transform .3s var(--ease),box-shadow .3s ease,translate .22s var(--ease),opacity .22s ease}
+.gx-detalhe-topo.arrastando>.gx-detalhe-capa,.gx-detalhe-topo.arrastando>.gx-detalhe-info{transition:none}
+.gx-detalhe-topo.entra-dir>.gx-detalhe-capa,.gx-detalhe-topo.entra-dir>.gx-detalhe-info{animation:gx-entra-dir .26s var(--ease)}
+.gx-detalhe-topo.entra-esq>.gx-detalhe-capa,.gx-detalhe-topo.entra-esq>.gx-detalhe-info{animation:gx-entra-esq .26s var(--ease)}
+@keyframes gx-entra-dir{from{translate:32px 0;opacity:0}}
+@keyframes gx-entra-esq{from{translate:-32px 0;opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .gx-detalhe-topo>.gx-detalhe-capa,.gx-detalhe-topo>.gx-detalhe-info{translate:none;opacity:1;animation:none!important}
+}
 .gx-detalhe-seta.anterior{left:calc(-1 * var(--pad, 16px) + 2px)}
 .gx-detalhe-seta.proximo{right:calc(-1 * var(--pad, 16px) + 2px)}
 .gx-detalhe-seta:focus-visible{opacity:1;color:var(--ink)}

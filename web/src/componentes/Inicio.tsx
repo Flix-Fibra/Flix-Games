@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { formatarPontos, regraDoRanking } from '../dados/formatar';
 import { nomeCompleto } from '../dados/apelido';
 import { NOVIDADES, dataDaNovidade } from '../dados/novidades';
@@ -7,7 +7,7 @@ import type { Jogo, LinhaRanking, Perfil, ResumoAvaliacao } from '../dados/tipos
 import { useAviso } from './Aviso';
 import { Barras, CapaJogo, Coracao, Megafone, Mini, Pessoa, Play, Trofeu } from './Icones';
 import { BotaoFavoritar } from './BotaoFavoritar';
-import { CartaoJogo } from './CartaoJogo';
+import { JogosFiltrados, useFiltroJogos, type EstadoFiltro } from './FiltroJogos';
 import { usePlataformaCongelada } from './Congelada';
 import { DetalheJogo } from './DetalheJogo';
 import { Linha, SemRanking, useRanking } from './ListaRanking';
@@ -58,6 +58,16 @@ export function Inicio({ jogos, perfil, onFavoritar, onVerRanking, onJogar, onCr
   const primeiroJogo = itens.findIndex((it) => it.tipo === 'jogo' || it.tipo === 'explorar');
   const [sel, setSel] = useState(0);
   const [aberto, setAberto] = useState<Jogo | null>(null); // "Ver" nos Favoritos: página do jogo, como na aba Jogos
+  // Por onde as setas da página do jogo passam: os favoritos que estavam na tela ao abrir, ou todos os jogos (null).
+  // Fica a foto do momento: desfavoritar o jogo aberto não some com as setas.
+  const [listaAberta, setListaAberta] = useState<Jogo[] | null>(null);
+  // Favoritos com pesquisa e filtros, como a aba Jogos. O estado mora aqui: voltar da página do jogo mantém a pesquisa.
+  const favoritos = useMemo(() => perfil.favoritos.flatMap((id) => { const j = doHub.get(id); return j ? [j] : []; }),
+    [jogos, perfil.favoritos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtroFavoritos = useFiltroJogos(favoritos, perfil, {
+    comFavoritos: false,
+    semJogos: 'Nenhum favorito ainda. Na aba Jogos, toque no coração abaixo de um jogo para guardá-lo aqui.',
+  });
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const atual = itens[Math.min(sel, itens.length - 1)]!;
   const jogo = atual.tipo === 'jogo' ? atual.jogo : null;
@@ -67,7 +77,7 @@ export function Inicio({ jogos, perfil, onFavoritar, onVerRanking, onJogar, onCr
   const jogar = useCallback(() => {
     if (atual.tipo === 'explorar') { onExplorar(); return; }
     if (atual.tipo === 'novidades' || atual.tipo === 'favoritos') {
-      document.querySelector('.gx-faixas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.querySelector('.gx-faixas, .gx-favoritos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     if (!jogo) { onCriarPersonagem(); return; }
@@ -134,12 +144,12 @@ export function Inicio({ jogos, perfil, onFavoritar, onVerRanking, onJogar, onCr
   // recentes, abre a página do jogo
   const irParaJogo = (j: Jogo) => {
     const i = indiceDo(j);
-    if (i >= 0) { selecionar(i); window.scrollTo({ top: 0, behavior: 'smooth' }); } else setAberto(j);
+    if (i >= 0) { selecionar(i); window.scrollTo({ top: 0, behavior: 'smooth' }); } else { setListaAberta(null); setAberto(j); }
   };
 
   if (aberto) {
     return <DetalheJogo jogo={aberto} perfil={perfil} onJogar={jogarEste} onFavoritar={onFavoritar} onVoltar={() => setAberto(null)} onAvaliado={onAvaliado}
-      lista={jogos} onTrocar={setAberto} />;
+      lista={listaAberta ?? jogos} onTrocar={setAberto} />;
   }
 
   return (
@@ -211,7 +221,8 @@ export function Inicio({ jogos, perfil, onFavoritar, onVerRanking, onJogar, onCr
       </div>
 
       {atual.tipo === 'favoritos'
-        ? <HeroFavoritos jogos={jogos} perfil={perfil} onJogar={jogarEste} onVer={setAberto} onFavoritar={onFavoritar} />
+        ? <HeroFavoritos estado={filtroFavoritos} perfil={perfil} onJogar={jogarEste} onFavoritar={onFavoritar}
+            onVer={(j) => { setListaAberta(filtroFavoritos.lista); setAberto(j); }} />
         : atual.tipo === 'novidades'
         ? <HeroNovidades jogos={jogos} perfil={perfil} lideres={lideres} onVerRanking={onVerRanking} onSelecionar={irParaJogo} />
         : atual.tipo === 'explorar'
@@ -436,16 +447,14 @@ function HeroExplorar({ onExplorar }: { onExplorar: () => void }) {
   );
 }
 
-/** Destaque dos Favoritos: os jogos marcados com o coração, com o mesmo cartão da aba Jogos (Jogar, Ver e Remover). */
-function HeroFavoritos({ jogos, perfil, onJogar, onVer, onFavoritar }: {
-  jogos: Jogo[];
+/** Destaque dos Favoritos: os jogos marcados com o coração, com a pesquisa, os filtros e os cartões da aba Jogos (lixeira no lugar do coração). */
+function HeroFavoritos({ estado, perfil, onJogar, onVer, onFavoritar }: {
+  estado: EstadoFiltro;
   perfil: Perfil;
   onJogar: (jogo: Jogo) => void;
   onVer: (jogo: Jogo) => void;
   onFavoritar: (jogo: Jogo) => Promise<void>;
 }) {
-  const doCatalogo = new Map(jogos.map((j) => [j.id, j]));
-  const favoritos = perfil.favoritos.flatMap((id) => { const j = doCatalogo.get(id); return j ? [j] : []; });
   return (
     <>
       <div className="gx-hero" aria-live="polite">
@@ -453,19 +462,8 @@ function HeroFavoritos({ jogos, perfil, onJogar, onVer, onFavoritar }: {
         <h1 className="gx-hero-titulo">Favoritos</h1>
         <p className="gx-hero-desc">Os jogos que você marcou com o coração, sempre à mão.</p>
       </div>
-      <div className="gx-faixas gx-favoritos">
-        <section className="card">
-          <h2 className="card-titulo">Seus favoritos</h2>
-          {favoritos.length ? (
-            <ul className="gx-grade-jogos">
-              {favoritos.map((j) => (
-                <CartaoJogo key={j.id} jogo={j} favorito onJogar={onJogar} onVer={onVer} onFavoritar={onFavoritar} favoritoComo="remover" />
-              ))}
-            </ul>
-          ) : (
-            <p className="perfil-dica">Nenhum favorito ainda. Na aba Jogos, toque no coração abaixo de um jogo para guardá-lo aqui.</p>
-          )}
-        </section>
+      <div className="gx-favoritos">
+        <JogosFiltrados estado={estado} perfil={perfil} onJogar={onJogar} onVer={onVer} onFavoritar={onFavoritar} favoritoComo="remover" />
       </div>
     </>
   );

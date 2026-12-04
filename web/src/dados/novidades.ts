@@ -38,6 +38,12 @@ export const NOVIDADES: Novidade[] = [
   {
     data: '2026-12-03',
     tipo: 'plataforma',
+    titulo: 'Favoritos com pesquisa e filtros',
+    texto: 'Nos Favoritos do Início, agora dá para pesquisar pelo nome e filtrar por categoria, novos e mais jogados, como na aba Jogos.',
+  },
+  {
+    data: '2026-12-03',
+    tipo: 'plataforma',
     titulo: 'Veja cada jogo em ação',
     texto: 'Na página de cada jogo, em Sobre, agora tem uma animação do jogo rodando e novas imagens, para você conhecer antes de jogar.',
   },
@@ -59,7 +65,7 @@ export const NOVIDADES: Novidade[] = [
     data: '2026-12-03',
     tipo: 'plataforma',
     titulo: 'Passe de jogo em jogo',
-    texto: 'Na página de cada jogo, as setas dos lados levam ao jogo anterior e ao próximo, sem precisar voltar para a lista.',
+    texto: 'Na página de cada jogo, as setas dos lados levam ao jogo anterior e ao próximo, sem precisar voltar para a lista. No celular, é só deslizar o dedo para o lado.',
   },
   {
     data: '2026-12-03',

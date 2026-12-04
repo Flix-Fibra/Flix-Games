@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as EventoPonteiro } from 'react';
 import { iniciais } from '../dados/apelido';
 import { regraDoRanking, vistoHa } from '../dados/formatar';
 import { servico } from '../dados/servico';
@@ -54,6 +54,54 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
   const vizinhos = lista && onTrocar && i >= 0 && lista.length > 1
     ? { anterior: lista[(i - 1 + lista.length) % lista.length]!, proximo: lista[(i + 1) % lista.length]! }
     : null;
+  // De que lado o jogo novo entra: pelo da seta usada (ou do dedo que deslizou); null ao abrir a página
+  const [entrada, setEntrada] = useState<'esq' | 'dir' | null>(null);
+  const trocar = (lado: 'anterior' | 'proximo') => {
+    if (!vizinhos) return;
+    setEntrada(lado === 'proximo' ? 'dir' : 'esq');
+    onTrocar!(vizinhos[lado]);
+  };
+
+  // Deslizar o dedo no topo passa de jogo (só toque: com mouse, arrastar continua selecionando texto).
+  // touch-action: pan-y no CSS deixa a rolagem vertical com o navegador e entrega o movimento horizontal aqui.
+  const topo = useRef<HTMLDivElement>(null);
+  const gesto = useRef<{ id: number; x: number; y: number; t: number; horizontal: boolean | null } | null>(null);
+  const ignorarClique = useRef(false);
+  const arrastar = (dx: number | null) => {
+    const el = topo.current;
+    if (!el) return;
+    el.classList.toggle('arrastando', dx !== null);
+    if (dx === null) { el.style.removeProperty('--arrasto'); el.style.removeProperty('--arrasto-op'); return; }
+    el.style.setProperty('--arrasto', `${Math.round(dx * 0.45)}px`); // acompanha o dedo com folga, sem sair da tela
+    el.style.setProperty('--arrasto-op', String(Math.max(0.35, 1 - Math.abs(dx) / 320)));
+  };
+  const toqueInicio = (e: EventoPonteiro<HTMLDivElement>) => {
+    if (!vizinhos || e.pointerType !== 'touch' || !e.isPrimary) return;
+    gesto.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), horizontal: null };
+  };
+  const toqueMove = (e: EventoPonteiro<HTMLDivElement>) => {
+    const g = gesto.current;
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    // decide uma vez, depois de 10 px: mais de lado que de cima a baixo é troca de jogo; senão, deixa rolar
+    if (g.horizontal === null && Math.hypot(dx, dy) > 10) g.horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
+    if (g.horizontal) arrastar(dx);
+  };
+  const toqueFim = (e: EventoPonteiro<HTMLDivElement>, valeu: boolean) => {
+    const g = gesto.current;
+    if (!g || e.pointerId !== g.id) return;
+    gesto.current = null;
+    arrastar(null);
+    if (!valeu || !g.horizontal) return;
+    const dx = e.clientX - g.x;
+    const rapido = performance.now() - g.t < 250 && Math.abs(dx) >= 30; // um "peteleco" curto também vale
+    if (Math.abs(dx) < 60 && !rapido) return;
+    // o toque que terminou o gesto não pode virar clique no Jogar, nas estrelas ou no favorito
+    ignorarClique.current = true;
+    window.setTimeout(() => { ignorarClique.current = false; }, 400);
+    trocar(dx < 0 ? 'proximo' : 'anterior'); // dedo para a esquerda traz o próximo, como virar página
+  };
+
   // Setas do teclado também passam de jogo (fora de campos de texto e sem janela aberta por cima)
   useEffect(() => {
     if (!vizinhos) return;
@@ -62,7 +110,7 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
       const alvo = e.target instanceof Element ? e.target : null; // o alvo pode ser a própria janela, que não tem closest
       if (alvo?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
       if (document.documentElement.classList.contains('jogo-aberto')) return;
-      onTrocar!(e.key === 'ArrowLeft' ? vizinhos.anterior : vizinhos.proximo);
+      trocar(e.key === 'ArrowLeft' ? 'anterior' : 'proximo');
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
@@ -84,19 +132,22 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
       {/* Topo no estilo de página de produto: capa, nome, categoria com a média, e Jogar com a nota ao lado */}
       {/* div, não <header>: o estilo global transforma todo <header> na barra fixa do topo */}
       {/* O alto da página fica na cor do jogo (brilho do topo); a animação do jogo em ação está na galeria, abaixo de Sobre */}
-      <div className={'gx-detalhe-topo' + (vizinhos ? ' com-setas' : '')}>
+      <div ref={topo} className={'gx-detalhe-topo' + (vizinhos ? ' com-setas' : '') + (entrada ? ` entra-${entrada}` : '')}
+        onPointerDown={toqueInicio} onPointerMove={toqueMove}
+        onPointerUp={(e) => toqueFim(e, true)} onPointerCancel={(e) => toqueFim(e, false)}
+        onClickCapture={(e) => { if (ignorarClique.current) { e.preventDefault(); e.stopPropagation(); ignorarClique.current = false; } }}>
         {vizinhos && (
           <>
-            <button type="button" className="gx-detalhe-seta anterior" onClick={() => onTrocar!(vizinhos.anterior)}
+            <button type="button" className="gx-detalhe-seta anterior" onClick={() => trocar('anterior')}
               aria-label={`Jogo anterior: ${vizinhos.anterior.nome}`} title={vizinhos.anterior.nome}><Seta lado="esq" /></button>
-            <button type="button" className="gx-detalhe-seta proximo" onClick={() => onTrocar!(vizinhos.proximo)}
+            <button type="button" className="gx-detalhe-seta proximo" onClick={() => trocar('proximo')}
               aria-label={`Próximo jogo: ${vizinhos.proximo.nome}`} title={vizinhos.proximo.nome}><Seta lado="dir" /></button>
           </>
         )}
-        <span data-capa={jogo.id} className="gx-cartao-capa gx-detalhe-capa" style={{ '--t1': jogo.cor1, '--t2': jogo.cor2 } as CSSProperties}>
+        <span key={'capa-' + jogo.id} data-capa={jogo.id} className="gx-cartao-capa gx-detalhe-capa" style={{ '--t1': jogo.cor1, '--t2': jogo.cor2 } as CSSProperties}>
           <CapaJogo jogo={jogo} />
         </span>
-        <div className="gx-detalhe-info">
+        <div key={'info-' + jogo.id} className="gx-detalhe-info">
           <h1 className="gx-detalhe-nome">{jogo.nome}</h1>
           <p className="gx-detalhe-sub">{jogo.genero}<Media avaliacao={avaliacao} /></p>
           <div className="gx-detalhe-acoes">
