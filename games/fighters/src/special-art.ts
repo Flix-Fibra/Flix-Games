@@ -1,13 +1,14 @@
 import type Phaser from 'phaser';
-import { LAUNCH_DELAY, type Character, type Match, type Shot } from './combat';
+import { LAUNCH_DELAY, MOVES, PROJECTILES, SHOT_LIFETIME, projectileScale, type Character, type Match, type Shot } from './combat';
 
 type Graphics = Phaser.GameObjects.Graphics;
 type Sprite = Phaser.GameObjects.Image;
 
 const phoenix = 'special-phoenix';
 const spear = 'special-kamui-spear';
-const phoenixScale = 136 / 384;
-const spearScale = 152 / 448;
+const phoenixScale = PROJECTILES.brasa.width / 384;
+const spearScale = PROJECTILES.nilo.width / 448;
+const foreground = 8.5;
 const flightCycle = [0, 1, 2, 1] as const;
 
 export function preloadSpecialArt(scene: Phaser.Scene) {
@@ -38,15 +39,12 @@ export function paintHeldSpecial(g: Graphics, char: Character, anchorX: number, 
   if (char === 'brasa') {
     const scale = phoenixScale * (.12 + .50 * t);
     sprite.setFrame(flightCycle[Math.floor(tick / 5) % 4]!)
-      .setOrigin(.65, .72).setScale(scale * facing, scale).setDepth(6);
+      .setOrigin(PROJECTILES.brasa.hand, .72).setScale(scale * facing, scale);
   } else {
-    // In the open-hand pose the shaft is in front of the chest. Once the
-    // fingers close on the grip, draw underneath them.
-    sprite.setOrigin(.43, .50)
-      .setScale(facing * spearScale * (.10 + .90 * t), spearScale * (.30 + .70 * Math.sqrt(t)))
-      .setDepth(betweenPalms ? 5.1 : 4.9);
+    sprite.setOrigin(PROJECTILES.nilo.hand, .50)
+      .setScale(facing * spearScale * (.10 + .90 * t), spearScale * (.30 + .70 * Math.sqrt(t)));
   }
-  sprite.setPosition(anchorX, anchorY).setAngle(angleDegrees * facing)
+  sprite.setPosition(anchorX, anchorY).setAngle(angleDegrees * facing).setDepth(foreground)
     .setAlpha(betweenPalms ? 1 : Math.min(1, t * 2.8)).setVisible(g.visible);
 }
 
@@ -70,20 +68,17 @@ export function paintFlyingSpecials(g: Graphics, match: Match) {
       sprite = g.scene.add.image(0, 0, char === 'brasa' ? phoenix : spear);
       sprites.set(shot, sprite);
     }
-    const opening = 1 - (shot.launchDelay ?? 0) / LAUNCH_DELAY;
     const y = 430 - shot.y;
     if (char === 'brasa') {
-      const scale = phoenixScale * (.62 + .38 * opening);
-      sprite.setFrame(flightCycle[Math.floor(match.tick / 5) % 4]!)
-        .setScale(scale * shot.dir, scale).setOrigin(.91, .72);
+      const scale = phoenixScale * projectileScale(char, shot.launchDelay);
+      const age = MOVES.special.startup + LAUNCH_DELAY - (shot.launchDelay ?? 0) + SHOT_LIFETIME - shot.life;
+      sprite.setFrame(flightCycle[Math.floor(age / 5) % 4]!)
+        .setScale(scale * shot.dir, scale).setOrigin(PROJECTILES.brasa.tip, .72);
     } else {
-      sprite.setScale(spearScale * shot.dir, spearScale).setOrigin(.94, .50);
+      sprite.setScale(spearScale * shot.dir, spearScale).setOrigin(PROJECTILES.nilo.tip, .50);
     }
-    // Keep the rear half behind the caster until it clears the throwing arm.
-    const caster = match.fighters[shot.owner]!;
-    const clearsArm = (shot.x - caster.x) * shot.dir > 175;
-    sprite.setPosition(shot.x, y).setDepth(clearsArm ? 10 : 4.95).setVisible(g.visible);
-    if (char === 'nilo' && clearsArm) {
+    sprite.setPosition(shot.x, y).setDepth(foreground).setVisible(g.visible);
+    if (char === 'nilo') {
       // The discharge travels from the gold collar into the blade. Alternating
       // paths stay close to its edge, preserving the lane above a ducking rival.
       const phase = Math.floor(match.tick / 3) % 4;

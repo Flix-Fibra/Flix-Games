@@ -14,6 +14,19 @@ export const SPECIAL_PALMS = {
 export const SHOT_SPEED = 6;
 export const SHOT_LIFETIME = 125;
 export const LAUNCH_DELAY = 14;
+export const LAUNCH_SPEED = 3;
+// Shot.x tracks the beak/blade. The release pivot is on the tail/grip at the hand.
+export const PROJECTILES = {
+  brasa: {width:136, hand:.12, tip:.94, initialScale:.62},
+  nilo: {width:152, hand:.43, tip:.96, initialScale:1},
+} as const;
+export function projectileScale(char: Character, delay = 0) {
+  return 1 - (1 - PROJECTILES[char].initialScale) * delay / LAUNCH_DELAY;
+}
+export function projectileLead(char: Character) {
+  const art = PROJECTILES[char];
+  return art.width * (art.tip - art.hand);
+}
 const DASH_SPEED = [6, 11, 15, 18, 19, 19, 18, 15, 12, 9, 6, 4] as const;
 export const INTRO_FRAMES = 180;
 export const ROSTER = {
@@ -142,7 +155,8 @@ export class Match {
         if (!presentingSpecial(f)) return;
         if (++f.age !== MOVES.special.startup) return;
         const palm = SPECIAL_PALMS[f.char][f.specialStance];
-        this.shots.push({owner, x:f.x + f.facing * palm.x, y:f.y + palm.y, dir:f.facing,
+        const lead = projectileLead(f.char) * PROJECTILES[f.char].initialScale;
+        this.shots.push({owner, x:f.x + f.facing * (palm.x + lead), y:f.y + palm.y, dir:f.facing,
           life:SHOT_LIFETIME, launchDelay:LAUNCH_DELAY});
       });
       return;
@@ -188,19 +202,34 @@ export class Match {
       }
     }
     for (const shot of this.shots) {
-      if (shot.launchDelay) { shot.launchDelay--; continue; }
+      const char = this.fighters[shot.owner]!.char;
+      if (shot.launchDelay) {
+        const scale = projectileScale(char, shot.launchDelay);
+        shot.launchDelay--;
+        const growth = projectileScale(char, shot.launchDelay) - scale;
+        shot.x += shot.dir * (LAUNCH_SPEED + growth * projectileLead(char));
+        continue;
+      }
       const previousX = shot.x;
+      // A close defender can still be inside the weapon as the reaction window
+      // ends. Check its visible span once, then track the moving tip.
+      const firstContact = shot.launchDelay === 0 && shot.life === SHOT_LIFETIME;
+      const sweepStart = firstContact ? previousX - shot.dir * PROJECTILES[char].width * PROJECTILES[char].tip : previousX;
       shot.x += shot.dir * SHOT_SPEED;
       shot.life--;
       const target = this.fighters[1 - shot.owner]!;
-      const crossesBody = target.x >= Math.min(previousX, shot.x) - 27 && target.x <= Math.max(previousX, shot.x) + 27;
+      const crossesBody = target.x >= Math.min(sweepStart, shot.x) - 27 && target.x <= Math.max(sweepStart, shot.x) + 27;
       const reachesHeight = shot.y >= target.y - 10 && shot.y <= target.y + bodyHeight(target);
       if (crossesBody && reachesHeight) {
         this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, shot.y);
         shot.life = 0;
       }
     }
-    this.shots = this.shots.filter(s => s.life > 0 && s.x > ARENA.left - 90 && s.x < ARENA.right + 90);
+    this.shots = this.shots.filter(s => {
+      const char = this.fighters[s.owner]!.char, art = PROJECTILES[char];
+      const tail = s.x - s.dir * art.width * art.tip * projectileScale(char, s.launchDelay);
+      return s.life > 0 && Math.max(tail, s.x) > ARENA.left - 90 && Math.min(tail, s.x) < ARENA.right + 90;
+    });
     if (a.hp <= 0 || b.hp <= 0 || this.timer <= 0) {
       this.finishRound();
     }

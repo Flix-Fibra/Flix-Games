@@ -12,9 +12,9 @@ const fxScale = 1.245;
 // Charge at the touching palms, then at the opening. Grip and draw-back
 // anchors are on the rear hand so the front arm can sight the throw.
 const handAnchors = {
-  standing:  [[-45,104], [17,134], [27,123], [-34,150], [-34,171]],
-  crouching: [[-54,66], [16,90], [28,78], [-30,109], [-31,126]],
-  airborne:  [[-56,68], [19,98], [31,86], [-25,115], [-27,131]],
+  standing:  [[-45,104], [17,134], [1,122], [-34,150], [-34,171]],
+  crouching: [[-54,66], [16,90], [1,79], [-30,109], [-31,126]],
+  airborne:  [[-56,68], [19,98], [5,86], [-25,115], [-27,131]],
 } as const;
 // Trailing toes measured on the four dash drawings, relative to the combat anchor.
 const dashSoles = {
@@ -32,6 +32,7 @@ export function preloadNilo(scene: Phaser.Scene) {
 
 type Actor = {
   image: Phaser.GameObjects.Image;
+  fingers: Phaser.GameObjects.Image;
   tick: number;
   x: number;
   phase: number;
@@ -206,13 +207,13 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
   if (f.age < release) {
     const amount = f.age / release;
     const beat = castChargeBeat(f.age);
-    // The open throwing hand lets the shaft slip through. At full extension
-    // its tip meets the fingertips exactly where the flight sprite takes over.
-    const [x,y] = beat === 5 ? [palm.x - 78, palm.y] : handAnchors[f.specialStance][beat]!;
-    sparks(g, x / fxScale, -y / fxScale, 5 + amount * 11, f.age, .32 + amount * .52);
+    // Carry the grip with the right hand through the entire throw. On the
+    // release frame the flying spear inherits precisely this grip position.
+    const [x,y] = beat === 5 ? [palm.x, palm.y] : handAnchors[f.specialStance][beat]!;
+    if (beat < 5) sparks(g, x / fxScale, -y / fxScale, 5 + amount * 7, f.age, .32 + amount * .38);
     const betweenPalms = beat === 2;
     const growth = betweenPalms ? (amount - .26) * 1.7 : Math.max(0, Math.min(1, (amount - .15) / .52));
-    const angle = beat < 3 ? -8 : beat === 3 ? -12 : beat === 4 ? 4 : 0;
+    const angle = beat < 3 ? -8 : beat === 3 ? 6 : beat === 4 ? -48 : 0;
     paintHeldSpecial(g, 'nilo', g.x + f.facing * x, g.y - y, f.facing, growth, f.age, angle, betweenPalms);
     if (betweenPalms) {
       // A narrow electric arc outlines the forming shaft against the blue wrap.
@@ -231,9 +232,10 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
   if (age < hold) {
     const x = palm.x / fxScale, y = -palm.y / fxScale;
     const alpha = 1 - age / hold;
-    g.lineStyle(3, 0xc1fcff, alpha);
-    g.strokeEllipse(x, y, 8 + age * 2.3, 18 + age * 3);
-    sparks(g, x, y, 16 + age * 1.5, tick, alpha);
+    const drift = age * 2;
+    g.lineStyle(1.5, 0xb8faff, alpha * .8);
+    g.lineBetween(x + 3 + drift, y - 6, x + 20 + drift, y - 7);
+    g.lineBetween(x + 9 + drift, y + 6, x + 26 + drift, y + 5);
   }
 }
 
@@ -243,14 +245,26 @@ export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, match: Mat
   let actor = actors.get(g);
   if (!actor) {
     const image = g.scene.add.image(0, 0, texture, frame('idle', 0)).setDepth(5);
-    actor = {image, tick, x: f.x, phase: 0, gait: null, settled: 0, airborne: false, landed: -100, lastRetreat: -100};
+    const fingers = g.scene.add.image(0, 0, texture, frame('idle', 0)).setDepth(9).setVisible(false);
+    actor = {image, fingers, tick, x: f.x, phase: 0, gait: null, settled: 0, airborne: false, landed: -100, lastRetreat: -100};
     actors.set(g, actor);
     g.once('destroy', image.destroy, image);
+    g.once('destroy', fingers.destroy, fingers);
   }
   updateMotion(actor, f, tick);
   const name = selectFrame(actor, f, match, intro, ending);
   if (actor.image.frame.name !== name) actor.image.setFrame(name);
   actor.image.setVisible(g.visible).setPosition(g.x, g.y).setScale(f.facing * scale, scale).setAlpha(g.alpha);
+  const gripBeat = f.move === 'special' && !ending ? castChargeBeat(f.age) : -1;
+  const gripping = gripBeat === 3 || gripBeat === 4;
+  actor.fingers.setVisible(gripping && g.visible);
+  if (gripping) {
+    // Only these knuckles cross the shaft. The torso and arm stay behind it.
+    const [x, y] = handAnchors[f.specialStance][gripBeat]!;
+    actor.fingers.setFrame(name).setPosition(g.x, g.y).setScale(f.facing * scale, scale)
+      .setCrop(Math.round(actor.image.displayOriginX + x / scale) - 7,
+        Math.round(actor.image.displayOriginY - y / scale) - 8, 14, 12);
+  }
 
   hideHeldSpecial(g);
   g.clear().setDepth(7).setScale(f.facing * fxScale, fxScale);

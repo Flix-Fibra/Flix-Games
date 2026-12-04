@@ -74,10 +74,13 @@ function observeDrawing() {
     }
     const match = /\/art\/(brasa|nilo)\/((?:clips\/)?[^/?]+)/.exec(url);
     if (match && this.canvas.parentElement?.closest('#stage')) {
-      window.qaPaintOrder?.push(match[1]);
       const rect = args.slice(0,4);
-      window.fighterDrawings[match[1]] = [match[2], ...rect].join(':');
-      sources[match[1]] = {image,rect,destination:args.slice(4),matrix:this.getTransform()};
+      const fingers = match[1] === 'nilo' && rect[2] === 14 && rect[3] === 12;
+      window.qaPaintOrder?.push(fingers ? 'right-fingers' : match[1]);
+      if (!fingers) {
+        window.fighterDrawings[match[1]] = [match[2], ...rect].join(':');
+        sources[match[1]] = {image,rect,destination:args.slice(4),matrix:this.getTransform()};
+      }
       if (window.qaHiddenFighter === match[1]) return;
     }
     return Reflect.apply(native, this, [image, ...args]);

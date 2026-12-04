@@ -26,7 +26,7 @@ Conferência de fontes em 03/12/2026; inspeção de código/licença, não bench
 
 ## Arte do elenco
 
-Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). Nilo tem 94 desenhos individuais e Brasa tem 100. A [guarda agachada do Nilo](TEST_REPORTS/fighters-073.md) usa o desenho original e tem uma transição para a esquiva sob um projétil. Na [revisão 0.8](TEST_REPORTS/fighters-08.md), a fênix da Brasa e a lança elétrica do Nilo nascem durante uma breve pausa da arena. O preset de especial inclui sequências em pé, agachado e no ar para cada lutador. A [revisão dos especiais](TEST_REPORTS/fighters-072.md) reúne os comandos e os testes. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os passos, a distância de contato e o dash. O [catálogo ilustrado](TEST_REPORTS/fighters-06.md) documenta o modelo do Nilo.
+Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). Nilo tem 94 desenhos individuais e Brasa tem 100. A [guarda agachada do Nilo](TEST_REPORTS/fighters-073.md) usa o desenho original e tem uma transição para a esquiva sob um projétil. A [revisão 0.8.1](TEST_REPORTS/fighters-081.md) mostra a empunhadura na mão direita e a fênix saindo à frente das palmas. Na [revisão 0.8](TEST_REPORTS/fighters-08.md), a fênix da Brasa e a lança elétrica do Nilo nascem durante uma breve pausa da arena. O preset de especial inclui sequências em pé, agachado e no ar para cada lutador. A [revisão dos especiais](TEST_REPORTS/fighters-072.md) reúne os comandos e os testes. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os passos, a distância de contato e o dash. O [catálogo ilustrado](TEST_REPORTS/fighters-06.md) documenta o modelo do Nilo.
 
 ## Isolamento e aprovação
 

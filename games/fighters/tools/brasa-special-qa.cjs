@@ -52,6 +52,14 @@ async function traceCast(attacker, direction, variant, stance, baseline) {
     return !!render && render.facing === direction && render.left <= x+4 && render.right >= x-4 && render.top <= y+4 && render.bottom >= y-4;
   }
   const visible = [], speeds = new Set(), ceremony = [];
+  const fromCaster = () => {
+    const draw = window.specialDraws.findLast(d => d.asset === releaseAsset);
+    if (!draw) throw Error('Missing artwork: ' + releaseAsset);
+    const {left,zoom} = window.__fighters.camera;
+    const ends = [draw.left, draw.right].map(x => ((x / zoom + left) - caster.x) * direction);
+    return {rear:Math.min(...ends), front:Math.max(...ends), frame:draw.frame};
+  };
+  let beforeRelease;
   let frozenSteps = 0, movedDuringFreeze = false, jumped = false;
   let release, drawing, first, last, contact, crossing, approach, approachDrawing, launchTailPixels, heightChanged = false;
   for (let i = 0; i < 172; i++) {
@@ -63,6 +71,11 @@ async function traceCast(attacker, direction, variant, stance, baseline) {
     const signature = () => [m.tick,m.timer,caster.x,caster.y,defender.x,defender.y,defender.energy,defender.hp].join(',');
     const wasPresenting = m.presenting, before = wasPresenting && signature();
     advance(input,evade);
+    if (!baseline && wasPresenting && caster.age === 47) {
+      window.specialDraws.length = 0;
+      await nextPaint();
+      beforeRelease = fromCaster();
+    }
     if (wasPresenting) {
       frozenSteps++;
       movedDuringFreeze ||= before !== signature();
@@ -82,12 +95,13 @@ async function traceCast(attacker, direction, variant, stance, baseline) {
         await nextPaint();
         drawing = window.fighterDrawings[attacker];
         release = capture();
+        if (!baseline) first.art = {held:beforeRelease, flight:fromCaster()};
         visible.push(baseline ? coreVisible(shot) : textureOnPath(shot));
         first.depthOrder = window.qaPaintOrder.slice();
         delete window.qaPaintOrder;
         if (attacker === 'brasa' && baseline) launchTailPixels = tailPixelsBehindPalm(shot);
       }
-      if (last) speeds.add((shot.x-last.x)*direction);
+      if (last) speeds.add(Number(((shot.x-last.x)*direction).toFixed(3)));
       last = {x:shot.x,y:shot.y};
       heightChanged ||= shot.y !== first.y || shot.dir !== direction;
       if (visible.length === 1 && Math.abs(shot.x - first.x) >= 70) {
@@ -238,7 +252,7 @@ function pointBlank(attacker, low, evade) {
     step({},evade ? low ? {jump:i === 1} : {crouch:true} : {});
     delays.push(launch.launchDelay);
     heights.push(defender.y);
-    safe &&= defender.hp === 100 && launch.life === 125 && launch.x === origin;
+    safe &&= defender.hp === 100 && launch.life === 125 && launch.x > origin;
   }
   for (let i = 0; i < 16; i++) step({},evade && !low ? {crouch:true} : {});
   return {attacker,low,evade,initialMeter,rejected,meterAfterCast,delays,heights,safe,hp:defender.hp};
@@ -304,7 +318,7 @@ async function evadeOnRelease({send,evaluate,wait,key},device,attacker) {
       advance([input, first ? {attack:'special',crouch:true} : {}]);
       first = false;
       if (m.shots[0]?.launchDelay && player.y > 0) qaReaction.duringGrace = true;
-      if (m.shots[0]?.x > player.x + 60 || player.hp < 100) {
+      if ((m.shots[0]?.launchDelay === 0 && m.shots[0].life < 125 && m.shots[0].x > player.x + 60) || player.hp < 100) {
         qaReaction.done = true; qaReaction.hp = player.hp;
       }
     };
@@ -440,14 +454,14 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
     assert.equal(r.rejected,true,label+' rejects 99%');
     assert.equal(r.meterAfterCast,0,label+' consumes full bar');
     assert.deepEqual(r.delays,Array.from({length:14},(_,i)=>13-i),label+' 14 active steps');
-    assert.ok(r.safe,label+' fixed launch position and no contact during reaction');
+    assert.ok(r.safe,label+' outward launch and no damage during reaction');
     if (r.evade && r.low) assert.ok(r.heights.at(-1) > 80,label+' can jump during release');
     assert.equal(r.hp,r.evade ? 100 : 68,label+' point-blank damage');
   }
   for (const r of cases) {
     const label = [r.attacker,r.variant,r.stance,r.direction].join('/');
     assert.ok(!r.heightChanged && (r.last.x - r.first.x) * r.direction > 0,label+' horizontal trajectory');
-    assert.deepEqual(r.speeds,baseline ? [6] : [0,6],label+' distance per tick');
+    assert.deepEqual(r.speeds,baseline ? [6] : [r.attacker === 'brasa' ? 6.027 : 3,6],label+' distance per tick');
     assert.deepEqual(r.visible,[true,true],label+' actual projectile art at launch and in flight');
     if (baseline && r.attacker === 'brasa') assert.ok(r.launchTailPixels > 100,label+' launch trail');
     if (!baseline) {
@@ -456,7 +470,11 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
       assert.equal(r.movedDuringFreeze,false,label+' frozen world');
       const texture = r.attacker === 'brasa' ? 'phoenix' : 'kamui-spear';
       const layer = r.first.depthOrder.indexOf(texture);
-      assert.ok(layer >= 0 && layer < r.first.depthOrder.lastIndexOf(r.attacker),label+' hand occludes projectile at release');
+      assert.ok(layer > r.first.depthOrder.indexOf(r.attacker) && r.first.depthOrder.includes(r.attacker),label+' projectile in front of caster');
+      const {held, flight} = r.first.art;
+      assert.equal(held.frame,flight.frame,label+' holds the wing or blade drawing through release');
+      assert.ok(held.rear > 20 && held.front > 130,label+' grip or tail attached to extended hand, art ahead of torso');
+      assert.ok(Math.abs(held.front-flight.front) < 2 && Math.abs(held.rear-flight.rear) < 2,label+' continuous handoff');
       if (r.ceremony.length) {
         assert.equal(r.ceremony.length,7,label+' cinematic panels');
         assert.deepEqual(r.ceremony.slice(0,6).map(f=>f.pose),

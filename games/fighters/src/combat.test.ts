@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, Cpu, INTRO_FRAMES, LAUNCH_DELAY, Match, MOVES, SHOT_SPEED, SPECIAL_PALMS, STANDING_GAP, type Input } from './combat';
+import { ARENA, Cpu, INTRO_FRAMES, LAUNCH_DELAY, LAUNCH_SPEED, Match, MOVES, PROJECTILES, projectileLead, SHOT_SPEED, SPECIAL_PALMS, STANDING_GAP, type Input } from './combat';
 const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
 function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 400 + STANDING_GAP; return m; }
 describe('Flix Fighters combat', () => {
@@ -160,10 +160,12 @@ describe('Flix Fighters combat', () => {
         const palm = SPECIAL_PALMS[char][low ? 'crouching' : 'standing'];
         expect(caster.crouch).toBe(low);
         m.step([{}, defend]);
-        expect(m.shots[0]).toMatchObject({x:caster.x + palm.x * dir, y:palm.y, dir});
-        let x = m.shots[0]!.x;
+        const handX = caster.x + palm.x * dir;
+        expect(m.shots[0]?.x).toBeCloseTo(handX + projectileLead(char) * PROJECTILES[char].initialScale * dir);
+        expect(m.shots[0]).toMatchObject({y:palm.y, dir});
         advance(m, LAUNCH_DELAY, {}, defend);
-        expect(m.shots[0]?.x).toBe(x);
+        expect(m.shots[0]?.x).toBeCloseTo(handX + (projectileLead(char) + LAUNCH_SPEED * LAUNCH_DELAY) * dir);
+        let x = m.shots[0]!.x;
         for (let i = 0; i < 80 && m.shots.length; i++) {
           m.step([{}, defend]);
           x += SHOT_SPEED * dir;
@@ -183,10 +185,24 @@ describe('Flix Fighters combat', () => {
     const n = new Match('brasa');
     n.phase = 'fight'; n.fighters[0].energy = 100; n.fighters[0].x = 400; n.fighters[1].x = 640;
     n.step([{attack:'special', crouch:true}, {}]);
-    advance(n, MOVES.special.startup + LAUNCH_DELAY);
+    advance(n, MOVES.special.startup);
     n.step([{}, {jump:true}]);
     advance(n, 50);
     expect(n.fighters[1].hp).toBe(100);
+  });
+  it.each(['brasa','nilo'] as const)('resolves the visible %s projectile against either wall after the reaction window', char => {
+    for (const dir of [-1, 1]) {
+      const m = new Match(char), [caster, target] = m.fighters;
+      m.phase = 'fight'; caster.energy = 100;
+      target.x = dir > 0 ? ARENA.right : ARENA.left;
+      caster.x = target.x - dir * STANDING_GAP;
+      m.step([{attack:'special'},{}]);
+      advance(m, MOVES.special.startup + LAUNCH_DELAY);
+      expect((m.shots[0]!.x - target.x) * dir).toBeGreaterThan(0);
+      expect(target.hp).toBe(100);
+      advance(m, 1);
+      expect(target.hp).toBe(68);
+    }
   });
   it.each(['brasa', 'nilo'] as const)('checks the defender’s current stance as %s’s high shot arrives', char => {
     for (const side of [-1, 1]) {

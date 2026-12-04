@@ -159,9 +159,8 @@ function effects(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro
   const release = MOVES.special.startup;
   if (f.age < release) {
     const beat = castChargeBeat(f.age);
-    // At the instant the phoenix leaves the palms its leading beak takes over
-    // from its breast as the flight anchor. Both drawings meet in world space.
-    const [x, y] = beat === 5 ? [palm.x - 22, palm.y] : palms[stance][beat]!;
+    // The tail stays on the palms. Both wings and beak grow out toward the rival.
+    const [x, y] = beat === 5 ? [palm.x, palm.y] : palms[stance][beat]!;
     const progress = smooth((f.age / release - .46) / .48);
     paintEmbers(g, x, -y, f.age, .24 + .63 * f.age / release, false);
     paintHeldSpecial(g, 'brasa', g.x + f.facing * x, g.y - y, f.facing, progress, f.age);

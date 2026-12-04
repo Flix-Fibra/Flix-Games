@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.8.1 em revisão.** Nilo arremessa a lança a partir da mão direita. A fênix cresce à frente das palmas da Brasa. [Comparação e gravações da soltura](TEST_REPORTS/fighters-081.md). Integração à Principal pendente de aprovação.
+
 **04/12/2026 — Flix Fighters 0.8 em revisão.** Especiais de barra cheia com fênix, lança elétrica e pausa de apresentação. Dash ampliado no chão e disponível uma vez por salto. [Testes e capturas](TEST_REPORTS/fighters-08.md). A integração à Principal aguarda aprovação.
 
 **04/12/2026 — Flix Fighters 0.7.3 em revisão.** O agachamento do Nilo voltou a usar a guarda e o tamanho aprovados. [Comparação e testes na arena](TEST_REPORTS/fighters-073.md). A integração à Principal aguarda aprovação.
