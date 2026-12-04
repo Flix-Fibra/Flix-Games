@@ -1,0 +1,1578 @@
+{
+  "build": "./assets/index-ck5d1FB6.js",
+  "cases": [
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "stand",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 594,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 604,
+        "y": 300,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "crouch",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 804,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "approachDrawing": "clips/crouch.webp:232:3:109:128",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "jump",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 804,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "guard",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 804,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "low",
+      "stance": "stand",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 594,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "low",
+      "stance": "crouch",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 594,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "approachDrawing": "clips/crouch.webp:122:3:107:166",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "low",
+      "stance": "jump",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 798,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "low",
+      "stance": "guard",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 594,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": true
+      },
+      "hp": 99
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "air",
+      "stance": "stand",
+      "first": {
+        "x": 417,
+        "y": 338.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 795,
+        "y": 338.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:797:473:199:198",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": 1,
+      "variant": "air",
+      "stance": "jump",
+      "first": {
+        "x": 417,
+        "y": 338.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 591,
+        "y": 338.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:797:473:199:198",
+      "contact": {
+        "x": 604,
+        "y": 91.39999999999986,
+        "feet": 216.85000000000008,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "stand",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 366,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 356,
+        "y": 300,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "crouch",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 156,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "approachDrawing": "clips/crouch.webp:232:3:109:128",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "jump",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 156,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "guard",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 156,
+        "y": 130
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "low",
+      "stance": "stand",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 366,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "low",
+      "stance": "crouch",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 366,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "approachDrawing": "clips/crouch.webp:122:3:107:166",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "low",
+      "stance": "jump",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 162,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "low",
+      "stance": "guard",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 366,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": true
+      },
+      "hp": 99
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "air",
+      "stance": "stand",
+      "first": {
+        "x": 543,
+        "y": 338.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 165,
+        "y": 338.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:797:473:199:198",
+      "hp": 100
+    },
+    {
+      "attacker": "brasa",
+      "direction": -1,
+      "variant": "air",
+      "stance": "jump",
+      "first": {
+        "x": 543,
+        "y": 338.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 369,
+        "y": 338.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:797:473:199:198",
+      "contact": {
+        "x": 356,
+        "y": 91.39999999999986,
+        "feet": 216.85000000000008,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "stand",
+      "first": {
+        "x": 438,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 594,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "contact": {
+        "x": 604,
+        "y": 287,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "crouch",
+      "first": {
+        "x": 438,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 816,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "approachDrawing": "clips/crouch.webp:154:3:144:161",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "jump",
+      "first": {
+        "x": 438,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 816,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "normal",
+      "stance": "guard",
+      "first": {
+        "x": 438,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 816,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "low",
+      "stance": "stand",
+      "first": {
+        "x": 424,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 592,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "low",
+      "stance": "crouch",
+      "first": {
+        "x": 424,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 592,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "approachDrawing": "clips/crouch.webp:154:3:144:161",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "low",
+      "stance": "jump",
+      "first": {
+        "x": 424,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 802,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "low",
+      "stance": "guard",
+      "first": {
+        "x": 424,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 592,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "contact": {
+        "x": 604,
+        "y": 326,
+        "feet": 0,
+        "blocked": true
+      },
+      "hp": 99
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "air",
+      "stance": "stand",
+      "first": {
+        "x": 425,
+        "y": 337.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 803,
+        "y": 337.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:758:256:154:192",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": 1,
+      "variant": "air",
+      "stance": "jump",
+      "first": {
+        "x": 425,
+        "y": 337.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 593,
+        "y": 337.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:758:256:154:192",
+      "contact": {
+        "x": 604,
+        "y": 92.39999999999986,
+        "feet": 229.4500000000001,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "stand",
+      "first": {
+        "x": 522,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 366,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "contact": {
+        "x": 356,
+        "y": 287,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "crouch",
+      "first": {
+        "x": 522,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 144,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "approachDrawing": "clips/crouch.webp:154:3:144:161",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "jump",
+      "first": {
+        "x": 522,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 144,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "normal",
+      "stance": "guard",
+      "first": {
+        "x": 522,
+        "y": 143,
+        "feet": 0,
+        "crouch": false
+      },
+      "last": {
+        "x": 144,
+        "y": 143
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:421:3:216:237",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "low",
+      "stance": "stand",
+      "first": {
+        "x": 536,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 368,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "low",
+      "stance": "crouch",
+      "first": {
+        "x": 536,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 368,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "approachDrawing": "clips/crouch.webp:154:3:144:161",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": false
+      },
+      "hp": 84
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "low",
+      "stance": "jump",
+      "first": {
+        "x": 536,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 158,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "low",
+      "stance": "guard",
+      "first": {
+        "x": 536,
+        "y": 104,
+        "feet": 0,
+        "crouch": true
+      },
+      "last": {
+        "x": 368,
+        "y": 104
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:171:256:162:190",
+      "contact": {
+        "x": 356,
+        "y": 326,
+        "feet": 0,
+        "blocked": true
+      },
+      "hp": 99
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "air",
+      "stance": "stand",
+      "first": {
+        "x": 535,
+        "y": 337.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 157,
+        "y": 337.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:758:256:154:192",
+      "hp": 100
+    },
+    {
+      "attacker": "nilo",
+      "direction": -1,
+      "variant": "air",
+      "stance": "jump",
+      "first": {
+        "x": 535,
+        "y": 337.60000000000014,
+        "feet": 231.6000000000001,
+        "crouch": false
+      },
+      "last": {
+        "x": 367,
+        "y": 337.60000000000014
+      },
+      "heightChanged": false,
+      "speeds": [
+        6
+      ],
+      "visible": [
+        true,
+        true
+      ],
+      "drawing": "clips/special.webp:758:256:154:192",
+      "contact": {
+        "x": 356,
+        "y": 92.39999999999986,
+        "feet": 229.4500000000001,
+        "blocked": false
+      },
+      "hp": 84
+    }
+  ],
+  "ducks": [
+    {
+      "attacker": "brasa",
+      "defender": "nilo",
+      "direction": 1,
+      "hp": 100,
+      "crossed": true,
+      "sampledFrames": 31,
+      "minClearance": 4,
+      "poses": {
+        "guard": {
+          "frame": "guard/02",
+          "source": [
+            123,
+            255
+          ],
+          "anchor": 56,
+          "world": [
+            102.09,
+            211.65
+          ]
+        },
+        "before": {
+          "frame": "crouch/02",
+          "source": [
+            107,
+            166
+          ],
+          "anchor": 38,
+          "world": [
+            88.81,
+            137.78
+          ]
+        },
+        "crossing": {
+          "frame": "crouch/03",
+          "source": [
+            109,
+            128
+          ],
+          "anchor": 38,
+          "world": [
+            90.47,
+            106.24
+          ]
+        },
+        "after": {
+          "frame": "crouch/02",
+          "source": [
+            107,
+            166
+          ],
+          "anchor": 38,
+          "world": [
+            88.81,
+            137.78
+          ]
+        }
+      },
+      "poseSequence": [
+        "crouch/02",
+        "crouch/04",
+        "crouch/03",
+        "crouch/04",
+        "crouch/02"
+      ],
+      "heldDrawing": "clips/crouch.webp:122:3:107:166"
+    },
+    {
+      "attacker": "brasa",
+      "defender": "nilo",
+      "direction": -1,
+      "hp": 100,
+      "crossed": true,
+      "sampledFrames": 31,
+      "minClearance": 4,
+      "poses": {
+        "guard": {
+          "frame": "guard/02",
+          "source": [
+            123,
+            255
+          ],
+          "anchor": 56,
+          "world": [
+            102.09,
+            211.65
+          ]
+        },
+        "before": {
+          "frame": "crouch/02",
+          "source": [
+            107,
+            166
+          ],
+          "anchor": 38,
+          "world": [
+            88.81,
+            137.78
+          ]
+        },
+        "crossing": {
+          "frame": "crouch/03",
+          "source": [
+            109,
+            128
+          ],
+          "anchor": 38,
+          "world": [
+            90.47,
+            106.24
+          ]
+        },
+        "after": {
+          "frame": "crouch/02",
+          "source": [
+            107,
+            166
+          ],
+          "anchor": 38,
+          "world": [
+            88.81,
+            137.78
+          ]
+        }
+      },
+      "poseSequence": [
+        "crouch/02",
+        "crouch/04",
+        "crouch/03",
+        "crouch/04",
+        "crouch/02"
+      ],
+      "heldDrawing": "clips/crouch.webp:122:3:107:166"
+    },
+    {
+      "attacker": "nilo",
+      "defender": "brasa",
+      "direction": 1,
+      "hp": 100,
+      "crossed": true,
+      "sampledFrames": 35,
+      "minClearance": 2,
+      "poses": {
+        "guard": {
+          "frame": "guard/02",
+          "source": [
+            184,
+            221
+          ],
+          "anchor": 86,
+          "world": [
+            147.2,
+            176.8
+          ]
+        },
+        "before": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        },
+        "crossing": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        },
+        "after": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        }
+      },
+      "poseSequence": [
+        "crouch/02"
+      ],
+      "heldDrawing": "clips/crouch.webp:154:3:144:161"
+    },
+    {
+      "attacker": "nilo",
+      "defender": "brasa",
+      "direction": -1,
+      "hp": 100,
+      "crossed": true,
+      "sampledFrames": 35,
+      "minClearance": 2,
+      "poses": {
+        "guard": {
+          "frame": "guard/02",
+          "source": [
+            184,
+            221
+          ],
+          "anchor": 86,
+          "world": [
+            147.2,
+            176.8
+          ]
+        },
+        "before": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        },
+        "crossing": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        },
+        "after": {
+          "frame": "crouch/02",
+          "source": [
+            144,
+            161
+          ],
+          "anchor": 68,
+          "world": [
+            115.2,
+            128.8
+          ]
+        }
+      },
+      "poseSequence": [
+        "crouch/02"
+      ],
+      "heldDrawing": "clips/crouch.webp:154:3:144:161"
+    }
+  ],
+  "gestures": [
+    {
+      "attacker": "brasa",
+      "variant": "normal",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 84,
+      "y": 130,
+      "low": false,
+      "feet": 0
+    },
+    {
+      "attacker": "brasa",
+      "variant": "low",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true,
+      "feet": 0
+    },
+    {
+      "attacker": "brasa",
+      "variant": "air",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 100,
+      "y": 338.60000000000014,
+      "low": false,
+      "feet": 231.6000000000001
+    },
+    {
+      "attacker": "nilo",
+      "variant": "normal",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 84,
+      "y": 143,
+      "low": false,
+      "feet": 0
+    },
+    {
+      "attacker": "nilo",
+      "variant": "low",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true,
+      "feet": 0
+    },
+    {
+      "attacker": "nilo",
+      "variant": "air",
+      "device": "keyboard",
+      "crossed": true,
+      "hp": 100,
+      "y": 337.60000000000014,
+      "low": false,
+      "feet": 231.6000000000001
+    },
+    {
+      "attacker": "brasa",
+      "variant": "normal",
+      "device": "touch",
+      "crossed": true,
+      "hp": 84,
+      "y": 130,
+      "low": false,
+      "feet": 0
+    },
+    {
+      "attacker": "brasa",
+      "variant": "low",
+      "device": "touch",
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true,
+      "feet": 0
+    },
+    {
+      "attacker": "brasa",
+      "variant": "air",
+      "device": "touch",
+      "crossed": true,
+      "hp": 100,
+      "y": 338.60000000000014,
+      "low": false,
+      "feet": 231.6000000000001
+    },
+    {
+      "attacker": "nilo",
+      "variant": "normal",
+      "device": "touch",
+      "crossed": true,
+      "hp": 84,
+      "y": 143,
+      "low": false,
+      "feet": 0
+    },
+    {
+      "attacker": "nilo",
+      "variant": "low",
+      "device": "touch",
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true,
+      "feet": 0
+    },
+    {
+      "attacker": "nilo",
+      "variant": "air",
+      "device": "touch",
+      "crossed": true,
+      "hp": 100,
+      "y": 337.60000000000014,
+      "low": false,
+      "feet": 231.6000000000001
+    }
+  ],
+  "errors": []
+}

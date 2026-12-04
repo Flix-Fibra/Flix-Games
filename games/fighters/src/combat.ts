@@ -5,6 +5,7 @@ export type SpecialStance = 'standing' | 'crouching' | 'airborne';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; dash?: number; attack?: Move }
 export const ARENA = { left: -112, right: 1072, cameraLeft: -224, cameraRight: 1184 } as const;
 export const STANDING_GAP = 112;
+export const CROUCH_HEIGHT = 108;
 // World pixels from the fighter's foot anchor to the palms in the release drawing.
 export const SPECIAL_PALMS = {
   brasa: {standing:{x:84, y:130}, crouching:{x:78, y:104}, airborne:{x:75, y:107}},
@@ -36,7 +37,7 @@ const CONTACT = {
 const BODY_HALF_WIDTH = 20;
 const MELEE_IMPACT_FRAMES = 16;
 function bodyHeight(f: Fighter) {
-  if (f.crouch) return 108;
+  if (f.crouch) return CROUCH_HEIGHT;
   return f.char === 'nilo' ? 207 : 184;
 }
 export interface FighterEnding {

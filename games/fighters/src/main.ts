@@ -194,7 +194,7 @@ class Arena extends Phaser.Scene {
     for (const fighter of match.fighters) {
       const body = this.bodies[fighter.char];
       body.setPosition(fighter.x, 430 - fighter.y).setScale(fighter.facing, 1).setDepth(8);
-      fighterArt[fighter.char].paint(body, fighter, match.tick, intro, match.endingFor(fighter));
+      fighterArt[fighter.char].paint(body, fighter, match, intro, match.endingFor(fighter));
     }
     hud();
   }

@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import pivots from '../art-source/nilo/pivots.json';
 import { numberedClips, movePreset, type AnimationPreset } from './animation-presets';
-import { MOVES, SPECIAL_PALMS, type Fighter, type FighterEnding, type Move } from './combat';
+import { CROUCH_HEIGHT, MOVES, SHOT_SPEED, SPECIAL_PALMS, type Fighter, type FighterEnding, type Match, type Move } from './combat';
 
 const texture = 'nilo-fighter';
 const scale = .83;
@@ -118,7 +118,25 @@ function endingFrame(actor: Actor, f: Fighter, ending: FighterEnding) {
   return sample(kind, elapsed / (kind === 'win' ? 38 : 30));
 }
 
-function selectFrame(actor: Actor, f: Fighter, tick: number, intro: number | null, ending?: FighterEnding) {
+function crouchFrame(f: Fighter, match: Match) {
+  const opponent = match.fighters[0] === f ? 1 : 0;
+  let lowering = false;
+  for (const shot of match.shots) {
+    const height = shot.y - f.y;
+    // The approved guard is 138 px tall. Tuck only under a shot crossing
+    // the space between its head and the top of the deep crouch.
+    if (shot.owner !== opponent || height <= CROUCH_HEIGHT || height > 158) continue;
+    const distance = (f.x - shot.x) * shot.dir;
+    // Include the leading edge on approach and the visible tail on departure.
+    const outsidePass = Math.max(distance - 92, -128 - distance);
+    if (outsidePass <= 0) return frame('crouch', 2);
+    if (outsidePass <= 4 * SHOT_SPEED) lowering = true;
+  }
+  return frame('crouch', lowering ? 3 : 1);
+}
+
+function selectFrame(actor: Actor, f: Fighter, match: Match, intro: number | null, ending?: FighterEnding) {
+  const tick = match.tick;
   if (ending) return endingFrame(actor, f, ending);
   actor.lastRetreat = -100;
   if (intro !== null) return sample('intro', intro);
@@ -128,7 +146,7 @@ function selectFrame(actor: Actor, f: Fighter, tick: number, intro: number | nul
   if (f.dash) return sample(f.dashDir === f.facing ? 'dash-forward' : 'dash-back', (12 - f.dash) / 12);
   if (f.dodge) return sample('dodge', (20 - f.dodge) / 20);
   if (f.y > 0) return jump(f);
-  if (f.crouch) return sample('crouch', 1);
+  if (f.crouch) return crouchFrame(f, match);
   if (tick - actor.landed < 5) return sample('land', (tick - actor.landed) / 5);
   if (actor.gait) return loop(actor.gait, actor.phase);
   if (f.block) return sample('guard', (tick % 36) / 36);
@@ -204,7 +222,8 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
 }
 
 
-export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro: number | null, ending?: FighterEnding) {
+export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, match: Match, intro: number | null, ending?: FighterEnding) {
+  const tick = match.tick;
   let actor = actors.get(g);
   if (!actor) {
     const image = g.scene.add.image(0, 0, texture, frame('idle', 0)).setDepth(5);
@@ -213,7 +232,7 @@ export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
     g.once('destroy', image.destroy, image);
   }
   updateMotion(actor, f, tick);
-  const name = selectFrame(actor, f, tick, intro, ending);
+  const name = selectFrame(actor, f, match, intro, ending);
   if (actor.image.frame.name !== name) actor.image.setFrame(name);
   actor.image.setVisible(g.visible).setPosition(g.x, g.y).setScale(f.facing * scale, scale).setAlpha(g.alpha);
 

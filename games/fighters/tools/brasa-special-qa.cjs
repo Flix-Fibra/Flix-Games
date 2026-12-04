@@ -40,7 +40,7 @@ async function traceCast(attacker, direction, variant, stance) {
     return count;
   }
   const visible = [], speeds = new Set();
-  let release, drawing, first, last, contact, crossing, approach, launchTailPixels, heightChanged = false;
+  let release, drawing, first, last, contact, crossing, approach, approachDrawing, launchTailPixels, heightChanged = false;
   for (let i = 0; i < 88; i++) {
     const input = i === 0 ? {crouch:variant === 'low', jump:variant === 'air', attack:'special'} : {};
     const evade = {crouch:stance === 'crouch' || stance === 'guard', block:stance === 'guard',
@@ -66,6 +66,7 @@ async function traceCast(attacker, direction, variant, stance) {
       if (!approach && stance === 'crouch' && (defender.x - shot.x) * direction <= 75) {
         await nextPaint();
         approach = capture();
+        approachDrawing = window.fighterDrawings[defender.char];
       }
       if (!crossing && (defender.x - shot.x) * direction < 30) {
         await nextPaint();
@@ -79,7 +80,7 @@ async function traceCast(attacker, direction, variant, stance) {
     }
   }
   delete m.step;
-  return {attacker,direction,variant,stance,first,last,heightChanged,speeds:[...speeds],visible,launchTailPixels,drawing,contact,hp:defender.hp,release,crossing,approach};
+  return {attacker,direction,variant,stance,first,last,heightChanged,speeds:[...speeds],visible,launchTailPixels,drawing,approachDrawing,contact,hp:defender.hp,release,crossing,approach};
 }
 
 // Use the displayed pixels to measure clearance per column across the whole pass.
@@ -90,51 +91,77 @@ async function traceDuck(attacker, direction) {
   const slot = m.fighters.findIndex(f => f.char === attacker);
   const caster = m.fighters[slot], defender = m.fighters[1-slot];
   caster.x = 480 - 144 * direction; defender.x = 480 + 144 * direction;
-  const step = (attack = {}) => {
-    const defend = {crouch:true};
-    m.step(slot === 0 ? [attack,defend] : [defend,attack]);
-  };
+  const step = (attack = {}, defend = {crouch:true}) => m.step(slot === 0 ? [attack,defend] : [defend,attack]);
   const paint = () => new Promise(resolve => requestAnimationFrame(resolve));
-  for (let i = 0; i < 8; i++) { step(); await paint(); }
   const canvas = document.querySelector('#stage canvas'), ctx = canvas.getContext('2d');
-  const {bounds} = await window.endingPixels(defender.char);
-  const x = Math.floor(bounds.left), y = Math.floor(bounds.top) - 65;
-  const w = Math.ceil(bounds.right) - x, h = Math.ceil(bounds.bottom) - y;
+  const atlas = await fetch('./art/'+defender.char+'/clips/atlas.json').then(r => r.json());
+  const frames = new Map();
+  for (const sheet of atlas.textures) for (const cel of sheet.frames) {
+    const f = cel.frame;
+    frames.set(['clips/'+sheet.image, f.x,f.y,f.w,f.h].join(':'), cel);
+  }
+  const drawing = () => frames.get(window.fighterDrawings[defender.char]);
+  const mask = document.createElement('canvas');
+  mask.width = canvas.width; mask.height = canvas.height;
+  const ink = mask.getContext('2d', {willReadFrequently:true});
+  const {left,top,zoom} = window.__fighters.camera;
+  const cx = Math.round((defender.x-left)*zoom), floor = Math.round((430-top)*zoom);
+  const x = cx-128, y = floor-240, w = 256, h = 242;
   const pixels = () => ctx.getImageData(x,y,w,h).data;
   const different = (a,b,k) => Math.max(Math.abs(a[k]-b[k]), Math.abs(a[k+1]-b[k+1]), Math.abs(a[k+2]-b[k+2])) >= 12;
-  const settled = pixels(), realX = defender.x;
-  defender.x += 1400; await paint();
-  const background = pixels();
-  defender.x = realX; await paint();
-  const tops = Array(w).fill(h);
-  for (let col = 0; col < w; col++) {
-    for (let row = 0; row < h; row++) {
-      if (different(settled,background,4*(row*w+col))) { tops[col] = row; break; }
-    }
+  const strip = document.createElement('canvas');
+  strip.width = w*4; strip.height = h+28;
+  const sheet = strip.getContext('2d');
+  sheet.fillStyle = '#1a2432'; sheet.fillRect(0,0,strip.width,strip.height);
+  function recordPose(index, label) {
+    const cel = drawing();
+    const size = window.copyFighterDrawing(defender.char, ink);
+    sheet.drawImage(canvas,x,y,w,h,w*index,0,w,h);
+    sheet.font = 'bold 15px system-ui'; sheet.fillStyle = 'white'; sheet.textAlign = 'center';
+    sheet.fillText(label,w*(index+.5),h+20);
+    return {frame:cel.filename, source:[cel.frame.w,cel.frame.h], anchor:Math.round(cel.pivot.x*cel.sourceSize.w),
+      world:[size.width,size.height].map(n => Math.round(n/zoom*100)/100)};
   }
-  let minClearance = Infinity, sampledFrames = 0, crossed = false, screenshot;
-  for (let i = 0; i < 110; i++) {
+  // Let any previous gait settle before taking the standing guard reference.
+  for (let i = 0; i < 8; i++) { step({}, {block:true}); await paint(); }
+  const guard = recordPose(0,'Guarda em pé');
+  for (let i = 0; i < 8; i++) { step(); await paint(); }
+  const before = recordPose(1,'Guarda agachada');
+  const heldDrawing = window.fighterDrawings[defender.char];
+  const poseSequence = [before.frame];
+  let crossingPose, minClearance = Infinity, sampledFrames = 0, crossed = false, screenshot;
+  for (let i = 0; i < 115; i++) {
     step(i === 0 ? {attack:'special'} : {});
     const shot = m.shots[0];
     if (!shot) continue;
     const distance = (shot.x - defender.x) * direction;
-    if (distance > 120) { crossed = true; break; }
-    if (distance < -100) continue;
+    if (distance > 192) { crossed = true; break; }
+    if (distance < -140 || distance > 155) continue;
     await paint();
-    const scene = pixels();
-    // Compare at the same simulation tick, so ambient animation and the
-    // fighter's own drawing cannot be mistaken for projectile pixels.
+    if (drawing().filename !== poseSequence.at(-1)) poseSequence.push(drawing().filename);
+    if (!crossingPose && distance >= -6) crossingPose = recordPose(2,'Passagem do especial');
+    ink.clearRect(0,0,mask.width,mask.height);
+    window.copyFighterDrawing(defender.char, ink);
+    const silhouette = ink.getImageData(x,y,w,h).data;
+    // Compare the two projectile layers at this same tick. Hide the fighter
+    // only in the compositor so changing pose cannot contaminate either layer.
+    window.qaHiddenFighter = defender.char;
     const shots = m.shots;
-    m.shots = []; await paint();
-    const withoutShot = pixels();
-    m.shots = shots; await paint();
+    let projectile, background;
+    try {
+      await paint(); projectile = pixels();
+      m.shots = []; await paint(); background = pixels();
+    } finally {
+      m.shots = shots; delete window.qaHiddenFighter; await paint();
+    }
     let clearance = Infinity;
     for (let col = 0; col < w; col++) {
-      if (tops[col] === h) continue;
-      for (let row = h-1; row >= 0; row--) {
-        if (different(scene,withoutShot,4*(row*w+col))) {
-          clearance = Math.min(clearance, tops[col]-row-1);
-          break;
+      let row = 0;
+      while (row < h && silhouette[4*(row*w+col)+3] < 24) row++;
+      if (row === h) continue;
+      for (let bottom = h-1; bottom >= 0; bottom--) {
+        if (different(projectile,background,4*(bottom*w+col))) {
+          clearance = Math.min(clearance,row-bottom-1); break;
         }
       }
     }
@@ -146,7 +173,12 @@ async function traceDuck(attacker, direction) {
       }
     }
   }
-  return {attacker,defender:defender.char,direction,hp:defender.hp,crossed,sampledFrames,minClearance,screenshot};
+  await paint();
+  const after = recordPose(3,'Depois da passagem');
+  if (after.frame !== poseSequence.at(-1)) poseSequence.push(after.frame);
+  const poseStrip = strip.toDataURL('image/webp',.96).split(',')[1];
+  return {attacker,defender:defender.char,direction,hp:defender.hp,crossed,sampledFrames,minClearance,
+    poses:{guard,before,crossing:crossingPose,after},poseSequence,heldDrawing,poseStrip,screenshot};
 }
 
 // Keep the ordinary keyboard / pointer handlers and simulation clock. Only replace CPU decisions.
@@ -222,8 +254,9 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
   await evaluate('document.getElementById("pause-button").click()');
   for (const attacker of ['brasa','nilo']) {
     for (const direction of [1,-1]) {
-      const {screenshot,...r} = await evaluate('(' + traceDuck.toString() + ')(' + JSON.stringify(attacker) + ',' + direction + ')');
+      const {screenshot,poseStrip,...r} = await evaluate('(' + traceDuck.toString() + ')(' + JSON.stringify(attacker) + ',' + direction + ')');
       if (screenshot) fs.writeFileSync(path.join(output,'esquiva-'+r.defender+'-'+direction+'.webp'),Buffer.from(screenshot,'base64'));
+      if (r.defender === 'nilo') fs.writeFileSync(path.join(output,'postura-nilo-'+direction+'.webp'),Buffer.from(poseStrip,'base64'));
       ducks.push(r);
     }
   }
@@ -267,6 +300,17 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
   }
   if (!baseline) {
     for (const r of ducks) {
+      if (r.defender === 'nilo') {
+        const held = {frame:'crouch/02', source:[107,166], anchor:38, world:[88.81,137.78]};
+        assert.match(r.poses.guard.frame,/^guard\//,'The standing reference must show a guard drawing');
+        assert.deepEqual(r.poses.before,held,'Nilo must use the original held crouch');
+        assert.deepEqual(r.poses.after,held,'Nilo must return to the same drawing after the projectile');
+        assert.equal(r.poses.crossing?.frame,'crouch/03','Nilo must tuck under the passing fire');
+        assert.deepEqual(r.poseSequence,['crouch/02','crouch/04','crouch/03','crouch/04','crouch/02'],
+          'The tucked guard must lower and rise through the intermediate drawing');
+        const low = cases.find(c => c.attacker === 'brasa' && c.variant === 'low' && c.stance === 'crouch' && c.direction === r.direction);
+        assert.equal(low.approachDrawing,r.heldDrawing,'Nilo must hold the original drawing as low fire approaches');
+      }
       assert.ok(r.crossed && r.hp === 100,'High special should clear a ducking fighter: '+JSON.stringify(r));
       assert.ok(r.sampledFrames > 5 && r.minClearance > 0,'Expected visible space above the fighter: '+JSON.stringify(r));
     }

@@ -24,6 +24,16 @@ function observeDrawing() {
   const native = CanvasRenderingContext2D.prototype.drawImage;
   const sources = {};
   window.fighterDrawings = {};
+  // Replay the exact atlas draw and transform on a transparent comparison canvas.
+  window.copyFighterDrawing = (character, ctx) => {
+    const cel = sources[character];
+    ctx.save();
+    ctx.setTransform(cel.matrix);
+    ctx.drawImage(cel.image, ...cel.rect, ...cel.destination);
+    ctx.restore();
+    return {width:Math.hypot(cel.matrix.a,cel.matrix.b)*cel.destination[2],
+      height:Math.hypot(cel.matrix.c,cel.matrix.d)*cel.destination[3]};
+  };
   window.endingPixels = async character => {
     const cel = sources[character];
     if (!cel) return null;
@@ -56,6 +66,7 @@ function observeDrawing() {
       const rect = args.slice(0,4);
       window.fighterDrawings[match[1]] = [match[2], ...rect].join(':');
       sources[match[1]] = {image,rect,destination:args.slice(4),matrix:this.getTransform()};
+      if (window.qaHiddenFighter === match[1]) return;
     }
     return Reflect.apply(native, this, [image, ...args]);
   };

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { SPECIAL_PALMS, INTRO_FRAMES, MOVES, type Fighter, type FighterEnding, type Move } from './combat';
+import { SPECIAL_PALMS, INTRO_FRAMES, MOVES, type Fighter, type FighterEnding, type Match, type Move } from './combat';
 import { movePreset, type AnimationPreset } from './animation-presets';
 import { brasaClips } from './brasa-clips';
 
@@ -169,7 +169,8 @@ function effects(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro
   }
 }
 
-export function paintBrasa(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro: number | null, ending?: FighterEnding) {
+export function paintBrasa(g: Phaser.GameObjects.Graphics, f: Fighter, match: Match, intro: number | null, ending?: FighterEnding) {
+  const tick = match.tick;
   const actor = actorFor(g, f.x);
   const neutral = intro === null && !ending && !f.y && !f.vy && !f.stun && !f.move && !f.dash && !f.dodge && !f.crouch;
   if (actor.lastTick !== tick) {

@@ -26,7 +26,7 @@ Conferência de fontes em 03/12/2026; inspeção de código/licença, não bench
 
 ## Arte do elenco
 
-Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). Nilo tem 84 desenhos individuais e Brasa tem 97. O preset de especial inclui sequências em pé, agachado e no ar para cada lutador. A [revisão dos especiais](TEST_REPORTS/fighters-072.md) reúne os comandos e os testes. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os passos, a distância de contato e o dash. O [catálogo ilustrado](TEST_REPORTS/fighters-06.md) documenta o modelo do Nilo.
+Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). Nilo tem 85 desenhos individuais e Brasa tem 97. A [guarda agachada do Nilo](TEST_REPORTS/fighters-073.md) usa o desenho original e tem uma transição para a esquiva sob um projétil. O preset de especial inclui sequências em pé, agachado e no ar para cada lutador. A [revisão dos especiais](TEST_REPORTS/fighters-072.md) reúne os comandos e os testes. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os passos, a distância de contato e o dash. O [catálogo ilustrado](TEST_REPORTS/fighters-06.md) documenta o modelo do Nilo.
 
 ## Isolamento e aprovação
 
