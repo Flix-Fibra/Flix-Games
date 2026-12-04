@@ -36,6 +36,12 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    data: '2026-12-04',
+    tipo: 'plataforma',
+    titulo: 'Tema claro mais suave',
+    texto: 'No tema claro, o item escolhido e os botões marcados agora ficam em cinza, em vez de preto.',
+  },
+  {
     data: '2026-12-03',
     tipo: 'plataforma',
     titulo: 'Favoritos com pesquisa e filtros',

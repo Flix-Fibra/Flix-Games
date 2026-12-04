@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { formatarNumero, formatarPontos, formatarPontosFlix, nomeDaTemporada, regraDoRanking } from '../dados/formatar';
 import { servico } from '../dados/servico';
 import type { Jogo, LinhaRanking, LinhaRankingGeral, Perfil, RankingGeral } from '../dados/tipos';
@@ -7,6 +7,7 @@ import { AlturaSuave } from './AlturaSuave';
 import { Mini } from './Icones';
 import { chaveDoRanking, ConteudoLinha, Linha, Podio, SemRanking, useTemporadas } from './ListaRanking';
 import { SeletorJogo } from './SeletorJogo';
+import { useIndicador } from './useIndicador';
 
 interface Props {
   jogos: Jogo[];
@@ -49,6 +50,16 @@ export function Ranking({ jogos, perfil, jogoId, onJogo }: Props) {
 
   // Detalhe aberto no Geral: vale só para o resultado em que foi aberto (trocar o filtro fecha)
   const [aberto, setAberto] = useState<{ chave: string; apelido: string } | null>(null);
+  // Geral / Por jogo: a pílula corre para o lado escolhido, como no menu do topo. Como lá, a seleção muda NA HORA do
+  // clique e a troca do ranking vem em startTransition, para o redesenho da lista não atrasar nem travar a pílula.
+  const segmentos = useRef<HTMLDivElement>(null);
+  const [seg, setSeg] = useState<'geral' | 'jogo'>(jogo ? 'jogo' : 'geral');
+  useEffect(() => setSeg(jogoId ? 'jogo' : 'geral'), [jogoId]);
+  const pilula = useIndicador(segmentos, `[data-seg="${seg}"]`);
+  const escolherSeg = (s: 'geral' | 'jogo') => {
+    setSeg(s);
+    startTransition(() => onJogo(s === 'geral' ? null : jogo?.id ?? ultimoJogo ?? comRanking[0]!.id));
+  };
 
   if (comRanking.length === 0) {
     return (
@@ -75,9 +86,11 @@ export function Ranking({ jogos, perfil, jogoId, onJogo }: Props) {
       </div>
 
       <div className="gx-ranking-barra">
-        <div className="gx-segmentos" role="tablist" aria-label="Tipo de ranking">
-          <button type="button" role="tab" aria-selected={!jogo} onClick={() => onJogo(null)}>Geral</button>
-          <button type="button" role="tab" aria-selected={!!jogo} onClick={() => onJogo(jogo?.id ?? ultimoJogo ?? comRanking[0]!.id)}>Por jogo</button>
+        <div className="gx-segmentos" role="tablist" aria-label="Tipo de ranking" ref={segmentos}>
+          {/* pílula única que corre para o botão escolhido, como no menu do topo */}
+          <span className={'gx-segmentos-indicador' + (pilula.pronto ? ' pronto' : '')} aria-hidden="true" style={pilula.style} />
+          <button type="button" role="tab" data-seg="geral" aria-selected={seg === 'geral'} onClick={() => escolherSeg('geral')}>Geral</button>
+          <button type="button" role="tab" data-seg="jogo" aria-selected={seg === 'jogo'} onClick={() => escolherSeg('jogo')}>Por jogo</button>
         </div>
         {jogo && <SeletorJogo jogos={comRanking} atual={jogo} onEscolher={(j) => onJogo(j.id)} />}
       </div>

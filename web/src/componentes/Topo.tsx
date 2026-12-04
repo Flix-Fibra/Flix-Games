@@ -1,9 +1,10 @@
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fotoDoRosto } from '../personagem/flix';
 import { iniciais } from '../dados/apelido';
 import type { Aba, Perfil } from '../dados/tipos';
 import { Barras, Casa, Controle, Pessoa } from './Icones';
 import { LogoGames } from './LogoGames';
+import { useIndicador } from './useIndicador';
 
 interface Props {
   aba: Aba;
@@ -49,17 +50,7 @@ export function Topo({ aba, perfil, onAba, onTrocarPerfil }: Props) {
   const [sel, setSel] = useState(aba);
   useEffect(() => setSel(aba), [aba]);
   const escolher = (a: Aba) => { setSel(a); startTransition(() => onAba(a)); };
-  const [indicador, setIndicador] = useState({ x: 0, y: 0, w: 0, h: 0, pronto: false });
-  useLayoutEffect(() => {
-    const medir = () => {
-      const el = nav.current?.querySelector<HTMLElement>(`[data-aba="${sel}"]`);
-      setIndicador((atual) => ({ x: el?.offsetLeft ?? 0, y: el?.offsetTop ?? 0, w: el?.offsetWidth ?? 0, h: el?.offsetHeight ?? 0, pronto: atual.w > 0 }));
-    };
-    medir();
-    window.addEventListener('resize', medir);
-    void document.fonts?.ready.then(medir); // a largura muda quando a fonte termina de carregar
-    return () => window.removeEventListener('resize', medir);
-  }, [sel]);
+  const indicador = useIndicador(nav, `[data-aba="${sel}"]`);
 
   // Vidro escuro no topo depois de rolar (padrão Flix Pulse)
   const [rolado, setRolado] = useState(false);
@@ -79,8 +70,7 @@ export function Topo({ aba, perfil, onAba, onTrocarPerfil }: Props) {
         </button>
         <nav className="gx-nav" aria-label="Seções" ref={nav}>
           {/* Pílula de seleção única: desliza até o botão escolhido (só no computador) */}
-          <span className={'gx-nav-indicador' + (indicador.pronto ? ' pronto' : '')} aria-hidden="true"
-            style={{ transform: `translate(${indicador.x}px, ${indicador.y}px)`, width: indicador.w, height: indicador.h, opacity: indicador.w ? 1 : 0 }} />
+          <span className={'gx-nav-indicador' + (indicador.pronto ? ' pronto' : '')} aria-hidden="true" style={indicador.style} />
           {ITENS.map(({ aba: a, rotulo, Icone }) => (
             <button key={a} data-aba={a} className={'gx-nav-item' + (a === sel ? ' ativo' : '')} aria-current={a === aba ? 'page' : undefined} onClick={() => escolher(a)}>
               <Icone /><span>{rotulo}</span>

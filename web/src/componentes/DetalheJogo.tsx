@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as EventoPonteiro } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as EventoPonteiro } from 'react';
 import { iniciais } from '../dados/apelido';
 import { regraDoRanking, vistoHa } from '../dados/formatar';
 import { servico } from '../dados/servico';
@@ -54,52 +54,89 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
   const vizinhos = lista && onTrocar && i >= 0 && lista.length > 1
     ? { anterior: lista[(i - 1 + lista.length) % lista.length]!, proximo: lista[(i + 1) % lista.length]! }
     : null;
-  // De que lado o jogo novo entra: pelo da seta usada (ou do dedo que deslizou); null ao abrir a página
-  const [entrada, setEntrada] = useState<'esq' | 'dir' | null>(null);
-  const trocar = (lado: 'anterior' | 'proximo') => {
+  // Troca de jogo com a página deslizando como um card: a atual sai para um lado e a nova entra pelo outro.
+  // As animações são da Web Animations API, sobre `translate`: a animação de entrada da página (.gx-view, "entra")
+  // fica valendo sobre transform e opacity, e uma animação feita por script tem prioridade sobre a do CSS.
+  const pagina = useRef<HTMLElement>(null);
+  const pendente = useRef<{ lado: 'anterior' | 'proximo'; saida?: Animation } | null>(null);
+  const semMovimento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const trocar = (lado: 'anterior' | 'proximo', saida?: Animation) => {
     if (!vizinhos) return;
-    setEntrada(lado === 'proximo' ? 'dir' : 'esq');
+    pendente.current = { lado, saida };
     onTrocar!(vizinhos[lado]);
   };
+  // Jogo novo na tela: entra pelo lado de onde veio (antes da pintura, para não piscar no meio)
+  useLayoutEffect(() => {
+    const p = pendente.current, el = pagina.current;
+    pendente.current = null;
+    if (!p || !el) return;
+    const lado = p.lado === 'proximo' ? 1 : -1;
+    if (!semMovimento()) {
+      // depois de um deslize vem de mais longe (continua o movimento do dedo); nas setas e no teclado, um passo curto
+      const de = p.saida ? Math.round(window.innerWidth * 0.5) : 48;
+      el.animate([{ translate: `${lado * de}px 0`, opacity: 0 }, { translate: '0 0', opacity: 1 }],
+        { duration: p.saida ? 300 : 260, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }
+    p.saida?.cancel();
+  }, [jogo.id]);
 
-  // Deslizar o dedo no topo passa de jogo (só toque: com mouse, arrastar continua selecionando texto).
-  // touch-action: pan-y no CSS deixa a rolagem vertical com o navegador e entrega o movimento horizontal aqui.
-  const topo = useRef<HTMLDivElement>(null);
-  const gesto = useRef<{ id: number; x: number; y: number; t: number; horizontal: boolean | null } | null>(null);
+  // Deslizar o dedo na parte de cima da página (da capa até o texto do Sobre, antes das imagens, que deslizam
+  // sozinhas) passa de jogo. Só toque: com mouse, arrastar continua selecionando texto. touch-action: pan-y no CSS
+  // deixa a rolagem vertical com o navegador e entrega o movimento horizontal aqui.
+  const gesto = useRef<{ id: number; x: number; y: number; horizontal: boolean | null; trilha: { x: number; t: number }[] } | null>(null);
   const ignorarClique = useRef(false);
-  const arrastar = (dx: number | null) => {
-    const el = topo.current;
-    if (!el) return;
-    el.classList.toggle('arrastando', dx !== null);
-    if (dx === null) { el.style.removeProperty('--arrasto'); el.style.removeProperty('--arrasto-op'); return; }
-    el.style.setProperty('--arrasto', `${Math.round(dx * 0.45)}px`); // acompanha o dedo com folga, sem sair da tela
-    el.style.setProperty('--arrasto-op', String(Math.max(0.35, 1 - Math.abs(dx) / 320)));
+  const toqueInicio = (e: EventoPonteiro<HTMLElement>) => {
+    if (!vizinhos || e.pointerType !== 'touch' || !e.isPrimary || !pagina.current) return;
+    const alvo = e.target instanceof Element ? e.target : null;
+    if (alvo?.closest('.gx-galeria, input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    // termina onde começam as imagens (sem galeria, no fim do Sobre)
+    const galeria = pagina.current.querySelector('.gx-galeria'), sobre = pagina.current.querySelector('.gx-secao');
+    const limite = galeria ? galeria.getBoundingClientRect().top : sobre ? sobre.getBoundingClientRect().bottom : Infinity;
+    if (e.clientY >= limite) return;
+    gesto.current = { id: e.pointerId, x: e.clientX, y: e.clientY, horizontal: null, trilha: [{ x: e.clientX, t: e.timeStamp }] };
   };
-  const toqueInicio = (e: EventoPonteiro<HTMLDivElement>) => {
-    if (!vizinhos || e.pointerType !== 'touch' || !e.isPrimary) return;
-    gesto.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), horizontal: null };
-  };
-  const toqueMove = (e: EventoPonteiro<HTMLDivElement>) => {
-    const g = gesto.current;
-    if (!g || e.pointerId !== g.id) return;
+  const toqueMove = (e: EventoPonteiro<HTMLElement>) => {
+    const g = gesto.current, el = pagina.current;
+    if (!g || !el || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    // decide uma vez, depois de 10 px: mais de lado que de cima a baixo é troca de jogo; senão, deixa rolar
-    if (g.horizontal === null && Math.hypot(dx, dy) > 10) g.horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
-    if (g.horizontal) arrastar(dx);
+    // decide uma vez, depois de 8 px: mais de lado que de cima a baixo é troca de jogo; senão, deixa rolar
+    if (g.horizontal === null && Math.hypot(dx, dy) > 8) {
+      g.horizontal = Math.abs(dx) > Math.abs(dy);
+      if (g.horizontal) el.style.willChange = 'translate';
+    }
+    if (!g.horizontal) return;
+    g.trilha.push({ x: e.clientX, t: e.timeStamp });
+    while (g.trilha.length > 2 && e.timeStamp - g.trilha[0]!.t > 100) g.trilha.shift(); // só os últimos ~100 ms
+    if (!semMovimento()) el.style.translate = `${dx}px 0`; // a página acompanha o dedo, na mesma medida
   };
-  const toqueFim = (e: EventoPonteiro<HTMLDivElement>, valeu: boolean) => {
-    const g = gesto.current;
-    if (!g || e.pointerId !== g.id) return;
+  const toqueFim = (e: EventoPonteiro<HTMLElement>, valeu: boolean) => {
+    const g = gesto.current, el = pagina.current;
+    if (!g || !el || e.pointerId !== g.id) return;
     gesto.current = null;
-    arrastar(null);
-    if (!valeu || !g.horizontal) return;
+    if (!g.horizontal) return;
     const dx = e.clientX - g.x;
-    const rapido = performance.now() - g.t < 250 && Math.abs(dx) >= 30; // um "peteleco" curto também vale
-    if (Math.abs(dx) < 60 && !rapido) return;
+    const inicio = g.trilha[0]!;
+    const velocidade = (e.clientX - inicio.x) / Math.max(1, e.timeStamp - inicio.t); // px/ms no fim do gesto
+    const largura = window.innerWidth;
+    // passa com um quinto da tela, ou com um peteleco rápido no mesmo sentido
+    const passa = valeu && (Math.abs(dx) >= largura * 0.2 || (Math.abs(velocidade) >= 0.35 && Math.abs(dx) >= 20 && Math.sign(velocidade) === Math.sign(dx)));
+    el.style.translate = '';
+    el.style.willChange = '';
+    if (!passa) {
+      if (dx && !semMovimento()) el.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.16,1,.3,1)' });
+      return;
+    }
     // o toque que terminou o gesto não pode virar clique no Jogar, nas estrelas ou no favorito
     ignorarClique.current = true;
     window.setTimeout(() => { ignorarClique.current = false; }, 400);
-    trocar(dx < 0 ? 'proximo' : 'anterior'); // dedo para a esquerda traz o próximo, como virar página
+    const lado = dx < 0 ? 'proximo' : 'anterior'; // dedo para a esquerda traz o próximo, como virar página
+    if (semMovimento()) { trocar(lado); return; }
+    // a página termina de sair pelo lado do dedo, no ritmo do gesto, e só então o jogo troca
+    const resta = largura - Math.abs(dx);
+    const duracao = Math.min(220, Math.max(90, resta / Math.max(Math.abs(velocidade), 1.6)));
+    const saida = el.animate([{ translate: `${dx}px 0` }, { translate: `${Math.sign(dx) * largura}px 0`, opacity: 0.3 }],
+      { duration: duracao, easing: 'cubic-bezier(.3,.6,.6,1)', fill: 'forwards' });
+    saida.onfinish = () => trocar(lado, saida);
   };
 
   // Setas do teclado também passam de jogo (fora de campos de texto e sem janela aberta por cima)
@@ -126,16 +163,16 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
   }
 
   return (
-    <section className="gx-view ativa gx-detalhe" aria-label={jogo.nome}>
+    <section ref={pagina} className={'gx-view ativa gx-detalhe' + (vizinhos ? ' com-deslize' : '')} aria-label={jogo.nome}
+      onPointerDown={toqueInicio} onPointerMove={toqueMove}
+      onPointerUp={(e) => toqueFim(e, true)} onPointerCancel={(e) => toqueFim(e, false)}
+      onClickCapture={(e) => { if (ignorarClique.current) { e.preventDefault(); e.stopPropagation(); ignorarClique.current = false; } }}>
       <button type="button" className="gx-voltar" onClick={onVoltar}>‹ Voltar</button>
 
       {/* Topo no estilo de página de produto: capa, nome, categoria com a média, e Jogar com a nota ao lado */}
       {/* div, não <header>: o estilo global transforma todo <header> na barra fixa do topo */}
       {/* O alto da página fica na cor do jogo (brilho do topo); a animação do jogo em ação está na galeria, abaixo de Sobre */}
-      <div ref={topo} className={'gx-detalhe-topo' + (vizinhos ? ' com-setas' : '') + (entrada ? ` entra-${entrada}` : '')}
-        onPointerDown={toqueInicio} onPointerMove={toqueMove}
-        onPointerUp={(e) => toqueFim(e, true)} onPointerCancel={(e) => toqueFim(e, false)}
-        onClickCapture={(e) => { if (ignorarClique.current) { e.preventDefault(); e.stopPropagation(); ignorarClique.current = false; } }}>
+      <div className={'gx-detalhe-topo' + (vizinhos ? ' com-setas' : '')}>
         {vizinhos && (
           <>
             <button type="button" className="gx-detalhe-seta anterior" onClick={() => trocar('anterior')}
@@ -144,10 +181,10 @@ export function DetalheJogo({ jogo, perfil, onJogar, onFavoritar, onVoltar, onAv
               aria-label={`Próximo jogo: ${vizinhos.proximo.nome}`} title={vizinhos.proximo.nome}><Seta lado="dir" /></button>
           </>
         )}
-        <span key={'capa-' + jogo.id} data-capa={jogo.id} className="gx-cartao-capa gx-detalhe-capa" style={{ '--t1': jogo.cor1, '--t2': jogo.cor2 } as CSSProperties}>
+        <span data-capa={jogo.id} className="gx-cartao-capa gx-detalhe-capa" style={{ '--t1': jogo.cor1, '--t2': jogo.cor2 } as CSSProperties}>
           <CapaJogo jogo={jogo} />
         </span>
-        <div key={'info-' + jogo.id} className="gx-detalhe-info">
+        <div className="gx-detalhe-info">
           <h1 className="gx-detalhe-nome">{jogo.nome}</h1>
           <p className="gx-detalhe-sub">{jogo.genero}<Media avaliacao={avaliacao} /></p>
           <div className="gx-detalhe-acoes">

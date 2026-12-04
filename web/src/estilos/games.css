@@ -747,7 +747,7 @@ header{padding-bottom:1px} /* a linha de 1 px (transparente no topo, visível ao
 :root:not([data-theme=dark]) .gx-btn-jogar{box-shadow:0 1px 2px rgba(0,0,0,.08)}
 :root:not([data-theme=dark]) .gx-chip{background:#FFFFFF;border-color:#E5E5EA}
 :root:not([data-theme=dark]) .gx-categoria{background:#FFFFFF;border-color:#E5E5EA}
-:root:not([data-theme=dark]) .gx-categoria.ativo{background:#1D1D1F;border-color:#1D1D1F;color:#FFFFFF}
+:root:not([data-theme=dark]) .gx-categoria.ativo{background:var(--sel-fundo);border-color:var(--sel-fundo);color:#1D1D1F}
 
 /* Campos de formulário como no site: brancos, borda #E5E5EA, cantos de 12 px, 15 px */
 :root:not([data-theme=dark]) .perfil-form input:not([type=checkbox]),
@@ -757,8 +757,19 @@ header{padding-bottom:1px} /* a linha de 1 px (transparente no topo, visível ao
 :root:not([data-theme=dark]) .gx-hero-desc,
 :root:not([data-theme=dark]) .titulo-pagina p{color:#6E6E73;opacity:1}
 
-/* Item selecionado na fileira: contorno escuro (o branco sumia no fundo claro) e sombra leve */
-:root:not([data-theme=dark]) .gx-tile-arte::after{box-shadow:0 0 0 2px #1D1D1F,0 6px 16px rgba(0,0,0,.12)}
+/* Seleção no tema claro em cinza claro, não em preto (pedido do solicitante, 04/12/2026): contorno dos itens
+   selecionados e fundo dos botões marcados. O foco do teclado (:focus-visible) continua escuro, para ser visto. */
+:root:not([data-theme=dark]){--sel-contorno:#C7C7CC;--sel-fundo:#C7C7CC} /* fundo: cinza mais escuro que o #E3E3E8 da 1ª versão, a pedido */
+/* Item selecionado na fileira: contorno cinza (o branco sumia no fundo claro) e sombra leve */
+:root:not([data-theme=dark]) .gx-tile-arte::after{box-shadow:0 0 0 2px var(--sel-contorno),0 6px 16px rgba(0,0,0,.12)}
+:root:not([data-theme=dark]) .gx-pf.atual .gx-pf-av{border-color:var(--sel-contorno)}
+:root:not([data-theme=dark]) .gx-cor.ativa,:root:not([data-theme=dark]) .gx-av-cor.ativo{outline-color:var(--sel-contorno)}
+:root:not([data-theme=dark]) .gx-filtro[aria-selected=true],
+:root:not([data-theme=dark]) .gx-quem-gerenciar[aria-pressed=true],
+:root:not([data-theme=dark]) .gx-av-item.ativo{background:var(--sel-fundo);border-color:var(--sel-fundo);color:#1D1D1F}
+:root:not([data-theme=dark]) .lpc-acoes .btn[aria-pressed=true],
+:root:not([data-theme=dark]) .gx-segmentos button[aria-selected=true]{color:#1D1D1F}
+:root:not([data-theme=dark]) .gx-segmentos-indicador{background:var(--sel-fundo)}
 :root:not([data-theme=dark]) .gx-cartao-capa{box-shadow:none}
 @media (hover:hover){:root:not([data-theme=dark]) .gx-cartao-jogo:hover .gx-cartao-capa{box-shadow:0 8px 20px rgba(0,0,0,.12)}}
 
@@ -795,19 +806,9 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
   transition:opacity .2s,color .2s,background-color .2s}
 .gx-detalhe-seta svg{width:22px;height:22px;fill:none;stroke-width:1.6} /* fill:none: a regra geral de svg pinta por dentro */
 .gx-detalhe-topo.com-setas{padding-inline:22px} /* no celular, a capa e o texto não encostam nas setas */
-/* Deslizar o dedo no topo troca de jogo: o navegador fica só com a rolagem vertical e o zoom de pinça; a capa e o
-   texto acompanham o dedo (--arrasto, do DetalheJogo) e o jogo novo entra pelo lado de onde veio */
-.gx-detalhe-topo.com-setas{touch-action:pan-y pinch-zoom}
-.gx-detalhe-topo>.gx-detalhe-capa,.gx-detalhe-topo>.gx-detalhe-info{translate:var(--arrasto,0px) 0;opacity:var(--arrasto-op,1);
-  transition:transform .3s var(--ease),box-shadow .3s ease,translate .22s var(--ease),opacity .22s ease}
-.gx-detalhe-topo.arrastando>.gx-detalhe-capa,.gx-detalhe-topo.arrastando>.gx-detalhe-info{transition:none}
-.gx-detalhe-topo.entra-dir>.gx-detalhe-capa,.gx-detalhe-topo.entra-dir>.gx-detalhe-info{animation:gx-entra-dir .26s var(--ease)}
-.gx-detalhe-topo.entra-esq>.gx-detalhe-capa,.gx-detalhe-topo.entra-esq>.gx-detalhe-info{animation:gx-entra-esq .26s var(--ease)}
-@keyframes gx-entra-dir{from{translate:32px 0;opacity:0}}
-@keyframes gx-entra-esq{from{translate:-32px 0;opacity:0}}
-@media (prefers-reduced-motion:reduce){
-  .gx-detalhe-topo>.gx-detalhe-capa,.gx-detalhe-topo>.gx-detalhe-info{translate:none;opacity:1;animation:none!important}
-}
+/* Deslizar o dedo na parte de cima da página troca de jogo (DetalheJogo.tsx): o navegador fica só com a rolagem
+   vertical e o zoom de pinça; a galeria de imagens, com rolagem própria, continua deslizando de lado */
+.gx-detalhe.com-deslize{touch-action:pan-y pinch-zoom}
 .gx-detalhe-seta.anterior{left:calc(-1 * var(--pad, 16px) + 2px)}
 .gx-detalhe-seta.proximo{right:calc(-1 * var(--pad, 16px) + 2px)}
 .gx-detalhe-seta:focus-visible{opacity:1;color:var(--ink)}
@@ -1097,7 +1098,13 @@ button.gx-cartao-capa{width:100%;border:0;padding:0;cursor:pointer}
 .gx-segmentos{display:inline-flex;padding:3px;border-radius:999px;background:var(--hover);border:1px solid var(--line)}
 .gx-segmentos button{min-height:38px;padding:0 20px;border:0;border-radius:999px;background:none;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;
   transition:background-color .3s ease-out,color .3s ease-out}
-.gx-segmentos button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.gx-segmentos button[aria-selected=true]{color:var(--bg)}
+/* Pílula do escolhido: uma só, atrás dos botões, correndo de um para o outro como a do menu do topo (useIndicador) */
+.gx-segmentos{position:relative}
+.gx-segmentos button{position:relative;z-index:1}
+.gx-segmentos-indicador{position:absolute;left:0;top:0;border-radius:999px;background:var(--ink);pointer-events:none;z-index:0}
+.gx-segmentos-indicador.pronto{transition:transform .5s cubic-bezier(.22,1,.36,1),width .5s cubic-bezier(.22,1,.36,1),background-color .3s}
+@media (prefers-reduced-motion:reduce){.gx-segmentos-indicador.pronto{transition:none}}
 
 .gx-seletor{position:relative;min-width:0}
 .gx-seletor-botao{display:inline-flex;align-items:center;gap:10px;max-width:100%;min-height:44px;padding:4px 14px 4px 4px;border-radius:999px;
