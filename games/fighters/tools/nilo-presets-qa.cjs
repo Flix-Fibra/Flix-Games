@@ -5,8 +5,8 @@ const path = require('node:path');
 const labels = require('../animation-presets.json');
 const { observeDrawing } = require('./ending-qa.cjs');
 
-function preparePoseReview() {
-  document.querySelector('[data-character=nilo]').click();
+function preparePoseReview(character) {
+  document.querySelector('[data-character="' + character + '"]').click();
   document.getElementById('start').click();
   const match = window.__fighters.match;
   const [f, rival] = match.fighters;
@@ -18,7 +18,7 @@ function preparePoseReview() {
   match.endingFor = target => target === f ? ending : undefined;
   match.timer = 4200;
   const drawn = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  window.renderNiloPose = async (spec, facing) => {
+  window.renderFighterPose = async (spec, facing) => {
     const baseX = facing === 1 ? 395 : 565;
     rival.x = facing === 1 ? 680 : 280;
     rival.facing = -facing;
@@ -37,8 +37,8 @@ function preparePoseReview() {
     if (spec.ending) ending = {kind:spec.ending,age:58,groundedAge:58};
     match.tick += spec.ticks || 3;
     await drawn();
-    const cel = await window.endingPixels('nilo');
-    if (!cel) throw Error('No Nilo draw reached the canvas');
+    const cel = await window.endingPixels(character);
+    if (!cel) throw Error('No fighter draw reached the canvas');
     const canvas = document.querySelector('#stage canvas');
     const {left,right,bottom,top} = cel.bounds;
     // Copy game pixels directly at their actual resolution.
@@ -48,7 +48,7 @@ function preparePoseReview() {
     const review=document.createElement('canvas');
     review.width=w; review.height=h;
     review.getContext('2d').drawImage(canvas,x,y,w,h,0,0,w,h);
-    return {drawing:window.fighterDrawings.nilo,facing:cel.facing,bounds:cel.bounds,
+    return {drawing:window.fighterDrawings[character],facing:cel.facing,bounds:cel.bounds,
       picture:review.toDataURL('image/png').split(',')[1]};
   };
 }
@@ -89,24 +89,25 @@ async function reviewSheet(evaluate, captures) {
   return Buffer.from(data,'base64');
 }
 
-module.exports = async function checkNiloPresets({send, evaluate, wait, output, errors, url}) {
+module.exports = async function checkPresets({send, evaluate, wait, output, errors, url, character = 'nilo'}) {
   assert.deepEqual(poses.map(p => p.name).sort(), Object.keys(labels).sort());
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`(${observeDrawing.toString()})()`});
   await send('Page.navigate',{url});
   await wait('window.endingPixels && window.__fighters && window.fighterDrawings.nilo');
-  await evaluate(`(${preparePoseReview.toString()})()`);
-  const atlas = await evaluate("fetch('./art/nilo/clips/atlas.json').then(r=>r.json())");
+  await evaluate(`(${preparePoseReview.toString()})(${JSON.stringify(character)})`);
+  const atlas = await evaluate("fetch('./art/" + character + "/clips/atlas.json').then(r=>r.json())");
   const records = [];
   for (const side of [1,-1]) {
     const captures = [];
     for (const spec of poses) {
-      const draw = await evaluate(`renderNiloPose(${JSON.stringify(spec)},${side})`);
+      const draw = await evaluate(`renderFighterPose(${JSON.stringify(spec)},${side})`);
       const [file,...rect] = draw.drawing.split(':');
       assert.equal(file,'clips/'+spec.name+'.webp','Wrong texture for '+spec.name);
       const page = atlas.textures.find(texture => texture.image === spec.name+'.webp');
       const used = page.frames.find(({frame}) => [frame.x,frame.y,frame.w,frame.h].join(':') === rect.join(':'));
       assert.ok(used,'Canvas selected an unknown atlas rectangle: '+draw.drawing);
-      if (spec.frame) assert.equal(used.filename,spec.name+'/'+spec.frame,'Contact drawing');
+      const contact = spec.name === 'special' && character === 'brasa' ? '04' : spec.frame;
+      if (contact) assert.equal(used.filename,spec.name+'/'+contact,'Contact drawing');
       if (spec.name === 'ko') assert.equal(used.filename,page.frames.at(-1).filename,'Grounded KO rest');
       assert.equal(draw.facing,side,'Drawing faces expected direction');
       const b=draw.bounds;
@@ -118,7 +119,7 @@ module.exports = async function checkNiloPresets({send, evaluate, wait, output, 
     fs.writeFileSync(path.join(output,side===1?'poses-direita.webp':'poses-esquerda.webp'),sheet);
   }
   assert.deepEqual(errors,[]);
-  const report = {browser:(await send('Browser.getVersion')).product,
+  const report = {character, browser:(await send('Browser.getVersion')).product,
     build:await evaluate("document.querySelector('script[type=module][src]').getAttribute('src')"), records,errors};
   fs.writeFileSync(path.join(output,'presets-report.json'), JSON.stringify(report,null,2));
   console.log(records.length + ' canvas drawings verified across ' + poses.length + ' animation presets');

@@ -6,7 +6,7 @@ function setup() {
   const match = new Match();
   match.phase = 'fight';
   match.fighters[0].x = 400;
-  match.fighters[1].x = 460;
+  match.fighters[1].x = 513;
   const controls = new Controls();
   const advance = (n: number) => {
     for (let i = 0; i < n; i++) match.step([controls.read(match), {}]);
@@ -58,7 +58,7 @@ it('resolves point-blank specials even when the extended palm passes the defende
     const match = new Match(char);
     match.phase = 'fight';
     match.fighters[0].x = 400;
-    match.fighters[1].x = 452;
+    match.fighters[1].x = 512;
     match.step([{ attack: 'special' }, { block: true }]);
     for (let i = 0; i < 25; i++) match.step([{}, { block: true }]);
     expect(match.fighters[1].hp).toBe(99);
@@ -87,6 +87,7 @@ it('maps both PC layouts and guards while retreating on either side', () => {
 it('hits low from crouch and actually damages with a diagonal jump attack', () => {
   for (const direction of ['up','down'] as const) {
     const { match, controls, advance } = setup();
+    match.fighters[1].x = 535;
     controls.press('vertical', direction, match);
     controls.press('forward', 'right', match);
     controls.press('attack', 'strike', match);
@@ -138,6 +139,6 @@ it('requires two released taps of one direction within 12 ticks for a dash', () 
   expect(match.fighters[0].dash).toBe(12);
   const afterFirst = match.fighters[0].x;
   advance(11);
-  expect(match.fighters[0].x - afterFirst).toBe(97);
+  expect(match.fighters[0].x - afterFirst).toBe(122);
   expect(match.fighters[0].block).toBe(false);
 });

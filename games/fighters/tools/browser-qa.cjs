@@ -39,8 +39,18 @@ async function run() {
   await send('Runtime.enable'); await send('Network.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   const url = (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug';
-  if (process.env.QA_NILO_PRESETS === '1') {
-    await require('./nilo-presets-qa.cjs')({send, evaluate, wait, output, errors, url});
+  const presetCharacter = process.env.QA_PRESETS || (process.env.QA_NILO_PRESETS === '1' && 'nilo');
+  if (process.env.QA_GAIT) {
+    await require('./gait-qa.cjs')({send, evaluate, wait, output, errors, url, baseline: process.env.QA_GAIT === 'baseline'});
+    return;
+  }
+  if (process.env.QA_SPACING === '1') {
+    await require('./spacing-qa.cjs')({send, evaluate, wait, output, errors, url});
+    return;
+  }
+  if (presetCharacter) {
+    assert.ok(['brasa','nilo'].includes(presetCharacter));
+    await require('./nilo-presets-qa.cjs')({send, evaluate, wait, output, errors, url, character:presetCharacter});
     return;
   }
   await send('Page.navigate', {url});
@@ -92,11 +102,11 @@ async function run() {
   assert.ok(await evaluate('__fighters.match.fighters[0].x') < x); results.push('Keyboard movement');
   await delay(200); await check('Keyboard neutral releases guard', '!__fighters.match.fighters[0].block');
   // Fixed setup isolates input-to-combat assertions from CPU variability; production uses same simulation.
-  await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5820;__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=90`);
+  await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5820;__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=512;__fighters.match.fighters[1].stun=90`);
   await tap('KeyQ'); await wait('__fighters.match.fighters[1].hp < 100'); await check('Keyboard attack damages CPU', '__fighters.match.fighters[1].hp < 100'); await shot('02-combate');
   async function positionRivals() {
     await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5800;
-      __fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=60`);
+      __fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=512;__fighters.match.fighters[1].stun=60`);
   }
   // The higher arc carries Brasa's foot over a standing opponent on ascent.
   // Time this hit on the descent, as the player would on a jump-in.
@@ -157,7 +167,7 @@ async function run() {
   await touch('touchStart',[up,strike]); await touch('touchEnd',[]);
   await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); results.push('Touch jumping attack hits');
   await positionRivals();
-  await evaluate('__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=459;__fighters.match.fighters[1].stun=150');
+  await evaluate('__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=512;__fighters.match.fighters[1].stun=150');
   await touch('touchStart',[strike]); await touch('touchEnd',[]);
   await touch('touchStart',[strike]); await touch('touchEnd',[]);
   await wait('__fighters.match.fighters[0].combo >= 2');

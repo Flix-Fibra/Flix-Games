@@ -261,7 +261,7 @@ module.exports = async function checkEndings({send, evaluate, shot, key, output,
     }
     if (s.name === 'nilo-ko-chao') {
       const held = samples.filter(frame => frame.elapsed >= 95);
-      checks.brasaRecoveredFromKick = held.every(frame => frame.fighters[other].drawing !== 'poses.webp:1800:0:450:384');
+      checks.brasaRecoveredFromKick = held.every(frame => frame.fighters[other].drawing?.startsWith('clips/win.webp:'));
     }
     if (loser === 'nilo' && s.reason === 'ko' && !s.airborne) {
       const [a,b] = settledBounds;

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import pivots from '../art-source/nilo/pivots.json';
-import { movePreset, type AnimationPreset } from './animation-presets';
+import { numberedClips, movePreset, type AnimationPreset } from './animation-presets';
 import { MOVES, type Fighter, type FighterEnding, type Move } from './combat';
 
 const texture = 'nilo-fighter';
@@ -13,12 +13,7 @@ const dashSoles = {
 } as const;
 const stride = { walk: 100, retreat: 76 } as const;
 type Gait = keyof typeof stride;
-const anchors: Record<AnimationPreset, readonly number[]> = pivots;
-export const niloClips = Object.fromEntries(
-  Object.entries(anchors).map(([action, values]) => [
-    action, values.map((_, i) => action + '/' + String(i + 1).padStart(2, '0')),
-  ]),
-) as Record<AnimationPreset, string[]>;
+export const niloClips = numberedClips(pivots);
 
 export function preloadNilo(scene: Phaser.Scene) {
   const folder = import.meta.env.BASE_URL + 'art/nilo/clips/';

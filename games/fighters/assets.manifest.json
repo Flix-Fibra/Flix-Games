@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "characters": {
     "nilo": {
       "art": "public/art/nilo/",
@@ -16,17 +16,13 @@
       "art": "public/art/brasa/",
       "animation": "src/brasa.ts",
       "sheetPacker": "tools/bake-brasa-footwork.py",
-      "sourceDrawings": "art-source/brasa/",
+      "sourceDrawings": "art-source/brasa/frames/",
       "portrait": "public/art/brasa/portrait.webp",
       "mural": "public/art/brasa/mural.webp",
-      "sheets": [
-        "public/art/brasa/poses.webp",
-        "public/art/brasa/motion.webp",
-        "public/art/brasa/motion.json",
-        "public/art/brasa/footwork.webp",
-        "public/art/brasa/footwork.json"
-      ],
-      "presets": "src/brasa-clips.ts"
+      "presets": "src/brasa-clips.ts",
+      "modelFrame": "art-source/brasa/reference.png",
+      "selectionSources": "art-source/brasa/selection/",
+      "atlas": "public/art/brasa/clips/atlas.json"
     }
   },
   "environment": {

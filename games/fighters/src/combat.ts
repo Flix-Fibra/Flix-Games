@@ -3,7 +3,8 @@ export type Character = 'nilo' | 'brasa';
 export type Move = 'punch' | 'kick' | 'low' | 'air' | 'special';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; dash?: number; attack?: Move }
 export const ARENA = { left: -112, right: 1072, cameraLeft: -224, cameraRight: 1184 } as const;
-const DASH_SPEED = [4, 7, 10, 12, 13, 13, 12, 10, 8, 6, 4, 2] as const;
+export const STANDING_GAP = 112;
+const DASH_SPEED = [5, 9, 13, 15, 16, 16, 15, 13, 10, 7, 5, 3] as const;
 export const INTRO_FRAMES = 180;
 export const ROSTER = {
   nilo: { name: 'NILO', element: 'Condutor elétrico', color: 0x5ee9ff, speed: 3.4 },
@@ -20,7 +21,7 @@ export const MOVES = {
 } as const;
 // Tip of the extended limb in the first active drawing, measured from the planted foot.
 const CONTACT = {
-  brasa: { punch: [110, 126], kick: [128, 119], low: [136, 8], air: [99, 94] },
+  brasa: { punch: [109, 125], kick: [126, 124], low: [134, 38], air: [97, 6] },
   nilo: { punch: [97, 162], kick: [137, 148], low: [139, 14], air: [124, 7] },
 } as const;
 const BODY_HALF_WIDTH = 20;
@@ -67,20 +68,32 @@ function advanceFlight(f: Fighter) {
   }
 }
 // The shoulders narrow near the head. A jumper can exchange sides once the feet clear it.
-function separateBodies(a: Fighter, b: Fighter, side: number) {
+function separateBodies(a: Fighter, b: Fighter, side: number, startA = a.x, startB = b.x) {
   const lower = a.y <= b.y ? a : b;
-  const overlapHeight = bodyHeight(lower) - Math.abs(a.y - b.y);
+  const height = bodyHeight(lower);
+  const overlapHeight = height - Math.abs(a.y - b.y);
   if (overlapHeight <= 0) return;
-  const gap = 50 * clamp(overlapHeight / 48, 0, 1);
+  // The wider standing stance belongs to the legs. Clear the shoulders on
+  // the way up without letting the feet cross a rival's head before the apex.
+  const gap = STANDING_GAP * Math.min(1, overlapHeight / (height * .68));
   if ((b.x - a.x) * side >= gap) return;
   if ((a.y > 0) !== (b.y > 0)) {
     const jumper = a.y > 0 ? a : b;
     const grounded = jumper === a ? b : a;
     const direction = jumper === a ? -side : side;
-    jumper.x = clamp(grounded.x + direction * gap, ARENA.left, ARENA.right);
-    grounded.x = clamp(jumper.x - direction * gap, ARENA.left, ARENA.right);
+    const contact = grounded.x + direction * gap;
+    jumper.x = clamp(contact, ARENA.left, ARENA.right);
+    if (jumper.x !== contact) grounded.x = clamp(jumper.x - direction * gap, ARENA.left, ARENA.right);
   } else {
-    const middle = clamp((a.x + b.x) / 2, ARENA.left + gap / 2, ARENA.right - gap / 2);
+    // A grounded approach stops at the defender. When both close the gap, each
+    // gives up the fraction of the closing distance supplied by their movement.
+    const approachA = Math.max(0, (a.x - startA) * side);
+    const approachB = Math.max(0, (startB - b.x) * side);
+    const total = approachA + approachB;
+    const shareA = total > 0 ? approachA / total : .5;
+    const penetration = gap - (b.x - a.x) * side;
+    const contactA = a.x - side * penetration * shareA;
+    const middle = clamp(contactA + side * gap / 2, ARENA.left + gap / 2, ARENA.right - gap / 2);
     a.x = middle - side * gap / 2;
     b.x = middle + side * gap / 2;
   }
@@ -116,9 +129,12 @@ export class Match {
     }
     this.timer--;
     const [a, b] = this.fighters;
-    const previousSide = Math.sign(b.x - a.x) || a.facing;
+    const startA = a.x, startB = b.x;
+    const previousSide = Math.sign(startB - startA) || a.facing;
     this.fighters.forEach((f, i) => this.updateFighter(f, this.fighters[1 - i]!, inputs[i]!, i));
-    separateBodies(a, b, previousSide);
+    separateBodies(a, b, previousSide, startA, startB);
+    if (a.walking && Math.abs(a.x - startA) < .01) { a.walking = false; a.walkVelocity = 0; }
+    if (b.walking && Math.abs(b.x - startB) < .01) { b.walking = false; b.walkVelocity = 0; }
     // Resolve the landing orientation after both fighters and their pushboxes have moved.
     for (const [f, enemy] of [[a, b], [b, a]] as const) {
       if (f.y === 0 && !f.move && !f.stun && !f.dodge && !f.dash) f.facing = enemy.x >= f.x ? 1 : -1;
@@ -261,7 +277,7 @@ export class Match {
       f.age++;
       const data = MOVES[f.move];
       if (f.move === 'special' && f.age === data.startup) {
-        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 96 : 99), y: f.y + (f.char === 'nilo' ? 143 : 124), dir: f.facing, life: 125 });
+        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 96 : 84), y: f.y + (f.char === 'nilo' ? 143 : 130), dir: f.facing, life: 125 });
       }
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
     }

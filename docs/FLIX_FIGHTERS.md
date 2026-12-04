@@ -1,4 +1,4 @@
-# Flix Fighters — protótipo 0.6
+# Flix Fighters — protótipo 0.7
 
 ## Ficha de gameplay (04/12/2026)
 
@@ -6,7 +6,7 @@ Nilo e Brasa duelam na Estação Aurora. O jogador controla a distância, escolh
 
 O salto diagonal permite passar por cima do adversário e virar no pouso. No celular, arrastar para cima enquanto segura uma direção salta para aquele lado.
 
-Dois toques na mesma direção dão um dash com impulso e freada. A arena tem 1.184 px entre os limites de deslocamento. A câmera acompanha o centro da luta e abre junto às extremidades ou quando os jogadores se afastam.
+Dois toques na mesma direção dão um dash de 127 px para a frente ou 104 px para trás em espaço livre. No chão, um lutador para a 112 px do eixo do rival. Os golpes ainda alcançam o adversário nessa distância. A arena tem 1.184 px entre os limites de deslocamento. A câmera acompanha o centro da luta e abre junto às extremidades ou quando os jogadores se afastam.
 
 No último golpe, o ataque se encerra e o corpo continua sujeito à gravidade. Nocaute, vitória, empate e derrota por tempo têm estados de apresentação próprios. O jogador perde por tempo com a vida que tinha quando o relógio zerou.
 
@@ -26,7 +26,7 @@ Conferência de fontes em 03/12/2026; inspeção de código/licença, não bench
 
 ## Arte do elenco
 
-Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). O Nilo tem 75 desenhos editáveis individuais. O [comparativo visual e o catálogo ilustrado](TEST_REPORTS/fighters-06.md) mostram a identidade utilizada nos golpes, na movimentação e no fim de round.
+Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). O Nilo tem 75 desenhos editáveis individuais e a Brasa tem 85. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os novos passos, a distância de contato e o dash. O [comparativo visual e o catálogo ilustrado](TEST_REPORTS/fighters-06.md) mostram a identidade utilizada nos golpes, na movimentação e no fim de round.
 
 ## Isolamento e aprovação
 

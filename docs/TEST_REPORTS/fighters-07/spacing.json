@@ -1,0 +1,86 @@
+{
+  "build": "./assets/index-CmXLuxnN.js",
+  "cases": [
+    {
+      "character": "brasa",
+      "direction": 1,
+      "free": [
+        127,
+        104.14000000000004
+      ],
+      "minimumGap": 112,
+      "standing": 112,
+      "stopped": true,
+      "stationaryRival": true,
+      "stoppedDash": 112,
+      "rivalStayedOnDash": true,
+      "jabHit": true,
+      "kickHit": true,
+      "wallGap": 112,
+      "wallStayed": true,
+      "walkDrawings": 8,
+      "retreatDrawings": 8
+    },
+    {
+      "character": "brasa",
+      "direction": -1,
+      "free": [
+        127,
+        104.13999999999999
+      ],
+      "minimumGap": 112,
+      "standing": 112,
+      "stopped": true,
+      "stationaryRival": true,
+      "stoppedDash": 112,
+      "rivalStayedOnDash": true,
+      "jabHit": true,
+      "kickHit": true,
+      "wallGap": 112,
+      "wallStayed": true,
+      "walkDrawings": 8,
+      "retreatDrawings": 8
+    },
+    {
+      "character": "nilo",
+      "direction": 1,
+      "free": [
+        127,
+        104.14000000000004
+      ],
+      "minimumGap": 112,
+      "standing": 112,
+      "stopped": true,
+      "stationaryRival": true,
+      "stoppedDash": 112,
+      "rivalStayedOnDash": true,
+      "jabHit": true,
+      "kickHit": true,
+      "wallGap": 112,
+      "wallStayed": true,
+      "walkDrawings": 8,
+      "retreatDrawings": 8
+    },
+    {
+      "character": "nilo",
+      "direction": -1,
+      "free": [
+        127,
+        104.13999999999999
+      ],
+      "minimumGap": 112,
+      "standing": 112,
+      "stopped": true,
+      "stationaryRival": true,
+      "stoppedDash": 112,
+      "rivalStayedOnDash": true,
+      "jabHit": true,
+      "kickHit": true,
+      "wallGap": 112,
+      "wallStayed": true,
+      "walkDrawings": 8,
+      "retreatDrawings": 8
+    }
+  ],
+  "errors": []
+}

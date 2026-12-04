@@ -1,0 +1,46 @@
+{
+  "before": {
+    "build": "./assets/index-BBtKaKY4.js",
+    "results": {
+      "walk": {
+        "seen": 8,
+        "movingSteps": 36,
+        "stalledDrawings": 23,
+        "samplesSameDrawing": 23,
+        "medianTravelOnHeldDrawingPx": 0.0
+      },
+      "retreat": {
+        "seen": 6,
+        "movingSteps": 63,
+        "stalledDrawings": 43,
+        "samplesSameDrawing": 43,
+        "medianTravelOnHeldDrawingPx": 0.0
+      }
+    }
+  },
+  "after": {
+    "build": "./assets/index-CmXLuxnN.js",
+    "results": {
+      "walk": {
+        "seen": 8,
+        "movingSteps": 36,
+        "stalledDrawings": 0,
+        "samplesSameDrawing": 18,
+        "medianTravelOnHeldDrawingPx": 3.7,
+        "atPoseChangeSupportSamples": 18,
+        "atPoseChangeMedianSoleMotionPx": 1.9,
+        "atPoseChangeMaxSoleMotionPx": 5.9
+      },
+      "retreat": {
+        "seen": 8,
+        "movingSteps": 63,
+        "stalledDrawings": 0,
+        "samplesSameDrawing": 41,
+        "medianTravelOnHeldDrawingPx": 2.15,
+        "atPoseChangeSupportSamples": 22,
+        "atPoseChangeMedianSoleMotionPx": 2.65,
+        "atPoseChangeMaxSoleMotionPx": 9.85
+      }
+    }
+  }
+}

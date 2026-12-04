@@ -8,7 +8,7 @@ import { brasaClips } from './brasa-clips';
 type FighterArt = {
   preload: typeof preloadBrasa;
   paint: typeof paintBrasa;
-  presets: Record<AnimationPreset, readonly (number | string)[]>;
+  presets: Record<AnimationPreset, readonly string[]>;
 };
 
 export const fighterArt = {

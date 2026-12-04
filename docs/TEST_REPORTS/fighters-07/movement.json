@@ -1,0 +1,391 @@
+{
+  "browser": "Chrome/158.0.8127.108",
+  "scenarios": [
+    {
+      "name": "brasa-wasd-direita",
+      "character": "brasa",
+      "direction": 1,
+      "input": "wasd",
+      "launch": [
+        {
+          "x": 346.9499999999998,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        },
+        {
+          "x": 461.15000000000043,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        }
+      ],
+      "images": [
+        "Passo 1",
+        "Passo 2",
+        "Passo 3",
+        "Passo 4",
+        "Subida",
+        "Troca de lado",
+        "Descida",
+        "Pouso"
+      ],
+      "peak": 231.6000000000001,
+      "crossingHeight": 231,
+      "airborneTravel": 244,
+      "landingGap": 146,
+      "landingFacing": -1,
+      "cpuActed": true,
+      "checks": {
+        "walked": true,
+        "approached": true,
+        "tookOff": true,
+        "roseAndFell": true,
+        "clearedHead": true,
+        "landedAcross": true,
+        "facedOpponent": true,
+        "normalCpuActive": true
+      }
+    },
+    {
+      "name": "nilo-setas-esquerda",
+      "character": "nilo",
+      "direction": -1,
+      "input": "arrows",
+      "launch": [
+        {
+          "x": 614.2711267605634,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        },
+        {
+          "x": 502.27112676056345,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        }
+      ],
+      "images": [
+        "Passo 1",
+        "Passo 2",
+        "Passo 3",
+        "Passo 4",
+        "Subida",
+        "Troca de lado",
+        "Descida",
+        "Pouso"
+      ],
+      "peak": 231.6000000000001,
+      "crossingHeight": 232,
+      "airborneTravel": 244,
+      "landingGap": 151,
+      "landingFacing": 1,
+      "cpuActed": true,
+      "checks": {
+        "walked": true,
+        "approached": true,
+        "tookOff": true,
+        "roseAndFell": true,
+        "clearedHead": true,
+        "landedAcross": true,
+        "facedOpponent": true,
+        "normalCpuActive": true
+      }
+    },
+    {
+      "name": "brasa-dois-toques-esquerda",
+      "character": "brasa",
+      "direction": -1,
+      "input": "twoTouch",
+      "launch": [
+        {
+          "x": 610.1316901408444,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        },
+        {
+          "x": 498.1316901408444,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        }
+      ],
+      "images": [
+        "Passo 1",
+        "Passo 2",
+        "Passo 3",
+        "Passo 4",
+        "Subida",
+        "Troca de lado",
+        "Descida",
+        "Pouso"
+      ],
+      "peak": 231.6000000000001,
+      "crossingHeight": 227,
+      "airborneTravel": 241,
+      "landingGap": 138,
+      "landingFacing": 1,
+      "cpuActed": true,
+      "checks": {
+        "walked": true,
+        "approached": true,
+        "tookOff": true,
+        "roseAndFell": true,
+        "clearedHead": true,
+        "landedAcross": true,
+        "facedOpponent": true,
+        "normalCpuActive": true
+      }
+    },
+    {
+      "name": "nilo-arrasto-direita",
+      "character": "nilo",
+      "direction": 1,
+      "input": "drag",
+      "launch": [
+        {
+          "x": 345.2499999999996,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        },
+        {
+          "x": 461.9499999999998,
+          "y": 0,
+          "hp": 100,
+          "move": null
+        }
+      ],
+      "images": [
+        "Passo 1",
+        "Passo 2",
+        "Passo 3",
+        "Passo 4",
+        "Subida",
+        "Troca de lado",
+        "Descida",
+        "Pouso"
+      ],
+      "peak": 231.6000000000001,
+      "crossingHeight": 231,
+      "airborneTravel": 248,
+      "landingGap": 151,
+      "landingFacing": -1,
+      "cpuActed": true,
+      "checks": {
+        "walked": true,
+        "approached": true,
+        "tookOff": true,
+        "roseAndFell": true,
+        "clearedHead": true,
+        "landedAcross": true,
+        "facedOpponent": true,
+        "normalCpuActive": true
+      }
+    },
+    {
+      "name": "brasa-partida-normal",
+      "character": "brasa",
+      "direction": 1,
+      "input": "wasd",
+      "fromSpawn": true,
+      "launch": [
+        {
+          "x": 483.8999999999994,
+          "y": 0,
+          "hp": 84,
+          "move": null
+        },
+        {
+          "x": 601.3500000000004,
+          "y": 0,
+          "hp": 100,
+          "move": "kick"
+        }
+      ],
+      "images": [
+        "Passo 1",
+        "Passo 2",
+        "Passo 3",
+        "Passo 4",
+        "Subida",
+        "Troca de lado",
+        "Descida",
+        "Pouso"
+      ],
+      "peak": 231.6000000000001,
+      "crossingHeight": 229,
+      "airborneTravel": 249,
+      "landingGap": 131,
+      "landingFacing": -1,
+      "cpuActed": true,
+      "checks": {
+        "walked": true,
+        "approached": true,
+        "tookOff": true,
+        "roseAndFell": true,
+        "clearedHead": true,
+        "landedAcross": true,
+        "facedOpponent": true,
+        "normalCpuActive": true
+      }
+    }
+  ],
+  "dashes": [
+    {
+      "name": "dash-wasd-esquerda",
+      "character": "brasa",
+      "firstTick": 2,
+      "secondTick": 7,
+      "distance": 104.1400000000001,
+      "maxSpeed": 13.120000000000005,
+      "sampledDashSteps": 10,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    },
+    {
+      "name": "dash-wasd-direita",
+      "character": "brasa",
+      "firstTick": 2,
+      "secondTick": 5,
+      "distance": 127,
+      "maxSpeed": 16,
+      "sampledDashSteps": 9,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    },
+    {
+      "name": "dash-setas-esquerda",
+      "character": "nilo",
+      "firstTick": 2,
+      "secondTick": 7,
+      "distance": 104.1400000000001,
+      "maxSpeed": 13.120000000000005,
+      "sampledDashSteps": 9,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    },
+    {
+      "name": "dash-setas-direita",
+      "character": "nilo",
+      "firstTick": 2,
+      "secondTick": 5,
+      "distance": 127,
+      "maxSpeed": 16,
+      "sampledDashSteps": 11,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    },
+    {
+      "name": "dash-toque-esquerda",
+      "character": "brasa",
+      "firstTick": 3,
+      "secondTick": 7,
+      "distance": 104.1400000000001,
+      "maxSpeed": 13.120000000000005,
+      "sampledDashSteps": 9,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    },
+    {
+      "name": "dash-toque-direita",
+      "character": "brasa",
+      "firstTick": 8,
+      "secondTick": 14,
+      "distance": 99.38414634146375,
+      "maxSpeed": 16,
+      "sampledDashSteps": 9,
+      "checks": {
+        "selectedFighter": true,
+        "singleTapWalked": true,
+        "quickDoubleTap": true,
+        "movedInDirection": true,
+        "returnedToNeutral": true
+      }
+    }
+  ],
+  "camera": [
+    {
+      "name": "camera-direita",
+      "playerX": 1052.9699999999953,
+      "rivalX": 926.9699999999953,
+      "baseline": {
+        "left": 97.49770634275637,
+        "top": 0,
+        "width": 960,
+        "zoom": 1
+      },
+      "finalCamera": {
+        "left": 125.1076924115082,
+        "top": -44.29551277401191,
+        "width": 1058.8923075884918,
+        "zoom": 0.9066077759940405
+      },
+      "maxWidth": 1058.8923075884918,
+      "pan": 77.05613986299772,
+      "minimumMarginPx": 118.79281688850335,
+      "checks": {
+        "passedOldWall": true,
+        "followsPlayers": true,
+        "openedAtBoundary": true,
+        "bothOnScreen": true,
+        "cpuFollowed": true
+      }
+    },
+    {
+      "name": "camera-esquerda",
+      "playerX": -92.96999999999966,
+      "rivalX": 33.03000000000034,
+      "baseline": {
+        "left": -90.318402724762,
+        "top": 0,
+        "width": 960,
+        "zoom": 1
+      },
+      "finalCamera": {
+        "left": -224,
+        "top": -44.39422425031671,
+        "width": 1059.1126866983814,
+        "zoom": 0.9064191299536315
+      },
+      "maxWidth": 1059.1126866983814,
+      "pan": 84.12525392604732,
+      "minimumMarginPx": 118.76809859782465,
+      "checks": {
+        "passedOldWall": true,
+        "followsPlayers": true,
+        "openedAtBoundary": true,
+        "bothOnScreen": true,
+        "cpuFollowed": true
+      }
+    }
+  ],
+  "errors": []
+}
