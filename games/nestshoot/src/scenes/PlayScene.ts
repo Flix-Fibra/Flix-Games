@@ -259,7 +259,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.runId = this.bridge.newRunId();
     this.bridge.sendStarted(this.runId);
-    this.startedAt = this.time.now;
+    this.startedAt = performance.now(); // relógio real: o da cena fica parado fora dela e marcava o início antes da hora
   }
 
   // ---- árvore ---------------------------------------------------------------------------------------------------------
@@ -975,7 +975,7 @@ export class PlayScene extends Phaser.Scene {
     this.bridge.sendGameOver({
       runId: this.runId,
       score: this.score.score,
-      durationMs: Math.round(this.time.now - this.startedAt),
+      durationMs: Math.round(performance.now() - this.startedAt),
       meta: { nests: this.score.hits, bestStreak: this.score.bestStreak },
     });
     this.time.delayedCall(600, () => this.showGameOver());
