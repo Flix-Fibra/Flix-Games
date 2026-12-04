@@ -53,9 +53,9 @@ it('discards opening taps during countdown', () => {
   expect(controls.read(match).attack).toBeUndefined();
 });
 
-it.each(['keyboard', 'touch'] as const)('remembers Brasa’s stance at the special press on %s', device => {
+it.each([['brasa','keyboard'], ['brasa','touch'], ['nilo','keyboard'], ['nilo','touch']] as const)('remembers %s’s stance at the special press on %s', (char, device) => {
   for (const low of [false, true]) {
-    const match = new Match('brasa'), controls = new Controls();
+    const match = new Match(char), controls = new Controls();
     match.phase = 'fight';
     match.freeze = 2;
     if (low) controls.press('direction', 'down', match, device);

@@ -1,20 +1,21 @@
 import type Phaser from 'phaser';
-import { BRASA_FIRE, INTRO_FRAMES, SHOT_LIFETIME, type Match, type Impact, type Shot } from './combat';
+import { BRASA_FIRE, INTRO_FRAMES, SHOT_LIFETIME, SHOT_SPEED, type Match, type Impact, type Shot } from './combat';
 
 import { brasaEntryOffset } from './brasa';
 
 type Graphics = Phaser.GameObjects.Graphics;
 
-function drawLightning(g: Graphics, x: number, y: number, dir: number, tick: number) {
+function drawLightning(g: Graphics, x: number, y: number, dir: number, tick: number, travel: number) {
+  const tail = dir * Math.min(1, travel / 72);
   for (const side of [-1, 1]) {
     const bend = 4 + Math.sin(tick * 0.65 + side) * 5;
     g.lineStyle(5, 0x1577d4, .9);
     g.beginPath();
-    g.moveTo(x - dir * 72, y + side * 6);
-    g.lineTo(x - dir * 47, y + side * bend);
-    g.lineTo(x - dir * 53, y + side * 15);
-    g.lineTo(x - dir * 18, y - side * bend);
-    g.lineTo(x - dir * 21, y + side * 4);
+    g.moveTo(x - tail * 72, y + side * 6);
+    g.lineTo(x - tail * 53, y + side * bend);
+    g.lineTo(x - tail * 46, y + side * 8);
+    g.lineTo(x - tail * 23, y - side * bend);
+    g.lineTo(x - tail * 16, y + side * 4);
     g.lineTo(x + dir * 11, y);
     g.strokePath();
     g.lineStyle(2, 0xd7ffff, 1);
@@ -39,10 +40,11 @@ function drawFire(g: Graphics, x: number, y: number, dir: number, tick: number, 
 
 function drawShot(g: Graphics, shot: Shot, match: Match) {
   const y = 430 - shot.y;
+  const travel = (SHOT_LIFETIME - shot.life) * SHOT_SPEED;
   if (match.fighters[shot.owner]!.char === 'brasa') {
-    drawFire(g, shot.x, y, shot.dir, match.tick, (SHOT_LIFETIME - shot.life) * BRASA_FIRE.speed);
+    drawFire(g, shot.x, y, shot.dir, match.tick, travel);
   } else {
-    drawLightning(g, shot.x, y, shot.dir, match.tick);
+    drawLightning(g, shot.x, y, shot.dir, match.tick, travel);
   }
 }
 

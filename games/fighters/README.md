@@ -13,9 +13,12 @@ Duelo 2D contra a CPU em rounds de 99 segundos. Escolha Nilo para lutar com elet
 | Ataque padrão | Q ou Z | Golpe |
 | Ataque baixo ou aéreo | Ataque agachado ou durante o salto | ↓ + Golpe ou pule e toque em Golpe |
 | Emendar um chute | Q ou Z de novo ao acertar | Golpe de novo ao acertar |
-| Especial | E ou X | Especial |
-| Especial baixo da Brasa | Segure S ou ↓ e aperte E ou X | Segure ↓ e toque em Especial |
+| Especial normal | Em pé, E ou X | Em pé, toque em Especial |
+| Especial baixo | Segure S ou ↓ e aperte E ou X | Segure ↓ e toque em Especial |
+| Especial aéreo | Pule com W ou ↑ e aperte E ou X | Pule e toque em Especial |
 | Defender | Segure a direção contrária ao rival | Recue ou solte os direcionais |
+
+Brasa e Nilo usam os mesmos comandos. Agache para deixar o especial normal passar. O disparo baixo de qualquer lutador atinge o adversário agachado. Pule por cima dele ou bloqueie para reduzir o dano a 1. No especial aéreo, o lutador termina a carga no ar antes de cair e dispara em linha reta à altura das mãos. O que vale para o acerto é a posição do adversário quando o projétil chega.
 
 O dash dura 12 passos (0,20 s). Solte e toque na mesma direção novamente em até 0,20 s. Avança 127 px ou recua cerca de 104 px em espaço livre. No chão, os eixos dos dois lutadores mantêm 112 px de distância. Andar ou fazer dash contra um rival parado termina nesse limite. Socos e chutes ainda acertam de perto, e um salto que passa acima da cabeça permite trocar de lado. Durante o dash é possível levar um golpe. A câmera acompanha o duelo e abre quando os lutadores se afastam ou chegam às pontas da plataforma.
 

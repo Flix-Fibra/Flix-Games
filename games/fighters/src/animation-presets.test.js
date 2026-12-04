@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import labels from '../animation-presets.json';
-import { ROSTER } from './combat';
+import { ROSTER, SPECIAL_PALMS } from './combat';
 import { fighterArt } from './roster-art';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -14,6 +14,9 @@ describe('roster animation presets', () => {
     expect(Object.keys(fighterArt).sort()).toEqual(Object.keys(ROSTER).sort());
     for (const char of Object.keys(ROSTER)) {
       const clips = fighterArt[char].presets;
+      expect(Object.keys(SPECIAL_PALMS[char]).sort()).toEqual(['airborne', 'crouching', 'standing']);
+      expect(clips.special.length % 3).toBe(0);
+      expect(clips.special.length / 3).toBeGreaterThanOrEqual(3);
       expect(Object.keys(clips).sort()).toEqual([...actions].sort());
       for (const action of actions) expect(clips[action].length, char + '/' + action).toBeGreaterThan(0);
     }

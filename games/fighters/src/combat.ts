@@ -1,12 +1,17 @@
 /** Fixed 60 Hz simulation. No DOM, renderer, wall clock or global randomness. */
 export type Character = 'nilo' | 'brasa';
 export type Move = 'punch' | 'kick' | 'low' | 'air' | 'special';
+export type SpecialStance = 'standing' | 'crouching' | 'airborne';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; dash?: number; attack?: Move }
 export const ARENA = { left: -112, right: 1072, cameraLeft: -224, cameraRight: 1184 } as const;
 export const STANDING_GAP = 112;
-// World pixels from Brasa's foot anchor to the palms in the release drawing.
-export const BRASA_PALM = { standing: {x:84, y:130}, crouching: {x:78, y:104} } as const;
-export const BRASA_FIRE = {width:37, height:29, speed:6} as const;
+// World pixels from the fighter's foot anchor to the palms in the release drawing.
+export const SPECIAL_PALMS = {
+  brasa: {standing:{x:84, y:130}, crouching:{x:78, y:104}, airborne:{x:75, y:107}},
+  nilo: {standing:{x:96, y:143}, crouching:{x:82, y:104}, airborne:{x:83, y:106}},
+} as const satisfies Record<Character, Record<SpecialStance, {x:number; y:number}>>;
+export const BRASA_FIRE = {width:37, height:29} as const;
+export const SHOT_SPEED = 6;
 export const SHOT_LIFETIME = 125;
 const DASH_SPEED = [5, 9, 13, 15, 16, 16, 15, 13, 10, 7, 5, 3] as const;
 export const INTRO_FRAMES = 180;
@@ -48,30 +53,19 @@ export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
   airStrikeUsed: boolean; airVelocity: number; walkVelocity: number;
   dash: number; dashDir: number; dashCooldown: number;
-  wins: number; move: Move | null; age: number; connected: boolean; hit: boolean;
+  wins: number; move: Move | null; specialStance: SpecialStance; age: number; connected: boolean; hit: boolean;
   stun: number; dodge: number; dodgeCooldown: number; crouch: boolean; block: boolean;
   walking: boolean; combo: number; comboTimer: number;
 }
 export interface Shot { owner: number; x: number; y: number; dir: number; life: number }
 export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean; move: Move; element: Character; dir: number }
 export function fighter(char: Character, x: number, facing: number, wins = 0): Fighter {
-  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, walkVelocity: 0, dash: 0, dashDir: 0, dashCooldown: 0, move: null, age: 0,
+  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, walkVelocity: 0, dash: 0, dashDir: 0, dashCooldown: 0, move: null, specialStance: 'standing', age: 0,
     connected: false, hit: false, stun: 0, dodge: 0, dodgeCooldown: 0, crouch: false, block: false,
     walking: false, combo: 0, comboTimer: 0 };
 }
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-// The forehead in Nilo's held crouch leans ahead of the torso. Test the solid
-// orange core against that part of the drawing, leaving the glow and hair tips out.
-function crouchedHeadContact(shot: Shot, previousX: number, target: Fighter) {
-  const centerX = target.x + 26 * target.facing;
-  const x = clamp(centerX, Math.min(previousX, shot.x), Math.max(previousX, shot.x));
-  const headX = clamp(x, centerX - 12, centerX + 12);
-  const headY = clamp(shot.y, target.y + 96, target.y + 124);
-  const dx = (x - headX) / (BRASA_FIRE.width / 2);
-  const dy = (shot.y - headY) / (BRASA_FIRE.height / 2);
-  if (dx * dx + dy * dy <= 1) return {x:headX, y:headY};
-}
 function advanceFlight(f: Fighter) {
   f.y = Math.max(0, f.y + f.vy);
   f.vy -= JUMP.gravity;
@@ -81,6 +75,7 @@ function advanceFlight(f: Fighter) {
     f.airVelocity = 0;
     f.airStrikeUsed = false;
     if (f.move === 'air') f.move = null;
+    if (f.move === 'special') f.specialStance = 'standing';
   }
 }
 // The shoulders narrow near the head. A jumper can exchange sides once the feet clear it.
@@ -172,16 +167,13 @@ export class Match {
     }
     for (const shot of this.shots) {
       const previousX = shot.life === SHOT_LIFETIME ? this.fighters[shot.owner]!.x : shot.x;
-      shot.x += shot.dir * (this.fighters[shot.owner]!.char === 'nilo' ? 8 : BRASA_FIRE.speed);
+      shot.x += shot.dir * SHOT_SPEED;
       shot.life--;
       const target = this.fighters[1 - shot.owner]!;
       const crossesBody = target.x >= Math.min(previousX, shot.x) - 27 && target.x <= Math.max(previousX, shot.x) + 27;
       const reachesHeight = shot.y >= target.y - 10 && shot.y <= target.y + bodyHeight(target);
-      const head = this.fighters[shot.owner]!.char === 'brasa' && target.char === 'nilo' &&
-        target.crouch && !target.move && !target.stun && !target.dodge
-        ? crouchedHeadContact(shot, previousX, target) : undefined;
-      if (head || (crossesBody && reachesHeight)) {
-        this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, head?.y ?? shot.y, head?.x);
+      if (crossesBody && reachesHeight) {
+        this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, shot.y);
         shot.life = 0;
       }
     }
@@ -259,7 +251,10 @@ export class Match {
       if (!f.stun && f.airVelocity === 0 && f.vy >= JUMP.lift - (JUMP.directionWindow - 1) * JUMP.gravity) {
         f.airVelocity = direction * JUMP.speed;
       }
-      advanceFlight(f);
+      // Finish the aerial windup above the floor, even if the command came on descent.
+      const startingAirCast = input.attack === 'special' && !input.block && !f.move && !f.dash && !f.stun && !f.dodge && f.energy >= MOVES.special.cost;
+      const windingUp = f.move === 'special' && f.specialStance === 'airborne' && f.age < MOVES.special.startup;
+      if (f.vy > 0 || !(startingAirCast || windingUp)) advanceFlight(f);
     }
     if (f.stun > 0) { f.stun--; return; }
     if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, ARENA.left, ARENA.right); return; }
@@ -297,7 +292,7 @@ export class Match {
       f.age++;
       const data = MOVES[f.move];
       if (f.move === 'special' && f.age === data.startup) {
-        const palm = f.char === 'nilo' ? {x:96, y:143} : f.crouch ? BRASA_PALM.crouching : BRASA_PALM.standing;
+        const palm = SPECIAL_PALMS[f.char][f.specialStance];
         this.shots.push({ owner: index, x: f.x + f.facing * palm.x, y: f.y + palm.y, dir: f.facing, life: SHOT_LIFETIME });
       }
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
@@ -307,7 +302,8 @@ export class Match {
       f.walkVelocity = 0;
       f.move = requested; f.age = 0; f.hit = false; f.connected = false;
       f.energy -= MOVES[requested].cost; f.block = false;
-      f.crouch = requested === 'low' || (requested === 'special' && f.char === 'brasa' && f.y === 0 && !!input.crouch);
+      f.crouch = requested === 'low' || (requested === 'special' && f.y === 0 && !!input.crouch);
+      if (requested === 'special') f.specialStance = f.y > 0 ? 'airborne' : f.crouch ? 'crouching' : 'standing';
       return;
     }
     if (f.move) return;
@@ -327,11 +323,11 @@ export class Match {
       f.x = nextX;
     }
   }
-  private damage(owner: number, move: Move, target: Fighter, sourceX: number, height: number, contactX?: number) {
+  private damage(owner: number, move: Move, target: Fighter, sourceX: number, height: number) {
     if (target.dodge > 10) return;
     const attacker = this.fighters[owner]!;
     const blocked = target.block && target.y === 0 && (sourceX - target.x) * target.facing >= 0;
-    const impactX = contactX ?? target.x - Math.sign(target.x - sourceX) * BODY_HALF_WIDTH;
+    const impactX = target.x - Math.sign(target.x - sourceX) * BODY_HALF_WIDTH;
     const amount = MOVES[move].damage + (attacker.char === 'brasa' && move !== 'special' ? 1 : 0);
     target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
     target.walkVelocity = 0;
@@ -362,7 +358,9 @@ export class Cpu {
       this.held = { block: true, crouch: player.move === 'low' };
     } else if (distance > 160) {
       this.held = { move: toward, run: distance > 330 };
-      if (cpu.energy >= 30 && roll < 0.3) this.held = { attack: 'special' };
+      if (cpu.energy >= MOVES.special.cost && roll < 0.3) {
+        this.held = { attack:'special', crouch:player.crouch, jump:player.y > 0 && cpu.y === 0 };
+      }
       else if (roll > 0.92) this.held.jump = true;
     } else if (distance < 115) {
       this.held = roll < 0.13 ? { dodge: true } : roll < 0.27 ? { block: true } :

@@ -1,11 +1,17 @@
 import type Phaser from 'phaser';
 import pivots from '../art-source/nilo/pivots.json';
 import { numberedClips, movePreset, type AnimationPreset } from './animation-presets';
-import { MOVES, type Fighter, type FighterEnding, type Move } from './combat';
+import { MOVES, SPECIAL_PALMS, type Fighter, type FighterEnding, type Move } from './combat';
 
 const texture = 'nilo-fighter';
 const scale = .83;
 const fxScale = 1.245;
+// Each four-drawing special uses gather, charge, release and recovery.
+const specialClips = {
+  standing:  { first:0, gather:[-45,104], charge:[-54,108], recover:[32,148] },
+  crouching: { first:4, gather:[-54,66], charge:[-71,78], recover:[28,100] },
+  airborne:  { first:8, gather:[-56,68], charge:[-70,80], recover:[27,101] },
+} as const;
 // Trailing toes measured on the four dash drawings, relative to the combat anchor.
 const dashSoles = {
   forward: [[-57,-9],[-84,-12],[-91,-10],[-91,-10]],
@@ -74,14 +80,16 @@ function updateMotion(actor: Actor, f: Fighter, tick: number) {
   actor.airborne = airborne;
 }
 
-function attack(move: Move, age: number) {
+function attack(move: Move, age: number, stance: Fighter['specialStance'] = 'standing') {
   const action = movePreset[move], { startup, active, recovery } = MOVES[move];
-  // Frame three is the full extension or projectile release on all five attack strips.
+  // Frame three of each strip is the full extension or projectile release.
+  const first = move === 'special' ? specialClips[stance].first : 0;
+  const length = move === 'special' ? 4 : niloClips[action].length;
   const hold = move === 'special' ? 7 : 2;
-  if (age < startup) return frame(action, Math.floor(2 * age / startup));
-  if (age < startup + active + hold) return frame(action, 2);
+  if (age < startup) return frame(action, first + Math.floor(2 * age / startup));
+  if (age < startup + active + hold) return frame(action, first + 2);
   const back = (age - startup - active - hold) / Math.max(1, recovery - hold);
-  return frame(action, 3 + Math.floor(back * Math.max(1, niloClips[action].length - 3)));
+  return frame(action, first + Math.min(length - 1, 3 + Math.floor(back * (length - 3))));
 }
 
 function jump(f: Fighter) {
@@ -116,7 +124,7 @@ function selectFrame(actor: Actor, f: Fighter, tick: number, intro: number | nul
   if (intro !== null) return sample('intro', intro);
   if (f.hp <= 0) return sample('ko', 1);
   if (f.stun > 0) return f.block ? sample('guard', 1) : sample('hit', f.stun > 10 ? 0 : 1);
-  if (f.move) return attack(f.move, f.age);
+  if (f.move) return attack(f.move, f.age, f.specialStance);
   if (f.dash) return sample(f.dashDir === f.facing ? 'dash-forward' : 'dash-back', (12 - f.dash) / 12);
   if (f.dodge) return sample('dodge', (20 - f.dodge) / 20);
   if (f.y > 0) return jump(f);
@@ -172,20 +180,26 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
     return;
   }
   if (f.move !== 'special') return;
+  const anchors = specialClips[f.specialStance];
   const release = MOVES.special.startup;
   if (f.age < release) {
     const amount = f.age / release;
-    sparks(g, -41, -88, 8 + amount * 24, tick, 0.4 + amount * 0.6);
+    const [x,y] = amount < .5 ? anchors.gather : anchors.charge;
+    sparks(g, x / fxScale, -y / fxScale, 8 + amount * 24, tick, 0.4 + amount * 0.6);
     return;
   }
   const age = f.age - release;
-  if (age < 11) {
-    const alpha = 1 - age / 11;
+  const hold = MOVES.special.active + 7;
+  if (age < hold) {
+    const palm = SPECIAL_PALMS.nilo[f.specialStance];
+    const x = palm.x / fxScale, y = -palm.y / fxScale;
+    const alpha = 1 - age / hold;
     g.lineStyle(3, 0xc1fcff, alpha);
-    g.strokeEllipse(77, -115, 8 + age * 2.3, 18 + age * 3);
-    sparks(g, 77, -115, 16 + age * 1.5, tick, alpha);
+    g.strokeEllipse(x, y, 8 + age * 2.3, 18 + age * 3);
+    sparks(g, x, y, 16 + age * 1.5, tick, alpha);
   } else if (age < 24) {
-    sparks(g, 24, -127, 10, tick, 0.55 * (24 - age) / 13);
+    const [x,y] = anchors.recover;
+    sparks(g, x / fxScale, -y / fxScale, 10, tick, 0.55 * (24 - age) / (24 - hold));
   }
 }
 

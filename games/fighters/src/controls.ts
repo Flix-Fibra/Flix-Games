@@ -44,7 +44,7 @@ export class Controls {
       move = 'kick';
     }
     if (this.requests.length < 2) {
-      const castCrouched = move === 'special' && player.char === 'brasa'
+      const castCrouched = move === 'special'
         ? [...this.held.values()].includes('down') : undefined;
       this.requests.push({ move, follows, frames: 15, castCrouched });
     }

@@ -13,3 +13,7 @@ A base de luta é a referência para o Nilo de perfil, voltado para a direita. O
 5. Confira a troca de ação na arena, de frente para cada lado. Nos ataques, o terceiro desenho coincide com o contato ou a soltura. Na queda, siga as duas pernas até os pés. O repouso é o último desenho de `ko`.
 
 O [retrato e o mural](selection) derivam da mesma ilustração do Nilo. As faíscas de combate são desenhadas pelo jogo e podem acompanhar as mãos sem entrar no contorno da pose.
+
+A esquiva agachada usa a [terceira pose de agachamento](frames/crouch/03.webp). Nilo aproxima o joelho de trás do chão, dobra o tronco e protege a cabeça com os punhos. Essa pose mede 128 px da sola ao topo do cabelo na fonte e 106,24 px na arena. As duas primeiras poses de agachamento seguem disponíveis na prancha.
+
+Os [quadros de especial](frames/special) têm três sequências de quatro desenhos. Em pé, o Nilo usa 01 a 04. Agachado, usa 05 a 08, com os dois pés apoiados. No salto, usa 09 a 12, com os joelhos recolhidos e os pés suspensos. O raio sai no terceiro desenho de cada sequência. Palmas e antebraços mantêm o ângulo do especial em pé. A altura da saída em relação ao ponto de apoio é de 143, 104 e 106 px, respectivamente. No ar, soma-se a altitude do salto.
