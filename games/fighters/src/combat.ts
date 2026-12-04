@@ -3,6 +3,13 @@ export type Character = 'nilo' | 'brasa';
 export type Move = 'punch' | 'kick' | 'low' | 'air' | 'special';
 export type SpecialStance = 'standing' | 'crouching' | 'airborne';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; dash?: number; attack?: Move }
+export interface TrainingRules {
+  cpu: 'normal' | 'idle' | 'crouch' | 'guard';
+  immortalPlayer: boolean;
+  immortalCpu: boolean;
+  fullSpecial: boolean;
+  unlimitedTime: boolean;
+}
 export const ARENA = { left: -112, right: 1072, cameraLeft: -224, cameraRight: 1184 } as const;
 export const STANDING_GAP = 112;
 export const CROUCH_HEIGHT = 108;
@@ -138,13 +145,19 @@ export class Match {
   get presenting() { return this.phase === 'fight' && this.fighters.some(presentingSpecial); }
   get inputTick() { return this.tick + this.presentationTicks; }
   endingFor(f: Fighter) { return this.endings.get(f); }
-  constructor(player: Character = 'nilo') {
+  roundFightTicks = 0;
+  constructor(player: Character = 'nilo', readonly training?: TrainingRules) {
     this.fighters = [fighter(player, 290, 1), fighter(player === 'nilo' ? 'brasa' : 'nilo', 670, -1)];
+    this.refreshTrainingMeter();
+  }
+  refreshTrainingMeter() {
+    if (this.training?.fullSpecial) this.fighters[0].energy = MOVES.special.cost;
   }
   startRound() {
     this.endings.clear();
     this.fighters = this.fighters.map((f, i) => fighter(f.char, i ? 670 : 290, i ? -1 : 1, f.wins)) as [Fighter, Fighter];
     this.shots = []; this.impacts = []; this.timer = 5940; this.freeze = 0;
+    this.roundFightTicks = 0; this.refreshTrainingMeter();
     this.phase = 'intro'; this.phaseTime = INTRO_FRAMES; this.winner = null;
   }
   step(inputs: [Input, Input]) {
@@ -173,7 +186,8 @@ export class Match {
       }
       return;
     }
-    this.timer--;
+    this.roundFightTicks++;
+    if (!this.training?.unlimitedTime) this.timer--;
     const [a, b] = this.fighters;
     const startA = a.x, startB = b.x;
     const previousSide = Math.sign(startB - startA) || a.facing;
@@ -356,7 +370,8 @@ export class Match {
       if (requested === 'air') f.airStrikeUsed = true;
       f.walkVelocity = 0;
       f.move = requested; f.age = 0; f.hit = false; f.connected = false;
-      f.energy -= MOVES[requested].cost; f.block = false;
+      if (!(this.training?.fullSpecial && f === this.fighters[0])) f.energy -= MOVES[requested].cost;
+      f.block = false;
       f.crouch = requested === 'low' || (requested === 'special' && f.y === 0 && !!input.crouch);
       if (requested === 'special') f.specialStance = f.y > 0 ? 'airborne' : f.crouch ? 'crouching' : 'standing';
       return;
@@ -384,7 +399,8 @@ export class Match {
     const blocked = target.block && target.y === 0 && (sourceX - target.x) * target.facing >= 0;
     const impactX = target.x - Math.sign(target.x - sourceX) * BODY_HALF_WIDTH;
     const amount = MOVES[move].damage + (attacker.char === 'brasa' && move !== 'special' ? 1 : 0);
-    target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
+    const immortal = owner === 0 ? this.training?.immortalCpu : this.training?.immortalPlayer;
+    if (!immortal) target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
     target.walkVelocity = 0;
     target.dash = 0;
     target.block = blocked;
@@ -404,6 +420,11 @@ export class Cpu {
   private random() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
   input(match: Match): Input {
     if (match.phase !== 'fight' || match.freeze || match.presenting) return {};
+    const posture = match.training?.cpu;
+    if (posture && posture !== 'normal') {
+      this.wait = 0;
+      return {crouch:posture === 'crouch', block:posture === 'guard'};
+    }
     if (--this.wait > 0) return { ...this.held, attack: undefined, dodge: false, jump: false };
     this.wait = this.difficulty === 'easy' ? 28 : 15;
     const [player, cpu] = match.fighters; const distance = Math.abs(player.x - cpu.x); const roll = this.random();

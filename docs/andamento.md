@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.8.3 em revisão.** A prévia local oferece quatro comportamentos da CPU, imortalidade independente para cada lado, especial do jogador sempre cheio e tempo infinito. [Comandos do treino](../games/fighters/README.md#treino-local). Cobertura do painel no Chrome com `QA_TRAINING=1`.
+
 **04/12/2026 — Flix Fighters 0.8.2 em revisão.** No voo livre, a lança e a fênix passaram de 360 para 600 px/s. Nos dois lutadores, a simulação mediu 30 passos para percorrer 300 px, contra 50 na versão 0.8.1. A preparação durou 48 passos, a soltura permitiu 14 passos de reação e o alcance de voo livre foi de 750 px em ambas as versões.
 
 **04/12/2026 — Flix Fighters 0.8.1 em revisão.** Nilo arremessa a lança a partir da mão direita. A fênix cresce à frente das palmas da Brasa. [Comparação e gravações da soltura](TEST_REPORTS/fighters-081.md). Integração à Principal pendente de aprovação.

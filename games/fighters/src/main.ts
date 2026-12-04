@@ -6,6 +6,7 @@ import { Controls, KEY_CONTROLS, type Control } from './controls';
 import { createStage, frameDuel, initialView, preloadStage } from './stage';
 import { fighterArt } from './roster-art';
 import { selectionMarkup, updateSelection } from './selection';
+import { defaultTraining, installTrainingPanel, isLocalPreview } from './training-panel';
 import './style.css';
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
@@ -25,7 +26,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. Com a barra cheia, E ou X lança a fênix da Brasa ou a lança do Nilo. Durante a preparação a arena pausa. Assim que o ataque sai, você pode reagir. Brasa e Nilo usam os mesmos comandos. Especial em pé dispara na horizontal. Segure S ou ↓ e use Especial para atingir quem se agacha. Para disparar no ar, pule e use Especial. Agache para escapar do disparo normal, ou pule para escapar do baixo. Segure a direção oposta ao rival para recuar defendendo. Para saltar por cima, combine direção e pulo perto do rival. No toque, segure ← ou → e arraste o polegar para cima. Dois toques rápidos na mesma direção lateral dão um dash no chão ou uma vez por salto, no teclado e no toque. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-let selected: Character = 'nilo', match = new Match(), cpu = new Cpu(), mode: 'menu' | 'play' | 'pause' | 'result' = 'menu';
+const local = isLocalPreview(location.hostname);
+const training = local && new URLSearchParams(location.search).has('debug') ? defaultTraining() : undefined;
+let selected: Character = 'nilo', match = new Match(selected, training), cpu = new Cpu(), mode: 'menu' | 'play' | 'pause' | 'result' = 'menu';
 let arenaView = initialView();
 let accumulator = 0, frames = 0, measureTime = 0, fps = 0, sound: AudioContext | null = null, muted = false;
 const muteButton = document.createElement('button');
@@ -35,6 +38,7 @@ muteButton.onclick = () => { muted = !muted; muteButton.textContent = muted ? 'S
 const controls = new Controls();
 updateSelection(selected);
 const shell = document.querySelector<HTMLElement>('.shell')!;
+if (local) installTrainingPanel(shell, training, () => match.refreshTrainingMeter());
 const touchButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-control]')];
 function clearInput() {
   controls.clear(); accumulator = 0;
@@ -49,7 +53,7 @@ function showMode(next: typeof mode) {
 function start() {
   controls.useTouch(matchMedia('(pointer: coarse)').matches);
   arenaView = initialView();
-  match = new Match(selected); cpu = new Cpu(42, el<HTMLSelectElement>('difficulty').value as 'easy' | 'normal');
+  match = new Match(selected, training); cpu = new Cpu(42, el<HTMLSelectElement>('difficulty').value as 'easy' | 'normal');
   showMode('play'); (document.activeElement as HTMLElement)?.blur();
   try { sound ??= new AudioContext(); void sound.resume().catch(() => {}); } catch { /* Audio optional. */ }
 }
@@ -60,7 +64,7 @@ el('back').onclick = el('select').onclick = () => { showMode('menu'); el('start'
 el('pause-button').onclick = () => mode === 'pause' ? resume() : pause();
 el('help-button').onclick = () => { el('help').hidden = !el('help').hidden; el('help-button').setAttribute('aria-expanded', String(!el('help').hidden)); };
 document.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => button.onclick = () => {
-  selected = button.dataset.character as Character; match = new Match(selected);
+  selected = button.dataset.character as Character; match = new Match(selected, training);
   updateSelection(selected);
 });
 window.addEventListener('keydown', e => {
@@ -146,8 +150,8 @@ function hud() {
     const combo = f.comboTimer > 0 ? f.combo : 0;
     if (changed('combo' + i, combo)) el('combo' + i).textContent = combo > 1 ? combo + ' ACERTOS' : '';
   });
-  const seconds = Math.ceil(match.timer / 60);
-  if (changed('timer', seconds)) el('timer').textContent = String(seconds).padStart(2, '0');
+  const seconds = training?.unlimitedTime ? '∞' : String(Math.ceil(match.timer / 60)).padStart(2, '0');
+  if (changed('timer', seconds)) el('timer').textContent = seconds;
   if (changed('round', match.round)) el('round').textContent = 'ROUND ' + String(match.round).padStart(2, '0');
   const ready = match.fighters[0].energy >= MOVES.special.cost;
   if (changed('ready', ready)) {
@@ -155,7 +159,7 @@ function hud() {
     specialButton.setAttribute('aria-disabled', String(!ready));
   }
   const callout = mode !== 'play' ? '' : match.phase === 'intro' ? String(Math.ceil(match.phaseTime / 60)) :
-    match.phase === 'fight' && !match.presenting && match.timer > 5940 - 30 ? 'FIGHT!' : match.phase === 'roundEnd' ? (match.winner === null ? 'EMPATE' : `${ROSTER[match.fighters[match.winner]!.char].name} VENCE`) : '';
+    match.phase === 'fight' && !match.presenting && match.roundFightTicks < 30 ? 'FIGHT!' : match.phase === 'roundEnd' ? (match.winner === null ? 'EMPATE' : `${ROSTER[match.fighters[match.winner]!.char].name} VENCE`) : '';
   if (callout !== lastCallout) { el('callout').textContent = callout; lastCallout = callout; }
 }
 class Arena extends Phaser.Scene {
@@ -214,7 +218,7 @@ const game = new Phaser.Game({ type: Phaser.CANVAS, parent: 'stage', width: 960,
   backgroundColor: '#101d30', banner: false, audio: { noAudio: true }, scene: Arena,
   fps: { target: 60, smoothStep: false }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH } });
 showMode('menu');
-if (new URLSearchParams(location.search).has('debug')) {
+if (training) {
   Object.assign(window, { __fighters: { get match() { return match; }, get mode() { return mode; }, get fps() { return fps; },
     get camera() { return { ...arenaView }; }, get renderer() { return game.config.renderType; }, snapshot: () => JSON.parse(JSON.stringify(match)) } });
 }

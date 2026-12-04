@@ -24,6 +24,16 @@ O dash dura 12 passos (0,20 s). Solte e toque na mesma direção novamente em at
 
 Com 100 de energia, o especial consome a barra inteira. Cada round começa com 50. Durante os 0,8 s de preparação, o relógio, o rival e os projéteis em jogo param. Brasa desenha um arco com os braços e une as palmas para invocar a fênix. Nilo bate as mãos, abre espaço para a lança elétrica e a arremessa. Na soltura, a lança já aponta para além da mão direita e a fênix sai com a cauda junto às palmas. As duas avançam desde o primeiro passo em que o rival recupera o controle. [Ver a comparação e os vídeos](../../docs/TEST_REPORTS/fighters-081.md). Há pelo menos 14 passos (0,23 s) para reagir antes do contato. Depois da soltura, a lança e a fênix percorrem 300 px em meio segundo de voo livre. Um acerto isolado tira 32 de vida. O segundo comando de golpe pode entrar até 15 passos de simulação antes de o soco confirmar o acerto. A guarda cobre golpes altos e baixos, com um ponto de dano por bloqueio. No PC, estando à esquerda do rival, A recua em guarda. Se cruzar para a direita, D passa a recuar. O salto diagonal conserva a direção escolhida. A direção também pode entrar nos seis primeiros passos depois de começar um salto vertical. Ao passar sobre o adversário, o lutador vira para ele no pouso. Esc pausa, R reinicia e sair da janela pausa a luta.
 
+## Treino local
+
+Na prévia desta máquina, clique em **Entrar no treino local** ou abra [o jogo com o painel de treino](http://127.0.0.1:5190/?debug). Escolha o lutador e inicie a partida normalmente. O painel abaixo da arena pode ser recolhido e as opções podem ser alteradas durante a luta.
+
+- **Comportamento da CPU** permite escolher Lutar, Parada, Agachada ou Em guarda. Ao parar, ela termina o movimento em andamento e continua reagindo aos impactos.
+- **Jogador imortal** e **CPU imortal** travam a vida de cada lado separadamente. Os golpes continuam registrando contato, recuo e combos.
+- **Meu especial sempre cheio** libera a barra do jogador. **Tempo infinito** suspende o relógio do round. Ao desmarcar, a contagem continua do ponto em que parou.
+
+As escolhas valem para os próximos rounds e revanches na mesma página. **Sair do treino** abre uma partida normal. O painel fica disponível em localhost, 127.0.0.1 e no endereço IPv6 de loopback.
+
 ## Executar e testar
 
 Na raiz do repositório, rode `npm ci` para instalar as dependências e `npm run dev:fighters` para abrir o jogo em `http://127.0.0.1:5188`. A prévia local usa `npm run build:fighters` e `npm run preview -w games/fighters`. Para escolher outra porta, acrescente `-- --port 5190` ao comando de prévia.

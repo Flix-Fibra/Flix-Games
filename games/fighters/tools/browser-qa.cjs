@@ -39,6 +39,36 @@ async function run() {
   await send('Runtime.enable'); await send('Network.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   const url = (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug';
+  if (process.env.QA_TRAINING === '1') {
+    await send('Page.navigate',{url:url.split('?')[0]});
+    await wait("document.querySelector('.training-link') && document.querySelector('canvas')");
+    assert.equal(await evaluate("!window.__fighters && !document.querySelector('.training-panel')"),true);
+    await evaluate("document.querySelector('.training-link').click()");
+    await wait("window.__fighters && document.querySelector('.training-panel') && document.querySelector('canvas')");
+    const choose = selector => evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+    await choose('[data-posture=idle]');
+    for (const rule of ['immortalPlayer','immortalCpu','fullSpecial','unlimitedTime']) await choose('[name='+rule+']');
+    await choose('#start'); await wait("__fighters.match.phase === 'fight' && __fighters.match.roundFightTicks > 30");
+    assert.equal(await evaluate("document.querySelector('#timer').textContent"),'∞');
+    const still = await evaluate('__fighters.match.fighters[1].x');
+    await tap('KeyE'); await wait('__fighters.match.shots.length > 0');
+    await wait('__fighters.match.impacts.length > 0');
+    assert.deepEqual(await evaluate('[__fighters.match.fighters[0].energy,__fighters.match.fighters[1].hp]'),[100,100]);
+    assert.ok(await evaluate('__fighters.match.fighters[1].x') > still,'dummy reacts to impact');
+    await choose('[data-posture=crouch]'); await wait('__fighters.match.fighters[1].crouch');
+    await choose('[data-posture=guard]'); await wait('__fighters.match.fighters[1].block');
+    await evaluate("document.querySelector('.training-panel').scrollIntoView({block:'end'})");
+    await shot('treino-local');
+    await choose('[name=unlimitedTime]'); await wait("document.querySelector('#timer').textContent !== '∞'");
+    await choose('[data-posture=normal]'); await wait('__fighters.match.fighters[1].walking');
+    await tap('KeyR'); await wait("__fighters.match.phase === 'intro' && __fighters.match.fighters[0].energy === 100");
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true);
+    await choose('.training-link'); await wait("document.querySelector('.training-link') && !location.search.includes('debug')");
+    assert.equal(await evaluate("!window.__fighters && !document.querySelector('.training-panel')"),true);
+    assert.deepEqual(errors,[]); console.log('Local training verified: entry, controls, projectile hit, dummy poses, timer, restart, mobile width and exit.');
+    return;
+  }
   const presetCharacter = process.env.QA_PRESETS || (process.env.QA_NILO_PRESETS === '1' && 'nilo');
   if (process.env.QA_BRASA_SPECIAL) {
     await require('./brasa-special-qa.cjs')({send, evaluate, wait, key, output, errors, url, baseline:process.env.QA_BRASA_SPECIAL === 'baseline'});
