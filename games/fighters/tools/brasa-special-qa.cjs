@@ -252,7 +252,7 @@ function pointBlank(attacker, low, evade) {
     step({},evade ? low ? {jump:i === 1} : {crouch:true} : {});
     delays.push(launch.launchDelay);
     heights.push(defender.y);
-    safe &&= defender.hp === 100 && launch.life === 125 && launch.x > origin;
+    safe &&= defender.hp === 100 && launch.life === 75 && launch.x > origin;
   }
   for (let i = 0; i < 16; i++) step({},evade && !low ? {crouch:true} : {});
   return {attacker,low,evade,initialMeter,rejected,meterAfterCast,delays,heights,safe,hp:defender.hp};
@@ -318,7 +318,7 @@ async function evadeOnRelease({send,evaluate,wait,key},device,attacker) {
       advance([input, first ? {attack:'special',crouch:true} : {}]);
       first = false;
       if (m.shots[0]?.launchDelay && player.y > 0) qaReaction.duringGrace = true;
-      if ((m.shots[0]?.launchDelay === 0 && m.shots[0].life < 125 && m.shots[0].x > player.x + 60) || player.hp < 100) {
+      if ((m.shots[0]?.launchDelay === 0 && m.shots[0].life < 75 && m.shots[0].x > player.x + 60) || player.hp < 100) {
         qaReaction.done = true; qaReaction.hp = player.hp;
       }
     };
@@ -461,7 +461,7 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
   for (const r of cases) {
     const label = [r.attacker,r.variant,r.stance,r.direction].join('/');
     assert.ok(!r.heightChanged && (r.last.x - r.first.x) * r.direction > 0,label+' horizontal trajectory');
-    assert.deepEqual(r.speeds,baseline ? [6] : [r.attacker === 'brasa' ? 6.027 : 3,6],label+' distance per tick');
+    assert.deepEqual(r.speeds,baseline ? [6] : [r.attacker === 'brasa' ? 6.027 : 3,10],label+' distance per tick');
     assert.deepEqual(r.visible,[true,true],label+' actual projectile art at launch and in flight');
     if (baseline && r.attacker === 'brasa') assert.ok(r.launchTailPixels > 100,label+' launch trail');
     if (!baseline) {

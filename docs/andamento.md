@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.8.2 em revisão.** No voo livre, a lança e a fênix passaram de 360 para 600 px/s. Nos dois lutadores, a simulação mediu 30 passos para percorrer 300 px, contra 50 na versão 0.8.1. A preparação durou 48 passos, a soltura permitiu 14 passos de reação e o alcance de voo livre foi de 750 px em ambas as versões.
+
 **04/12/2026 — Flix Fighters 0.8.1 em revisão.** Nilo arremessa a lança a partir da mão direita. A fênix cresce à frente das palmas da Brasa. [Comparação e gravações da soltura](TEST_REPORTS/fighters-081.md). Integração à Principal pendente de aprovação.
 
 **04/12/2026 — Flix Fighters 0.8 em revisão.** Especiais de barra cheia com fênix, lança elétrica e pausa de apresentação. Dash ampliado no chão e disponível uma vez por salto. [Testes e capturas](TEST_REPORTS/fighters-08.md). A integração à Principal aguarda aprovação.

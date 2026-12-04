@@ -11,8 +11,8 @@ export const SPECIAL_PALMS = {
   brasa: {standing:{x:84, y:130}, crouching:{x:78, y:104}, airborne:{x:75, y:107}},
   nilo: {standing:{x:97, y:143}, crouching:{x:97, y:104}, airborne:{x:100, y:106}},
 } as const satisfies Record<Character, Record<SpecialStance, {x:number; y:number}>>;
-export const SHOT_SPEED = 6;
-export const SHOT_LIFETIME = 125;
+export const SHOT_SPEED = 10;
+export const SHOT_LIFETIME = 750 / SHOT_SPEED; // 750 world pixels of free flight.
 export const LAUNCH_DELAY = 14;
 export const LAUNCH_SPEED = 3;
 // Shot.x tracks the beak/blade. The release pivot is on the tail/grip at the hand.
