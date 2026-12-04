@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
-import { MOVES, type Fighter } from './combat';
+import { MOVES, type Fighter, type FighterEnding, type Move } from './combat';
 
-const sheets = ['poses', 'motion', 'technique', 'stance', 'footwork'] as const;
+const sheets = ['poses', 'motion', 'technique', 'stance', 'footwork', 'endings'] as const;
 const textureKeys = sheets.map(name => 'nilo-art-' + name);
 const cellWidth = 378;
 const cellHeight = 315;
@@ -9,13 +9,11 @@ const artScale = 0.83;
 const specialEffectScale = 1.245;
 const footX = 148.5 / cellWidth;
 const footY = 301.5 / cellHeight;
-const gaitCell = { width: 304, height: 272, pivotX: 148.5, pivotY: 267.5 };
-const gaitFrames = 24;
-const framesPerStance = 32;
-const forwardStride = 114;
-const guardStride = 84;
-// Opening compression, extension, hang, catch, then release over the 12 simulation ticks.
-const dashTimeline = [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7];
+const gaitFrames = 8;
+const forwardStride = 100;
+const guardStride = 76;
+// Each phase is one complete drawing, held through its associated simulation ticks.
+const dashTimeline = [0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3];
 
 // All sheets share a single registration point: pelvis line on X, planted foot on Y.
 enum Cel {
@@ -25,7 +23,9 @@ enum Cel {
   Lift, AirCoil, AirReach, AirExtend, AirFollow, AirFold, Land, Rise,
   SaluteLift, SalutePress, BowBegin, BowDeep, BowReturn, SaluteUp, OpenStance, Settle,
   JabWind, JabRotate, JabReach, JabExtend, KickShift, KickChamber, KickReach, KickExtend,
-  IdleReady, IdleExtend, IdleShift, IdleReturn, GuardReach, GuardSet, GuardClose, GuardOpen, Footwork,
+  IdleReady, IdleExtend, IdleShift, IdleReturn, GuardReach, GuardSet, GuardClose, GuardOpen,
+  Walk, Retreat = Walk + 8, DashForward = Retreat + 8, DashBack = DashForward + 4,
+  Recoil = DashBack + 4, Fall, GroundImpact, GroundRest, Winded, Kneel, Salute, Victory,
 }
 
 interface AnimationState {
@@ -35,10 +35,10 @@ interface AnimationState {
   phase: number;
   guardedStep: boolean;
   gaitCel: Cel | null;
-  entryTicks: number;
   settleTicks: number;
   wasAirborne: boolean;
   landedAt: number;
+  lastRetreatAge: number;
   lastTick: number;
 }
 const instances = new WeakMap<Phaser.GameObjects.Graphics, AnimationState>();
@@ -49,14 +49,12 @@ const kick = [Cel.KickShift, Cel.KickChamber, Cel.KickReach, Cel.KickExtend];
 const sweep = [Cel.LowPivot, Cel.LowCoil, Cel.LowReach, Cel.LowExtend];
 const air = [Cel.Lift, Cel.AirCoil, Cel.AirReach, Cel.AirExtend];
 const idleCycle = [Cel.IdleReady, Cel.IdleExtend, Cel.IdleShift, Cel.IdleReturn];
-const firstCelOfSheet = [Cel.Stand, Cel.LeadHeel, Cel.SaluteLift, Cel.IdleReady, Cel.Footwork];
+const firstCelOfSheet = [Cel.Stand, Cel.LeadHeel, Cel.SaluteLift, Cel.IdleReady, Cel.Walk, Cel.Recoil];
 
 export function preloadNilo(scene: Phaser.Scene) {
-  sheets.forEach((name, i) => {
-    const gait = name === 'footwork';
-    scene.load.spritesheet(textureKeys[i]!, import.meta.env.BASE_URL + 'art/nilo/' + name + '.webp', {
-      frameWidth: gait ? gaitCell.width : cellWidth, frameHeight: gait ? gaitCell.height : cellHeight,
-    });
+  sheets.forEach((name, index) => {
+    scene.load.spritesheet(textureKeys[index]!, import.meta.env.BASE_URL + 'art/nilo/' + name + '.webp',
+      { frameWidth: cellWidth, frameHeight: cellHeight });
   });
 }
 
@@ -72,59 +70,53 @@ function introCel(progress: number) {
   return Cel.Settle;
 }
 
-function attackCel(f: Fighter): Cel {
-  const move = f.move!;
+function attackCel(move: Move, age: number, crouching = false): Cel {
   const timing = MOVES[move];
-  const sinceContact = f.age - timing.startup;
+  const sinceContact = age - timing.startup;
   if (move === 'special') {
-    if (sinceContact < 0) return f.age < timing.startup * 0.34 ? Cel.Gather : Cel.Charge;
+    if (sinceContact < 0) return age < timing.startup * 0.34 ? Cel.Gather : Cel.Charge;
     if (sinceContact < timing.active + 7) return Cel.Discharge;
     return sinceContact < timing.recovery * 0.70 ? Cel.Recover : Cel.JabWind;
   }
   const poses = move === 'punch' ? jab : move === 'kick' ? kick : move === 'low' ? sweep : air;
-  if (sinceContact < 0) return poses[Math.min(2, Math.floor(3 * f.age / timing.startup))]!;
+  if (sinceContact < 0) return poses[Math.min(2, Math.floor(3 * age / timing.startup))]!;
   if (sinceContact < timing.active + 2) return poses[3]!;
   const recovery = (sinceContact - timing.active - 2) / Math.max(1, timing.recovery - 2);
   if (move === 'air') return recovery < 0.36 ? Cel.AirFollow : Cel.AirFold;
-  if (move === 'low' && recovery > 0.68) return f.crouch ? Cel.LowPivot : Cel.Land;
+  if (move === 'low' && recovery > 0.68) return crouching ? Cel.LowPivot : Cel.Land;
   return poses[Math.max(0, 2 - Math.floor(recovery * 3))]!;
 }
 
-// Each half-cycle has one supporting foot. Its local travel exactly cancels the
-// fighter's world travel. Reversing the input retraces the same contact phase.
+// The walk and retreat have separate sets of full-body drawings. Distance controls
+// their cadence; the retreat keeps both hands in guard through the entire back step.
 function updateFootwork(s: AnimationState, f: Fighter, dx: number, ticks: number) {
   if (f.y > 0.1 || f.move || f.dodge || f.dash || f.stun || f.crouch || !f.hp) {
     s.gaitCel = null;
     return;
   }
   if (f.walking && Math.abs(dx) > 0.01) {
-    if (s.gaitCel === null) {
-      s.phase = 0.25;
-      s.entryTicks = 3;
-    }
+    if (s.gaitCel === null || s.guardedStep !== f.block) s.phase = f.block ? 0 : 0.25;
     s.guardedStep = f.block;
+    const advance = dx * f.facing * (f.block ? -1 / guardStride : 1 / forwardStride);
+    s.phase = (s.phase + advance + 1) % 1;
+    s.gaitCel = (f.block ? Cel.Retreat : Cel.Walk) + Math.round(s.phase * gaitFrames) % gaitFrames;
     s.settleTicks = 0;
-    const stride = s.guardedStep ? guardStride : forwardStride;
-    s.phase = (s.phase + dx * f.facing / stride + 1) % 1;
-    s.entryTicks = Math.max(0, s.entryTicks - ticks);
-    const bank = Cel.Footwork + (s.guardedStep ? framesPerStance : 0);
-    s.gaitCel = bank + (s.entryTicks > 0 ? gaitFrames - 1 + s.entryTicks : Math.round(s.phase * gaitFrames) % gaitFrames);
     return;
   }
   if (s.gaitCel === null) return;
-  s.entryTicks = 0;
-  // Both feet are over their rest positions at these two poses. Finish the nearest
-  // weight transfer before lowering the free heel onto the neutral drawing.
-  const target = s.phase < 0.5 ? 0.25 : 0.75;
-  const delta = target - s.phase;
-  const bank = Cel.Footwork + (s.guardedStep ? framesPerStance : 0);
-  if (Math.abs(delta) > 0.001) {
-    s.phase += Math.sign(delta) * Math.min(Math.abs(delta), ticks / gaitFrames);
-    s.gaitCel = bank + Math.round(s.phase * gaitFrames) % gaitFrames;
-  } else {
+  // After release, finish lowering the free foot to the closest grounded drawing.
+  const grounded = s.guardedStep ? [0, 4] : [2, 7];
+  const current = s.phase * gaitFrames;
+  const offsets = grounded.map(step => (step - current + 12) % gaitFrames - 4);
+  const delta = Math.abs(offsets[0]!) < Math.abs(offsets[1]!) ? offsets[0]! : offsets[1]!;
+  if (Math.abs(delta) < 0.001) {
     s.settleTicks += ticks;
-    s.gaitCel = s.settleTicks > 4 ? null : bank + gaitFrames + (target > 0.5 ? 4 : 0) + s.settleTicks - 1;
+    if (s.settleTicks >= 2) s.gaitCel = null;
+    return;
   }
+  const step = Math.sign(delta) * Math.min(Math.abs(delta), ticks / 2);
+  s.phase = ((current + step + gaitFrames) % gaitFrames) / gaitFrames;
+  s.gaitCel = (s.guardedStep ? Cel.Retreat : Cel.Walk) + Math.round(s.phase * gaitFrames) % gaitFrames;
 }
 
 function updateMotion(state: AnimationState, f: Fighter, tick: number) {
@@ -144,23 +136,48 @@ function updateMotion(state: AnimationState, f: Fighter, tick: number) {
   state.x = f.x;
 }
 
-function selectCel(state: AnimationState, f: Fighter, tick: number, intro: number | null, victory: boolean): Cel {
-  if (f.hp <= 0) return Cel.Down;
-  if (victory) return Cel.Win;
+function flightCel(f: Fighter): Cel {
+  if (f.vy > 13) return Cel.Lift;
+  return f.vy < -13 ? Cel.AirFold : Cel.Air;
+}
+
+function endingCel(state: AnimationState, f: Fighter, ending: FighterEnding): Cel {
+  const {age, groundedAge, finisher} = ending;
+  const arrivedFromAir = groundedAge < age;
+  if (ending.kind === 'ko') {
+    if (groundedAge < 0) return age < 6 ? Cel.Recoil : Cel.Fall;
+    if (age < 5) return Cel.Recoil;
+    if (groundedAge < (arrivedFromAir ? 4 : 12)) return Cel.Fall;
+    return groundedAge < (arrivedFromAir ? 13 : 21) ? Cel.GroundImpact : Cel.GroundRest;
+  }
+  if (finisher && age <= 8) return attackCel(finisher.move, finisher.age + age * 2);
+  if (groundedAge < 0) return flightCel(f);
+  if (arrivedFromAir && groundedAge < 3) return Cel.Land;
+  if (ending.kind === 'win') {
+    if (ending.retreatDistance !== undefined) {
+      state.lastRetreatAge = age;
+      return Cel.Retreat + Math.round(ending.retreatDistance / guardStride * gaitFrames) % gaitFrames;
+    }
+    return groundedAge < 25 || age - state.lastRetreatAge < 18 ? Cel.Salute : Cel.Victory;
+  }
+  if (ending.kind === 'loss' && groundedAge >= 16) return Cel.Kneel;
+  return Cel.Winded;
+}
+
+function selectCel(state: AnimationState, f: Fighter, tick: number, intro: number | null, ending?: FighterEnding): Cel {
+  if (ending) return endingCel(state, f, ending);
+  state.lastRetreatAge = -100;
+  if (f.hp <= 0) return Cel.GroundRest;
   if (intro !== null) return introCel(intro);
   if (f.stun > 0) return f.block ? Cel.Guard : Cel.Hit;
-  if (f.move) return attackCel(f);
+  if (f.move) return attackCel(f.move, f.age, f.crouch);
   if (f.dash > 0) {
     const forward = f.dashDir === f.facing;
     const phase = dashTimeline[Math.max(0, dashTimeline.length - f.dash)]!;
-    return Cel.Footwork + 2 * framesPerStance + (forward ? 0 : 8) + phase;
+    return (forward ? Cel.DashForward : Cel.DashBack) + phase;
   }
   if (f.dodge > 0) return Cel.Dodge;
-  if (f.y > 0.1) {
-    if (f.vy > 13) return Cel.Lift;
-    if (f.vy < -13) return Cel.AirFold;
-    return Cel.Air;
-  }
+  if (f.y > 0.1) return flightCel(f);
   if (f.crouch) return Cel.LowPivot;
   const sinceLanding = tick - state.landedAt;
   if (sinceLanding < 3) return Cel.Land;
@@ -235,40 +252,35 @@ function stateFor(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number): Ani
   if (existing) return existing;
   const image = g.scene.add.image(0, 0, textureKeys[0]!).setOrigin(footX, footY).setDepth(5);
   const state = { image, lastCel: null, x: f.x, phase: 0.25, guardedStep: false,
-    gaitCel: null, entryTicks: 0, settleTicks: 0, wasAirborne: false, landedAt: -100, lastTick: tick };
+    gaitCel: null, settleTicks: 0, wasAirborne: false, landedAt: -100, lastRetreatAge: -100, lastTick: tick };
   instances.set(g, state);
   g.once('destroy', image.destroy, image);
   return state;
 }
 
 /** Draw using the fighter's facing transform and shared foot pivot. */
-export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro: number | null, victory = false) {
+export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro: number | null, ending?: FighterEnding) {
   g.clear();
   const state = stateFor(g, f, tick);
   updateMotion(state, f, tick);
-  const cel = selectCel(state, f, tick, intro, victory);
+  const cel = selectCel(state, f, tick, intro, ending);
   const image = state.image;
   if (state.lastCel !== cel) {
     let sheet = firstCelOfSheet.length - 1;
     while (cel < firstCelOfSheet[sheet]!) sheet--;
     const first = firstCelOfSheet[sheet]!;
     image.setTexture(textureKeys[sheet]!, cel - first);
-    if (cel >= Cel.Footwork) image.setOrigin(gaitCell.pivotX / gaitCell.width, gaitCell.pivotY / gaitCell.height);
-    else image.setOrigin(footX, footY);
     state.lastCel = cel;
   }
 
-  const resting = cel < Cel.Footwork && !f.move && !f.walking && !f.stun && !f.y && !victory && f.hp > 0;
-  const breath = resting ? Math.sin(tick / 12) * 0.007 : 0;
-  const landing = Math.max(0, 1 - (tick - state.landedAt) / 8);
-  const punchStretch = f.move === 'punch' ? Math.max(0, 1 - Math.abs(f.age - MOVES.punch.startup) / 5) : 0;
-  const lean = punchStretch * 0.014;
-  image.setVisible(g.visible).setPosition(g.x + g.scaleX * punchStretch * 4, g.y)
-    .setScale(g.scaleX * artScale * (1 - breath * 0.4 + landing * 0.024),
-      g.scaleY * artScale * (1 + breath - landing * 0.04))
-    .setRotation(lean * g.scaleX).setAlpha(g.alpha);
+  // All action, landing and ending poses retain their drawn proportions.
+  let punchAge = f.move === 'punch' ? f.age : null;
+  if (ending?.finisher?.move === 'punch' && ending.age <= 8) punchAge = ending.finisher.age + ending.age * 2;
+  const reach = punchAge === null ? 0 : Math.max(0, 1 - Math.abs(punchAge - MOVES.punch.startup) / 5);
+  image.setVisible(g.visible).setPosition(g.x + g.scaleX * reach * 4, g.y)
+    .setScale(g.scaleX * artScale, g.scaleY * artScale).setAlpha(g.alpha);
   g.setDepth(7);
   // Charge graphics use combat coordinates, independently of the native-resolution sheet.
   g.setScale(f.facing * specialEffectScale, specialEffectScale);
-  paintElectricity(g, f, cel, tick, intro);
+  if (!ending) paintElectricity(g, f, cel, tick, intro);
 }

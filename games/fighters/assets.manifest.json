@@ -1,9 +1,11 @@
 {
-  "version": 4,
+  "version": 5,
   "characters": {
     "nilo": {
       "art": "public/art/nilo/",
       "animation": "src/nilo.ts",
+      "sheetPacker": "tools/bake-nilo-footwork.py",
+      "sourceDrawings": "art-source/nilo/",
       "portrait": "public/art/nilo/portrait.webp",
       "mural": "public/art/nilo/mural.webp",
       "sheets": [
@@ -11,13 +13,15 @@
         "public/art/nilo/motion.webp",
         "public/art/nilo/technique.webp",
         "public/art/nilo/stance.webp",
-        "public/art/nilo/footwork.webp"
-      ],
-      "footworkSource": "tools/bake-nilo-footwork.py"
+        "public/art/nilo/footwork.webp",
+        "public/art/nilo/endings.webp"
+      ]
     },
     "brasa": {
       "art": "public/art/brasa/",
       "animation": "src/brasa.ts",
+      "sheetPacker": "tools/bake-brasa-footwork.py",
+      "sourceDrawings": "art-source/brasa/",
       "portrait": "public/art/brasa/portrait.webp",
       "mural": "public/art/brasa/mural.webp",
       "sheets": [
@@ -26,8 +30,7 @@
         "public/art/brasa/motion.json",
         "public/art/brasa/footwork.webp",
         "public/art/brasa/footwork.json"
-      ],
-      "footworkSource": "tools/bake-brasa-footwork.cjs"
+      ]
     }
   },
   "environment": {

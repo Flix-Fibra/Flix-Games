@@ -39,6 +39,11 @@ async function run() {
   await send('Runtime.enable'); await send('Network.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug' });
+  if (process.env.QA_ENDINGS) {
+    await wait('window.__fighters && document.querySelector("canvas")');
+    await require('./ending-qa.cjs')({send, evaluate, shot, key, output, errors, baseline: process.env.QA_ENDINGS === 'baseline'});
+    return;
+  }
   if (process.env.QA_MOVEMENT_ONLY === '1') {
     await wait('window.__fighters && document.querySelector("canvas")');
     await require('./movement-qa.cjs')({send, evaluate, key, output, errors});

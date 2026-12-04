@@ -85,7 +85,10 @@ export function paintShadows(g: Graphics, match: Match) {
   for (const f of match.fighters) {
     const entry = match.phase === 'intro' && f.char === 'brasa' ? brasaEntryOffset(1 - match.phaseTime / INTRO_FRAMES) : 0;
     const x = f.x + entry * f.facing;
-    const w = Math.max(34, 81 - f.y * .2);
+    const ending = match.endingFor(f);
+    const resting = ending?.kind === 'ko' && ending.groundedAge >= 0
+      ? Math.min(1, ending.groundedAge / 30) : 0;
+    const w = Math.max(34, 81 - f.y * .2) + 55 * resting;
     g.fillStyle(0x171527, .23).fillEllipse(x, 433, w, 12);
     g.fillStyle(0x1c1521, .25).fillEllipse(x, 432, w * .58, 7);
   }

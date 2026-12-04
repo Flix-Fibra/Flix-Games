@@ -24,9 +24,20 @@ const CONTACT = {
   nilo: { punch: [98, 155], kick: [164, 134], low: [142, 19], air: [139, 12] },
 } as const;
 const BODY_HALF_WIDTH = 20;
+const MELEE_IMPACT_FRAMES = 16;
 function bodyHeight(f: Fighter) {
   if (f.crouch) return 108;
   return f.char === 'nilo' ? 207 : 184;
+}
+export interface FighterEnding {
+  kind: 'ko' | 'loss' | 'win' | 'draw';
+  age: number;
+  /** Pose of the decisive melee hit, for its hitstop and brief visual recovery. */
+  finisher?: { move: Move; age: number };
+  /** Distance through the winner's step away from the falling opponent. */
+  retreatDistance?: number;
+  /** Steps since landing during the ending. Negative while still airborne. */
+  groundedAge: number;
 }
 export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
@@ -44,6 +55,17 @@ export function fighter(char: Character, x: number, facing: number, wins = 0): F
     walking: false, combo: 0, comboTimer: 0 };
 }
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+function advanceFlight(f: Fighter) {
+  f.y = Math.max(0, f.y + f.vy);
+  f.vy -= JUMP.gravity;
+  f.x = clamp(f.x + f.airVelocity, ARENA.left, ARENA.right);
+  if (f.y === 0) {
+    f.vy = 0;
+    f.airVelocity = 0;
+    f.airStrikeUsed = false;
+    if (f.move === 'air') f.move = null;
+  }
+}
 // The shoulders narrow near the head. A jumper can exchange sides once the feet clear it.
 function separateBodies(a: Fighter, b: Fighter, side: number) {
   const lower = a.y <= b.y ? a : b;
@@ -67,10 +89,13 @@ export class Match {
   fighters: [Fighter, Fighter]; shots: Shot[] = []; impacts: Impact[] = [];
   phase: 'intro' | 'fight' | 'roundEnd' | 'matchEnd' = 'intro';
   phaseTime = INTRO_FRAMES; timer = 99 * 60; round = 1; freeze = 0; tick = 0; winner: number | null = null;
+  private endings = new Map<Fighter, FighterEnding>();
+  endingFor(f: Fighter) { return this.endings.get(f); }
   constructor(player: Character = 'nilo') {
     this.fighters = [fighter(player, 290, 1), fighter(player === 'nilo' ? 'brasa' : 'nilo', 670, -1)];
   }
   startRound() {
+    this.endings.clear();
     this.fighters = this.fighters.map((f, i) => fighter(f.char, i ? 670 : 290, i ? -1 : 1, f.wins)) as [Fighter, Fighter];
     this.shots = []; this.impacts = []; this.timer = 5940; this.freeze = 0;
     this.phase = 'intro'; this.phaseTime = INTRO_FRAMES; this.winner = null;
@@ -81,6 +106,7 @@ export class Match {
     this.impacts = this.impacts.filter(p => --p.life > 0);
     if (this.freeze > 0) { this.freeze--; return; }
     if (this.phase !== 'fight') {
+      if (this.phase === 'roundEnd') this.advanceEnding();
       if (--this.phaseTime <= 0) {
         if (this.phase === 'intro') this.phase = 'fight';
         else if (this.fighters.some(f => f.wins >= 2)) this.phase = 'matchEnd';
@@ -125,9 +151,65 @@ export class Match {
     }
     this.shots = this.shots.filter(s => s.life > 0 && s.x > ARENA.left - 90 && s.x < ARENA.right + 90);
     if (a.hp <= 0 || b.hp <= 0 || this.timer <= 0) {
-      this.winner = a.hp === b.hp ? null : a.hp > b.hp ? 0 : 1;
-      if (this.winner !== null) this.fighters[this.winner]!.wins++;
-      this.phase = 'roundEnd'; this.phaseTime = 130; this.shots = [];
+      this.finishRound();
+    }
+  }
+  private finishRound() {
+    const [a, b] = this.fighters;
+    this.winner = a.hp === b.hp ? null : a.hp > b.hp ? 0 : 1;
+    if (this.winner !== null) this.fighters[this.winner]!.wins++;
+    this.phase = 'roundEnd';
+    this.phaseTime = 130;
+    this.shots = [];
+    for (const [index, f] of this.fighters.entries()) {
+      const kind = f.hp === 0 ? 'ko' : this.winner === null ? 'draw' : this.winner === index ? 'win' : 'loss';
+      const ending: FighterEnding = {kind, age: 0, groundedAge: f.y > 0 ? -1 : 0};
+      const finishingHit = this.impacts.some(h => h.element === f.char && h.move === f.move && h.life === MELEE_IMPACT_FRAMES);
+      if (kind === 'win' && f.move && f.move !== 'special' && finishingHit && this.fighters[1 - index]!.hp === 0) {
+        ending.finisher = {move: f.move, age: f.age};
+      }
+      this.endings.set(f, ending);
+      f.move = null;
+      f.walkVelocity = 0;
+      f.walking = f.block = f.crouch = false;
+      f.stun = f.dash = f.dodge = f.combo = f.comboTimer = 0;
+      if (kind === 'ko' && f.y > 0) {
+        // The final impact interrupts ascent. Keep the current world position.
+        f.vy = Math.min(0, f.vy);
+        const away = Math.sign(f.x - this.fighters[1 - index]!.x) || -f.facing;
+        f.airVelocity = away * 2.5;
+      }
+    }
+  }
+  private advanceEnding() {
+    const [a, b] = this.fighters;
+    const side = Math.sign(b.x - a.x) || a.facing;
+    for (const [f, ending] of this.endings) {
+      // Carry a grounded fighter backwards with the blow, before the hip hits the floor.
+      if (ending.kind === 'ko' && ending.groundedAge === ending.age && ending.age < 12) {
+        const away = f === a ? -side : side;
+        f.x = clamp(f.x + away * (12 - ending.age) * 0.7, ARENA.left, ARENA.right);
+      }
+      if (f.y > 0) advanceFlight(f);
+      ending.age++;
+      if (f.y === 0) ending.groundedAge++;
+    }
+    separateBodies(a, b, side);
+    if (this.winner === null) return;
+    const winner = this.fighters[this.winner]!;
+    const loser = winner === a ? b : a;
+    const ending = this.endings.get(winner)!;
+    if (loser.hp > 0 || winner.y > 0 || ending.age <= 10) return;
+    // Make room for the fallen silhouette, including when the corner absorbed the impact.
+    const clearance = loser.char === 'nilo' ? 230 : 175;
+    const step = clamp(clearance - Math.abs(winner.x - loser.x), 0, 4.6);
+    const next = clamp(winner.x + (winner === a ? -side : side) * step, ARENA.left, ARENA.right);
+    const distance = Math.abs(next - winner.x);
+    if (distance > 0.01) {
+      ending.retreatDistance = (ending.retreatDistance ?? 0) + distance;
+      winner.x = next;
+    } else {
+      delete ending.retreatDistance;
     }
   }
   private updateFighter(f: Fighter, enemy: Fighter, input: Input, index: number) {
@@ -141,15 +223,7 @@ export class Match {
       if (!f.stun && f.airVelocity === 0 && f.vy >= JUMP.lift - (JUMP.directionWindow - 1) * JUMP.gravity) {
         f.airVelocity = direction * JUMP.speed;
       }
-      f.y = Math.max(0, f.y + f.vy);
-      f.vy -= JUMP.gravity;
-      f.x = clamp(f.x + f.airVelocity, ARENA.left, ARENA.right);
-      if (f.y === 0) {
-        f.vy = 0;
-        f.airVelocity = 0;
-        f.airStrikeUsed = false;
-        if (f.move === 'air') f.move = null;
-      }
+      advanceFlight(f);
     }
     if (f.stun > 0) { f.stun--; return; }
     if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, ARENA.left, ARENA.right); return; }
@@ -230,7 +304,7 @@ export class Match {
     attacker.connected = !blocked; attacker.energy = Math.min(100, attacker.energy + (blocked ? 2 : 7));
     if (!blocked) { attacker.combo++; attacker.comboTimer = 60; }
     this.freeze = blocked ? 3 : 5;
-    this.impacts.push({ x: impactX, y: 430 - height, color: ROSTER[attacker.char].color, life: move === 'special' ? 26 : 16, blocked, move, element: attacker.char, dir: attacker.facing });
+    this.impacts.push({ x: impactX, y: 430 - height, color: ROSTER[attacker.char].color, life: move === 'special' ? 26 : MELEE_IMPACT_FRAMES, blocked, move, element: attacker.char, dir: attacker.facing });
   }
 }
 

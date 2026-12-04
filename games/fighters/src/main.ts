@@ -193,10 +193,9 @@ class Arena extends Phaser.Scene {
       const body = this.bodies[fighter.char];
       body.setPosition(fighter.x, 430 - fighter.y).setScale(fighter.facing, 1).setDepth(8);
       if (fighter.char === 'nilo') {
-        const won = match.winner !== null && match.fighters[match.winner] === fighter;
-        paintNilo(body, fighter, match.tick, intro, won);
+        paintNilo(body, fighter, match.tick, intro, match.endingFor(fighter));
       } else {
-        paintBrasa(body, fighter, match.tick, intro);
+        paintBrasa(body, fighter, match.tick, intro, match.endingFor(fighter));
       }
     }
     hud();

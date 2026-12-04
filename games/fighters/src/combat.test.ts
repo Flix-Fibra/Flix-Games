@@ -112,6 +112,79 @@ describe('Flix Fighters combat', () => {
     expect(m.phase).toBe('roundEnd'); expect(m.fighters[0].wins).toBe(2); advance(m, 150); expect(m.phase).toBe('matchEnd');
     const tick = m.tick; advance(m, 500); expect(m.tick).toBe(tick);
   });
+  it('finishes the winning kick and grounds the knocked-out fighter before the result', () => {
+    for (const char of ['brasa', 'nilo'] as const) {
+      const m = new Match(char);
+      m.phase = 'fight';
+      const [winner, loser] = m.fighters;
+      winner.x = 400; winner.wins = 1;
+      loser.x = 490; loser.hp = 1; loser.y = 58; loser.vy = 4;
+      m.step([{attack:'kick'}, {}]);
+      advance(m, 10);
+      expect(m.phase).toBe('roundEnd');
+      const airborneY = loser.y;
+      expect(airborneY).toBeGreaterThan(0);
+      expect(m.endingFor(loser)).toEqual({kind:'ko', age:0, groundedAge:-1});
+      expect(m.endingFor(winner)?.kind).toBe('win');
+      expect(winner.move).toBeNull();
+      expect(m.endingFor(winner)?.finisher).toEqual({move:'kick', age:10});
+      const time = m.timer;
+      advance(m, m.freeze);
+      expect(loser.y).toBe(airborneY);
+      advance(m, 22, {attack:'special'}, {jump:true, dash:1});
+      expect(loser.y).toBe(0);
+      expect(m.endingFor(loser)!.groundedAge).toBeGreaterThan(0);
+      expect(m.timer).toBe(time); expect(m.shots).toHaveLength(0);
+      advance(m, 130);
+      expect(m.phase).toBe('matchEnd');
+      expect(winner.wins).toBe(2);
+    }
+  });
+  it('steps clear of a grounded knockout at either wall and stops on the final pose', () => {
+    for (const char of ['brasa', 'nilo'] as const) {
+      for (const side of [-1, 1]) {
+        const m = new Match(char), [winner, loser] = m.fighters;
+        m.phase = 'fight';
+        loser.x = side === 1 ? ARENA.right : ARENA.left;
+        winner.x = loser.x - side * 57;
+        loser.hp = 1;
+        advance(m, 6, {attack:'punch'});
+        expect(m.phase).toBe('roundEnd');
+        advance(m, 20);
+        expect(m.endingFor(winner)?.retreatDistance).toBeGreaterThan(0);
+        advance(m, 50);
+        expect(Math.abs(winner.x - loser.x)).toBeGreaterThanOrEqual(loser.char === 'nilo' ? 212 : 164);
+        const rest = [winner.x, loser.x];
+        advance(m, 20);
+        expect([winner.x, loser.x]).toEqual(rest);
+        expect(m.endingFor(winner)?.retreatDistance).toBeUndefined();
+      }
+    }
+  });
+  it('plays timeout and draw endings for living fighters and clears them on the next round', () => {
+    for (const tie of [false, true]) {
+      const m = duel(), [a, b] = m.fighters;
+      m.timer = 1; a.hp = tie ? b.hp : 50;
+      m.step([{ jump:true, attack:'special', move:1 }, {}]);
+      expect(m.endingFor(a)?.kind).toBe(tie ? 'draw' : 'loss');
+      expect(m.endingFor(b)?.kind).toBe(tie ? 'draw' : 'win');
+      advance(m, 55);
+      expect(a.y).toBe(0); expect(a.hp).toBe(tie ? 100 : 50); expect(a.move).toBeNull();
+      expect(m.endingFor(a)!.groundedAge).toBeGreaterThan(0);
+      advance(m, 75);
+      expect(m.phase).toBe('intro');
+      expect(m.endingFor(a)).toBeUndefined(); expect(m.endingFor(m.fighters[0])).toBeUndefined();
+    }
+  });
+  it('plays two knockouts on a simultaneous final hit and grants neither fighter a win', () => {
+    const m = duel();
+    m.fighters.forEach(f => { f.hp = 1; });
+    advance(m, 6, {attack:'punch'}, {attack:'punch'});
+    expect(m.phase).toBe('roundEnd');
+    expect(m.winner).toBeNull();
+    expect(m.fighters.map(f => m.endingFor(f)?.kind)).toEqual(['ko','ko']);
+    expect(m.fighters.map(f => f.wins)).toEqual([0,0]);
+  });
   it('resolves timeout by health and resets resources next round', () => {
     const m = duel(); m.timer = 1; m.fighters[0].hp = 50; m.step([{}, {}]); expect(m.winner).toBe(1);
     advance(m, 130); expect(m.round).toBe(2); expect(m.fighters[0].hp).toBe(100); expect(m.fighters[1].wins).toBe(1); expect(m.timer).toBe(5940);

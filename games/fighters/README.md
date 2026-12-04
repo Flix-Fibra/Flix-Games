@@ -30,14 +30,16 @@ npm run typecheck:fighters
 npm run build:fighters
 ```
 
-Com o jogo em execução, rode `node games/fighters/tools/browser-qa.cjs`. `QA_URL` seleciona a prévia local, `CHROME_PATH` o executável do Chrome/Edge e `QA_OUTPUT` a pasta para o relatório e as capturas. O roteiro usa teclado e eventos multitoque do Chromium. Alguns cenários de combate são preparados com `?debug` para tornar a verificação reproduzível.
+Com o jogo em execução, rode `node games/fighters/tools/browser-qa.cjs`. `QA_URL` seleciona a prévia local, `CHROME_PATH` o executável do Chrome/Edge e `QA_OUTPUT` a pasta para o relatório e as capturas. O roteiro usa teclado e eventos multitoque do Chromium. Alguns cenários de combate são preparados com `?debug` para tornar a verificação reproduzível. Com `QA_ENDINGS=verify`, o mesmo roteiro testa os desfechos e registra a textura desenhada no canvas para o Nilo caído. Com `QA_MOVEMENT_ONLY=1`, testa movimentação, dash e câmera em separado.
 
 ## Arte e animação
 
-Os ciclos de passada estão em `footwork.webp` na pasta de cada personagem. A geração offline fica em `tools/bake-brasa-footwork.cjs` e `tools/bake-nilo-footwork.py`. A câmera e os limites da arena ficam em `src/stage.ts` e `src/combat.ts`.
+Os originais de locomoção e fim de round estão em [art-source](art-source). Com Python, Pillow e NumPy instalados, execute na raiz do repositório `python games/fighters/tools/bake-brasa-footwork.py` ou `python games/fighters/tools/bake-nilo-footwork.py` para remontar a prancha daquele personagem. O navegador carrega apenas as pranchas prontas de `public/art`.
+
+Avanço, recuo e dash usam desenhos inteiros de cada personagem na pasta de arte correspondente. A comparação da pose reprovada com a correção e as provas de queda ficam no [relatório da revisão de anatomia](../../docs/TEST_REPORTS/fighters-05.md). A câmera e os limites da arena ficam em `src/stage.ts` e `src/combat.ts`.
 
 As pranchas e retratos ficam em `public/art/brasa` e `public/art/nilo`. Cada personagem possui um pôster de seleção em `mural.webp`. Brasa usa um atlas de movimento recortado, e Nilo divide os movimentos em pranchas de locomoção, técnica e guarda. Os módulos `src/brasa.ts` e `src/nilo.ts` selecionam as poses conforme o tempo de introdução, preparo, acerto e recuperação. O projétil nasce no passo 24 do especial. A arte da arena fica em `public/art/stage`, e os ícones em `public/art/ui`. O [manifesto](assets.manifest.json) identifica os arquivos. A renderização usa Phaser Canvas a 960 × 540.
 
 A simulação fica em `src/combat.ts`, os comandos em `src/controls.ts` e os efeitos de deslocamento e impacto em `src/art.ts`. O relógio inicia com **FIGHT!**, depois da apresentação e da contagem de três segundos.
 
-[Decisão de motor](../../docs/FLIX_FIGHTERS.md) · [Pesquisa de animação e assets](../../docs/FLIX_FIGHTERS_MOVIMENTO.md) · [Validação da revisão](../../docs/TEST_REPORTS/fighters-04.md)
+[Decisão de motor](../../docs/FLIX_FIGHTERS.md) · [Pesquisa de animação e assets](../../docs/FLIX_FIGHTERS_MOVIMENTO.md) · [Validação da revisão](../../docs/TEST_REPORTS/fighters-05.md)

@@ -41,3 +41,16 @@ O manual de *Ultra Street Fighter IV* descreve dois toques para a frente ou para
 Para repetir a medida, colocar os lutadores em solo plano, dar um único comando de salto diagonal e contar os passos até voltar ao chão. Com 120 px entre os centros e adversário parado, na 0.3 a Brasa cruzava a 89 px de altura e o Nilo pousava do mesmo lado. Na 0.4 ambos passam a cerca de 231 px. O teste de regressão repete o caso com os dois lutadores à esquerda e à direita, a distâncias iniciais de 50, 90, 120 e 150 px, verifica a altura na troca de lado e a orientação depois do pouso. Contra uma CPU que se movimenta, a distância inicial e a reação do adversário mudam o ponto de encontro.
 
 Os recursos de animação de terceiros pesquisados na 0.3 seguem como opções para elencos futuros. Para esta revisão trabalhamos com a arte própria aprovada e a versão anterior do jogo como controle para a comparação visual.
+
+## Revisão 0.5 · aprovação visual de animações
+
+Na captura que motivou a revisão, a Brasa vence com um chute e o Nilo cai à direita. O defeito se reproduzia também ao exibir o quadro 22 da prancha antiga do Nilo sobre uma cor lisa. Os dois joelhos levantados, somados ao volume extra da calça junto ao quadril, davam a leitura de três pernas. O vencedor continuava na pose do último ataque. Em um nocaute aéreo havia ainda um problema independente: a simulação deixava de aplicar gravidade assim que fechava o placar.
+
+Antes de aprovar uma animação de luta:
+
+1. **Inspecionar a arte isolada.** Usar a guarda aprovada como referência de tamanho da cabeça e comprimento dos membros. Seguir visualmente cada perna da pelve ao joelho e ao pé, inclusive a perna mais distante. Conferir braços, roupa, contorno e pontos de apoio nos quadros intermediários. Quando o contorno sugere um membro extra, corrigir ou trocar o desenho.
+2. **Conferir a transição em movimento.** Ver a sequência a velocidade normal e quadro a quadro. Observar se o pé plantado desliza, se o joelho inverte a dobra ou se um braço aparece em dois lugares na troca de pose. Conferir as duas orientações e o instante em que o controle é solto.
+3. **Reproduzir a situação completa na arena.** Capturar o golpe final, a queda, o repouso e a pose do vencedor, primeiro no chão e depois com o derrotado no ar. Uma derrota por tempo, com vida restante, pede uma reação diferente. Conferir placar, próximo round e revanche em separado.
+4. **Guardar as duas evidências.** A telemetria comprova qual resultado e quadro o jogo selecionou. O recorte do canvas mostra se aquela pose tem leitura anatômica convincente. Repetir a revisão visual sempre que a prancha mudar.
+
+A reprodução e as capturas desta correção ficam no [relatório da 0.5](TEST_REPORTS/fighters-05.md).

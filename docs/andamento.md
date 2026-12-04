@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.5 em revisão.** A queda do Nilo tem quatro desenhos novos. A Brasa recolhe o chute após o impacto, e um lutador atingido no ar volta ao chão antes da pose final. Avanço, recuo e dash dos dois usam desenhos de corpo inteiro. [Antes e depois, vídeo e reprodução](TEST_REPORTS/fighters-05.md). Aguardando avaliação da jogabilidade e aprovação para integrar.
+
 **04/12/2026 — Flix Fighters 0.4 em revisão.** Passos com apoio dos pés, salto por cima, dash com duplo toque e arena que acompanha os dois jogadores. [Comparação com jogos de luta](FLIX_FIGHTERS_MOVIMENTO.md) e [gravações e testes](TEST_REPORTS/fighters-04.md). Aguardando avaliação de jogabilidade e aprovação antes de integrar.
 
 **04/12/2026 — Flix Fighters 0.3 em revisão.** Mural de escolha, entrada da Brasa, comandos com WASD ou setas, defesa no recuo, ataques baixo e aéreo. [Pesquisa e alternativas gratuitas](FLIX_FIGHTERS_MOVIMENTO.md) e [validação da luta](TEST_REPORTS/fighters-03.md). Aguardando teste em aparelho físico e aprovação para integrar.

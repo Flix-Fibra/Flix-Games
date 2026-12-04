@@ -1,4 +1,4 @@
-# Flix Fighters — protótipo 0.4
+# Flix Fighters — protótipo 0.5
 
 ## Ficha de gameplay (04/12/2026)
 
@@ -7,6 +7,8 @@ Nilo e Brasa duelam na Estação Aurora. O jogador controla a distância, escolh
 O salto diagonal permite passar por cima do adversário e virar no pouso. No celular, arrastar para cima enquanto segura uma direção salta para aquele lado.
 
 Dois toques na mesma direção dão um dash com impulso e freada. A arena tem 1.184 px entre os limites de deslocamento. A câmera acompanha o centro da luta e abre junto às extremidades ou quando os jogadores se afastam.
+
+No último golpe, o ataque se encerra e o corpo continua sujeito à gravidade. Nocaute, vitória, empate e derrota por tempo têm estados de apresentação próprios. O jogador perde por tempo com a vida que tinha quando o relógio zerou.
 
 A seleção mostra um mural com uma ilustração própria para cada lutador. Brasa corre até seu lugar, freia e saúda. A apresentação de cada lutador acompanha a contagem 3, 2, 1. FIGHT! coincide com a liberação dos controles e do relógio de 99 segundos. As pranchas dos lutadores, retratos, arena e ícones têm arquivos separados. O [guia](../games/fighters/README.md) descreve comandos de PC e de toque, execução e localização das artes.
 

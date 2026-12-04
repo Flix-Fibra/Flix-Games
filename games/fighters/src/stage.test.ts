@@ -31,3 +31,17 @@ it('leaves room for the HUD above a jumping fighter and the grounded rival below
   expect(hair).toBeGreaterThan(100);
   expect((430 - view.top) * view.zoom).toBeLessThan(500);
 });
+
+it('keeps Nilo’s extended foot and head inside the camera in either corner, facing either way', () => {
+  for (const wall of [ARENA.left, ARENA.right]) {
+    for (const facing of [-1, 1]) {
+      const nilo = fighter('nilo', wall, facing), brasa = fighter('brasa', 480, -facing);
+      nilo.hp = 0;
+      const view = frameDuel(initialView(), nilo, brasa, 16);
+      for (const extremity of [nilo.x - facing * 109, nilo.x + facing * 162]) {
+        expect(extremity).toBeGreaterThan(view.left);
+        expect(extremity).toBeLessThan(view.left + view.width);
+      }
+    }
+  }
+});
