@@ -40,21 +40,57 @@ async function run() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug' });
   await wait('window.__fighters && document.querySelector("canvas")'); await delay(400); await shot('01-menu');
+  await evaluate('document.querySelector("[data-character=brasa]").click()');
+  await wait('document.querySelector("[data-poster=brasa]:not([hidden]) img")?.naturalWidth > 0');
+  await shot('01-mural-brasa');
+  await evaluate('document.querySelector("[data-character=nilo]").click()');
+  await check('Mural follows selected fighter', 'document.querySelector("[data-poster=nilo]:not([hidden]) img")?.naturalWidth > 0 && document.querySelector("[data-poster=brasa]").hidden');
   await check('Canvas renderer', '__fighters.renderer === 1');
-  await evaluate('document.getElementById("start").click()');
+  await evaluate('document.querySelector("[data-character=brasa]").click()');
+  await evaluate(`window.entrySamples=[];document.getElementById("start").click();
+    const record=()=>{
+      const m=__fighters.match;
+      if(m.phase!=='intro')return;
+      if(m.tick >= entrySamples.length*5) {
+        const thumb=document.createElement('canvas'); thumb.width=640; thumb.height=360;
+        thumb.getContext('2d').drawImage(document.querySelector('#stage canvas'),0,0,640,360);
+        entrySamples.push({tick:m.tick,image:thumb.toDataURL('image/webp',.85).split(',')[1]});
+      }
+      requestAnimationFrame(record);
+    };requestAnimationFrame(record);`);
+
   for (const label of ['3', '2', '1', 'FIGHT!']) {
     await wait('document.querySelector("#callout").textContent === ' + JSON.stringify(label));
     if (label === '2') await shot('00-entrada');
     if (label === 'FIGHT!') await shot('00-fight');
   }
   results.push('3, 2, 1 followed by FIGHT on live round');
+  const introSamples = await evaluate('window.entrySamples');
+  assert.ok(introSamples.length > 15, 'captured opening motion');
+  const entryDir = path.join(output, 'entry-frames');
+  fs.mkdirSync(entryDir, {recursive:true});
+  for (const frame of introSamples) {
+    fs.writeFileSync(path.join(entryDir, String(frame.tick).padStart(3,'0')+'.webp'), Buffer.from(frame.image,'base64'));
+  }
 
-  const x = await evaluate('__fighters.match.fighters[0].x'); await key('KeyA'); await delay(200); await key('KeyA', 'keyUp');
+  const x = await evaluate('__fighters.match.fighters[0].x'); await key('KeyA'); await delay(150); await check('Holding A retreats in guard', '__fighters.match.fighters[0].block'); await key('KeyA', 'keyUp');
   assert.ok(await evaluate('__fighters.match.fighters[0].x') < x); results.push('Keyboard movement');
-  await delay(200); await check('Idle guard', '__fighters.match.fighters[0].block');
+  await delay(200); await check('Keyboard neutral releases guard', '!__fighters.match.fighters[0].block');
   // Fixed setup isolates input-to-combat assertions from CPU variability; production uses same simulation.
   await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5820;__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=90`);
-  await tap('KeyJ'); await wait('__fighters.match.fighters[1].hp < 100'); await check('Keyboard attack damages CPU', '__fighters.match.fighters[1].hp < 100'); await shot('02-combate');
+  await tap('KeyQ'); await wait('__fighters.match.fighters[1].hp < 100'); await check('Keyboard attack damages CPU', '__fighters.match.fighters[1].hp < 100'); await shot('02-combate');
+  async function positionRivals() {
+    await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5800;
+      __fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=60`);
+  }
+  await positionRivals(); await key('ArrowDown'); await delay(50); await tap('KeyZ');
+  await wait("__fighters.match.impacts.some(hit=>hit.move==='low')"); await shot('08-rasteira'); await key('ArrowDown','keyUp');
+  results.push('Arrow down and Z land a low attack');
+  await positionRivals(); await key('KeyD'); await key('KeyW'); await tap('KeyZ');
+  await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); await shot('09-aereo');
+  await key('KeyD','keyUp'); await key('KeyW','keyUp'); results.push('Diagonal jump attack hits during flight');
+  await positionRivals(); await tap('KeyX'); await wait("__fighters.match.impacts.some(hit=>hit.move==='special')");
+  results.push('X fires the special');
   await tap('Escape'); const timer = await evaluate('__fighters.match.timer'); await delay(350);
   assert.equal(await evaluate('__fighters.match.timer'), timer); results.push('Pause freezes simulation'); await shot('03-pausa');
   await evaluate('document.getElementById("resume").click()'); await tap('KeyR'); await wait('__fighters.match.phase === "fight"');
@@ -81,7 +117,14 @@ async function run() {
   await touch('touchEnd',[]); await wait('__fighters.match.shots.length > 0');
   await shot('06-especial-mobile');
   await wait('__fighters.match.fighters[0].block'); results.push('Touch release restores guard');
-  const strike = await buttonPoint('strike', 3);
+  const strike = await buttonPoint('strike', 3), up = await buttonPoint('up', 1), down = await buttonPoint('down', 1);
+  await positionRivals();
+  await touch('touchStart',[down]); await touch('touchStart',[down,strike]); await touch('touchEnd',[]);
+  await wait("__fighters.match.impacts.some(hit=>hit.move==='low')"); results.push('Touch crouching attack hits');
+  await positionRivals();
+  await touch('touchStart',[up]); await touch('touchStart',[up,strike]); await touch('touchEnd',[]);
+  await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); results.push('Touch jumping attack hits');
+  await positionRivals();
   await evaluate('__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=459;__fighters.match.fighters[1].stun=150');
   await touch('touchStart',[strike]); await touch('touchEnd',[]);
   await touch('touchStart',[strike]); await touch('touchEnd',[]);
@@ -90,7 +133,7 @@ async function run() {
   await tap('Escape'); await evaluate('document.getElementById("back").click();document.querySelector(\'[data-character="nilo"]\').click();document.getElementById("start").click()');
   await wait('__fighters.match.phase === "fight"');
   await evaluate('__fighters.match.fighters[0].x=250;__fighters.match.fighters[1].x=850;__fighters.match.fighters[1].stun=900');
-  await delay(520); await tap('KeyL'); await wait('__fighters.match.shots.length > 0'); await shot('07-nilo-especial');
+  await delay(520); await tap('KeyE'); await wait('__fighters.match.shots.length > 0'); await shot('07-nilo-especial');
   await send('Emulation.setTouchEmulationEnabled', {enabled: false});
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await evaluate('document.getElementById("pause-button").click()');

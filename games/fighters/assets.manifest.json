@@ -1,15 +1,28 @@
 {
-  "version": 2,
+  "version": 3,
   "characters": {
     "nilo": {
       "art": "public/art/nilo/",
       "animation": "src/nilo.ts",
-      "portrait": "public/art/nilo/portrait.webp"
+      "portrait": "public/art/nilo/portrait.webp",
+      "mural": "public/art/nilo/mural.webp",
+      "sheets": [
+        "public/art/nilo/poses.webp",
+        "public/art/nilo/motion.webp",
+        "public/art/nilo/technique.webp",
+        "public/art/nilo/stance.webp"
+      ]
     },
     "brasa": {
       "art": "public/art/brasa/",
       "animation": "src/brasa.ts",
-      "portrait": "public/art/brasa/portrait.webp"
+      "portrait": "public/art/brasa/portrait.webp",
+      "mural": "public/art/brasa/mural.webp",
+      "sheets": [
+        "public/art/brasa/poses.webp",
+        "public/art/brasa/motion.webp",
+        "public/art/brasa/motion.json"
+      ]
     }
   },
   "environment": {

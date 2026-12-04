@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Match } from './combat';
-import { Controls } from './controls';
+import { Controls, KEY_CONTROLS } from './controls';
 
 function setup() {
   const match = new Match();
@@ -31,18 +31,18 @@ it('does not turn a missed jab into a kick or repeat a held attack', () => {
   controls.release('j'); controls.press('j', 'strike', match);
   advance(70);
   expect(match.fighters[0].move).toBe(null);
-  expect(match.fighters[0].block).toBe(true);
+  expect(match.fighters[0].block).toBe(false);
 });
 
 it('releasing an action finger preserves direction and releasing direction restores guard', () => {
   const {match, controls} = setup();
   controls.press('a', 'left', match);
-  controls.press('finger2', 'special', match);
+  controls.press('finger2', 'special', match, 'touch');
   controls.release('finger2');
-  expect(controls.read(match)).toEqual({move: -1, attack: 'special'});
-  expect(controls.read(match)).toEqual({move: -1, block: false});
+  expect(controls.read(match)).toMatchObject({move: -1, attack: 'special'});
+  expect(controls.read(match)).toMatchObject({move: -1, block: true});
   controls.release('a');
-  expect(controls.read(match)).toEqual({move: 0, block: true});
+  expect(controls.read(match)).toMatchObject({move: 0, block: true});
 });
 
 it('discards opening taps during countdown', () => {
@@ -63,5 +63,44 @@ it('resolves point-blank specials even when the extended palm passes the defende
     for (let i = 0; i < 25; i++) match.step([{}, { block: true }]);
     expect(match.fighters[1].hp).toBe(99);
     expect(match.shots.length).toBe(0);
+  }
+});
+
+it('maps both PC layouts and guards while retreating on either side', () => {
+  const { match, controls, advance } = setup();
+  expect(Object.values(KEY_CONTROLS)).toContain('up');
+  for (const key of ['KeyQ','KeyZ']) expect(KEY_CONTROLS[key]).toBe('strike');
+  for (const key of ['KeyE','KeyX']) expect(KEY_CONTROLS[key]).toBe('special');
+  controls.press('A', 'left', match);
+  advance(2);
+  expect(match.fighters[0].block).toBe(true);
+  expect(match.fighters[0].x).toBeLessThan(400);
+  match.fighters[1].x = 250;
+  advance(1);
+  expect(match.fighters[0].block).toBe(false);
+  controls.release('A');
+  controls.press('D', 'right', match);
+  advance(1);
+  expect(match.fighters[0].block).toBe(true);
+});
+
+it('hits low from crouch and actually damages with a diagonal jump attack', () => {
+  for (const direction of ['up','down'] as const) {
+    const { match, controls, advance } = setup();
+    controls.press('vertical', direction, match);
+    controls.press('forward', 'right', match);
+    controls.press('attack', 'strike', match);
+    advance(1);
+    const player = match.fighters[0];
+    expect(player.move).toBe(direction === 'up' ? 'air' : 'low');
+    advance(12);
+    expect(match.fighters[1].hp).toBeLessThan(100);
+    if (direction === 'up') {
+      expect(player.x).toBeGreaterThan(400);
+      expect(player.y).toBeGreaterThan(0);
+      advance(50);
+      expect(player.y).toBe(0);
+      expect(player.airStrikeUsed).toBe(false);
+    }
   }
 });

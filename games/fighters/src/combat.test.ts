@@ -19,6 +19,26 @@ describe('Flix Fighters combat', () => {
     const m = duel(); advance(m, 14, { attack: 'kick', crouch: true }, { block: true }); expect(m.fighters[1].hp).toBe(99);
     const n = duel(); advance(n, 14, { attack: 'kick', crouch: true }, { block: true, crouch: true }); expect(n.fighters[1].hp).toBe(99);
   });
+  it('uses each fighter’s drawn kick reach and impact height', () => {
+    for (const character of ['nilo', 'brasa'] as const) {
+      const m = new Match(character);
+      m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 566;
+      advance(m, 12, { attack: 'kick' });
+      if (character === 'brasa') expect(m.impacts).toHaveLength(0);
+      else expect(m.impacts[0]).toMatchObject({ x: 546, y: 430 - 134 });
+    }
+  });
+  it('can duck a punch and jump clear of a low attack', () => {
+    const m = duel(); advance(m, 10, { attack: 'punch' }, { crouch: true });
+    expect(m.fighters[1].hp).toBe(100);
+    const n = duel(); advance(n, 16, { attack: 'low' }, { jump: true });
+    expect(n.fighters[1].hp).toBe(100);
+  });
+  it('holds its guard pose through blockstun', () => {
+    const m = duel(); advance(m, 13, { attack: 'punch' }, { block: true });
+    expect(m.fighters[1].stun).toBeGreaterThan(0);
+    expect(m.fighters[1].block).toBe(true);
+  });
   it('cannot block while attacking', () => {
     const m = duel(); m.step([{}, { attack: 'special' }]); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBeLessThan(100);
   });

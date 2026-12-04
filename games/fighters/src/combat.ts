@@ -1,6 +1,6 @@
 /** Fixed 60 Hz simulation. No DOM, renderer, wall clock or global randomness. */
 export type Character = 'nilo' | 'brasa';
-export type Move = 'punch' | 'kick' | 'low' | 'special';
+export type Move = 'punch' | 'kick' | 'low' | 'air' | 'special';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; attack?: Move }
 export const INTRO_FRAMES = 180;
 export const ROSTER = {
@@ -8,13 +8,25 @@ export const ROSTER = {
   brasa: { name: 'BRASA', element: 'Pulso de fogo', color: 0xff7958, speed: 3.7 },
 };
 export const MOVES = {
-  punch: { startup: 5, active: 3, recovery: 12, range: 83, damage: 7, stun: 19, cost: 0 },
-  kick: { startup: 10, active: 4, recovery: 19, range: 118, damage: 12, stun: 24, cost: 0 },
-  low: { startup: 11, active: 4, recovery: 22, range: 105, damage: 10, stun: 22, cost: 0 },
-  special: { startup: 24, active: 1, recovery: 29, range: 0, damage: 16, stun: 25, cost: 30 },
+  punch: { startup: 5, active: 3, recovery: 12, damage: 7, stun: 19, cost: 0 },
+  kick: { startup: 10, active: 4, recovery: 19, damage: 12, stun: 24, cost: 0 },
+  air: { startup: 6, active: 8, recovery: 12, damage: 11, stun: 18, cost: 0 },
+  low: { startup: 11, active: 4, recovery: 22, damage: 10, stun: 22, cost: 0 },
+  special: { startup: 24, active: 1, recovery: 29, damage: 16, stun: 25, cost: 30 },
 } as const;
+// Tip of the extended limb in the first active drawing, measured from the planted foot.
+const CONTACT = {
+  brasa: { punch: [110, 126], kick: [128, 119], low: [136, 8], air: [99, 94] },
+  nilo: { punch: [98, 155], kick: [164, 134], low: [142, 19], air: [139, 12] },
+} as const;
+const BODY_HALF_WIDTH = 20;
+function bodyHeight(f: Fighter) {
+  if (f.crouch) return 108;
+  return f.char === 'nilo' ? 207 : 184;
+}
 export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
+  airStrikeUsed: boolean; airVelocity: number;
   wins: number; move: Move | null; age: number; connected: boolean; hit: boolean;
   stun: number; dodge: number; dodgeCooldown: number; crouch: boolean; block: boolean;
   walking: boolean; combo: number; comboTimer: number;
@@ -22,7 +34,7 @@ export interface Fighter {
 export interface Shot { owner: number; x: number; y: number; dir: number; life: number }
 export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean; move: Move; element: Character; dir: number }
 export function fighter(char: Character, x: number, facing: number, wins = 0): Fighter {
-  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, move: null, age: 0,
+  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, move: null, age: 0,
     connected: false, hit: false, stun: 0, dodge: 0, dodgeCooldown: 0, crouch: false, block: false,
     walking: false, combo: 0, comboTimer: 0 };
 }
@@ -68,9 +80,12 @@ export class Match {
       if (!s.active || !s.move || s.move === 'special') continue;
       const target = this.fighters[1 - s.i]!;
       const dx = (target.x - s.f.x) * s.f.facing;
-      const reach = MOVES[s.move].range + (s.f.char === 'nilo' ? 5 : 0);
-      if (dx >= 0 && dx < reach && Math.abs(target.y - s.f.y) < (s.move === 'low' ? 35 : 88)) {
-        s.f.hit = true; this.damage(s.i, s.move, target, s.f.x);
+      const [reach, height] = CONTACT[s.f.char][s.move];
+      const contactHeight = s.f.y + height;
+      const targetTop = target.y + bodyHeight(target);
+      const verticalHit = contactHeight + 14 >= target.y && contactHeight - 14 <= targetTop;
+      if (dx >= 0 && dx <= reach + BODY_HALF_WIDTH && verticalHit) {
+        s.f.hit = true; this.damage(s.i, s.move, target, s.f.x, contactHeight);
       }
     }
     for (const shot of this.shots) {
@@ -79,7 +94,7 @@ export class Match {
       shot.life--;
       const target = this.fighters[1 - shot.owner]!;
       const crossesBody = target.x >= Math.min(previousX, shot.x) - 27 && target.x <= Math.max(previousX, shot.x) + 27;
-      const reachesHeight = shot.y >= target.y - 10 && shot.y <= target.y + (target.crouch ? 99 : 156);
+      const reachesHeight = shot.y >= target.y - 10 && shot.y <= target.y + bodyHeight(target);
       if (crossesBody && reachesHeight) {
         this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, shot.y); shot.life = 0;
       }
@@ -95,22 +110,45 @@ export class Match {
     f.walking = false; f.energy = Math.min(100, f.energy + 0.025);
     if (f.comboTimer > 0) f.comboTimer--; else f.combo = 0;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
-    if (f.y > 0 || f.vy > 0) { f.y = Math.max(0, f.y + f.vy); f.vy -= 0.55; if (f.y === 0) f.vy = 0; }
-    if (f.stun > 0) { f.stun--; f.block = false; return; }
+    if (f.y > 0 || f.vy > 0) {
+      f.y = Math.max(0, f.y + f.vy);
+      f.vy -= 0.55;
+      f.x = clamp(f.x + f.airVelocity, 40, 920);
+      if (f.y === 0) {
+        f.vy = 0;
+        f.airVelocity = 0;
+        f.airStrikeUsed = false;
+        if (f.move === 'air') f.move = null;
+      }
+    }
+    if (f.stun > 0) { f.stun--; return; }
     if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, 40, 920); return; }
     if (!f.move) f.facing = enemy.x >= f.x ? 1 : -1;
-    const requested = input.attack === 'kick' && input.crouch ? 'low' : input.attack;
+    const direction = clamp(input.move ?? 0, -1, 1);
+    if (input.jump && f.y === 0 && !f.move && !input.block) {
+      f.vy = 11.5;
+      f.y = 0.1;
+      f.airVelocity = direction * ROSTER[f.char].speed;
+      f.crouch = false;
+    }
+    let requested = input.attack;
+    if (requested === 'punch' || requested === 'kick') {
+      if (f.y > 0) requested = 'air';
+      else if (input.crouch) requested = 'low';
+    }
+    if (requested === 'air' && (f.y === 0 || f.airStrikeUsed)) requested = undefined;
     // One cancel route, only after contact. Missed strikes must recover fully.
     const cancel = f.connected && ((f.move === 'punch' && requested === 'kick') || (f.move === 'kick' && requested === 'special'));
     if (f.move) {
       f.age++;
       const data = MOVES[f.move];
       if (f.move === 'special' && f.age === data.startup) {
-        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 78 : 90), y: f.y + (f.char === 'nilo' ? 117 : 107), dir: f.facing, life: 125 });
+        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 95 : 99), y: f.y + (f.char === 'nilo' ? 148 : 124), dir: f.facing, life: 125 });
       }
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
     }
     if ((!f.move || cancel) && requested && f.energy >= MOVES[requested].cost && !input.block) {
+      if (requested === 'air') f.airStrikeUsed = true;
       f.move = requested; f.age = 0; f.hit = false; f.connected = false;
       f.energy -= MOVES[requested].cost; f.block = false; f.crouch = requested === 'low';
       return;
@@ -120,25 +158,26 @@ export class Match {
     if (input.dodge && f.y === 0 && f.dodgeCooldown === 0) {
       f.dodge = 20; f.dodgeCooldown = 65; f.block = false; return;
     }
-    if (input.jump && f.y === 0 && !f.block) { f.vy = 11.5; f.y = 0.1; f.crouch = false; }
-    const direction = clamp(input.move ?? 0, -1, 1);
-    if (!f.crouch && !f.block) {
-      f.x = clamp(f.x + direction * ROSTER[f.char].speed * (input.run ? 1.65 : 1), 40, 920);
+    if (!f.crouch && f.y === 0) {
+      const speed = f.block ? 0.58 : input.run ? 1.65 : 1;
+      f.x = clamp(f.x + direction * ROSTER[f.char].speed * speed, 40, 920);
       f.walking = direction !== 0;
     }
   }
-  private damage(owner: number, move: Move, target: Fighter, sourceX: number, height = target.y + (move === 'low' ? 34 : 94)) {
+  private damage(owner: number, move: Move, target: Fighter, sourceX: number, height: number) {
     if (target.dodge > 10) return;
     const attacker = this.fighters[owner]!;
     const blocked = target.block && target.y === 0 && (sourceX - target.x) * target.facing >= 0;
+    const impactX = target.x - Math.sign(target.x - sourceX) * BODY_HALF_WIDTH;
     const amount = MOVES[move].damage + (attacker.char === 'brasa' && move !== 'special' ? 1 : 0);
     target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
+    target.block = blocked;
     target.stun = blocked ? 10 : MOVES[move].stun; target.move = null;
     target.x = clamp(target.x + Math.sign(target.x - sourceX) * (blocked ? 8 : 14), 40, 920);
     attacker.connected = !blocked; attacker.energy = Math.min(100, attacker.energy + (blocked ? 2 : 7));
     if (!blocked) { attacker.combo++; attacker.comboTimer = 60; }
     this.freeze = blocked ? 3 : 5;
-    this.impacts.push({ x: target.x, y: 430 - height, color: ROSTER[attacker.char].color, life: move === 'special' ? 26 : 16, blocked, move, element: attacker.char, dir: attacker.facing });
+    this.impacts.push({ x: impactX, y: 430 - height, color: ROSTER[attacker.char].color, life: move === 'special' ? 26 : 16, blocked, move, element: attacker.char, dir: attacker.facing });
   }
 }
 

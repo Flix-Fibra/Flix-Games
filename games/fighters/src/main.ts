@@ -5,6 +5,7 @@ import { Controls, KEY_CONTROLS, type Control } from './controls';
 import { createStage, preloadStage } from './stage';
 import { paintBrasa, preloadBrasa } from './brasa';
 import { paintNilo, preloadNilo } from './nilo';
+import { selectionMarkup, updateSelection } from './selection';
 import './style.css';
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
@@ -14,14 +15,14 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div class="clock"><small id="round">ROUND 01</small><strong id="timer">99</strong></div>
 <div class="right"><div class="fighter-name"><span id="name1">BRASA</span><small>CPU</small></div><div class="health" role="meter" aria-label="Vida da CPU" aria-valuemin="0" aria-valuemax="100" id="hp1"><i></i></div><div class="meter" title="Energia"><i id="energy1"></i></div><div class="rounds" id="wins1">○ ○</div></div></div>
 <div class="callout" id="callout" role="status" aria-live="polite"></div><div class="combo" id="combo0"></div><div class="combo cpu" id="combo1"></div><div class="arena-label">ESTAÇÃO AURORA / 18:47</div>
-<div class="overlay" id="menu"><div class="eyebrow">ELETRICIDADE CONTRA FOGO</div><h1>FLIX<br><span>FIGHTERS</span></h1><p class="subtitle">Escolha seu lutador.</p><div class="choices"><button class="choice" data-character="nilo" aria-pressed="true"><img src="./art/nilo/portrait.webp" class="portrait" alt="">NILO<small>Alcance · Eletricidade</small></button><button class="choice" data-character="brasa" aria-pressed="false"><img src="./art/brasa/portrait.webp" class="portrait" alt="">BRASA<small>Pressão · Fogo</small></button></div><label class="settings">Adversário <select id="difficulty"><option value="normal">Normal</option><option value="easy">Fácil</option></select></label><button class="primary" id="start">ENTRAR NA ARENA ↗</button></div>
+<div class="overlay" id="menu">${selectionMarkup}</div>
 <div class="overlay" id="pause" hidden><div class="eyebrow">INTERVALO</div><h1>PAUSADO</h1><p class="subtitle">O combate para ao sair desta janela.</p><button class="primary" id="resume">CONTINUAR</button><p><button id="back">Escolher personagem</button></p></div>
 <div class="overlay" id="result" hidden><div class="eyebrow">FIM DO DUELO</div><h1 id="result-title">VITÓRIA</h1><p class="subtitle" id="result-score"></p><button class="primary" id="rematch">REVANCHE</button><p><button id="select">Escolher personagem</button></p></div></section>
 <div id="touch-controls" class="touch-controls" aria-label="Controles de luta">
-<div class="touch-directions"><button data-control="left" aria-label="Andar para a esquerda">←</button><button data-control="right" aria-label="Andar para a direita">→</button></div>
+<div class="touch-directions"><button data-control="left" aria-label="Andar para a esquerda">←</button><button data-control="up" aria-label="Pular">↑</button><button data-control="down" aria-label="Agachar">↓</button><button data-control="right" aria-label="Andar para a direita">→</button></div>
 <div class="touch-actions"><button data-control="strike">Golpe</button><button data-control="special">Especial</button></div></div>
-<footer class="footer"><div class="controls"><kbd>← →</kbd> ou <kbd>A D</kbd> andar &nbsp; <kbd>J</kbd> golpe &nbsp; <kbd>L</kbd> especial · Parado em guarda</div><div><button id="pause-button">Pausar</button> <button id="help-button" aria-expanded="false">Comandos +</button></div></footer>
-<div class="help" id="help" hidden>Ande para alcançar o rival e toque em Golpe (J) para socar. Toque de novo ao acertar para emendar o chute. Especial (L) custa 30 de energia. Solte a direção para defender quando seu lutador estiver livre. Uma defesa recebe 1 de dano. Esc pausa. Vence quem ganhar dois rounds. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
+<footer class="footer"><div class="controls"><kbd>WASD</kbd> ou setas · <kbd>Q / Z</kbd> ataque · <kbd>E / X</kbd> especial · Recue para defender</div><div><button id="pause-button">Pausar</button> <button id="help-button" aria-expanded="false">Comandos +</button></div></footer>
+<div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. E ou X usa 30 de energia no especial. Segure a direção oposta ao rival para recuar defendendo. No toque, use os direcionais e os dois botões. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let selected: Character = 'nilo', match = new Match(), cpu = new Cpu(), mode: 'menu' | 'play' | 'pause' | 'result' = 'menu';
@@ -31,6 +32,7 @@ muteButton.textContent = 'Som: ligado'; muteButton.setAttribute('aria-pressed', 
 el('pause-button').parentElement!.prepend(muteButton);
 muteButton.onclick = () => { muted = !muted; muteButton.textContent = muted ? 'Som: desligado' : 'Som: ligado'; muteButton.setAttribute('aria-pressed', String(muted)); };
 const controls = new Controls();
+updateSelection(selected);
 const shell = document.querySelector<HTMLElement>('.shell')!;
 const touchButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-control]')];
 function clearInput() {
@@ -44,6 +46,7 @@ function showMode(next: typeof mode) {
   el('pause-button').textContent = next === 'pause' ? 'Continuar' : 'Pausar';
 }
 function start() {
+  controls.useTouch(matchMedia('(pointer: coarse)').matches);
   match = new Match(selected); cpu = new Cpu(42, el<HTMLSelectElement>('difficulty').value as 'easy' | 'normal');
   showMode('play'); (document.activeElement as HTMLElement)?.blur();
   try { sound ??= new AudioContext(); void sound.resume().catch(() => {}); } catch { /* Audio optional. */ }
@@ -56,7 +59,7 @@ el('pause-button').onclick = () => mode === 'pause' ? resume() : pause();
 el('help-button').onclick = () => { el('help').hidden = !el('help').hidden; el('help-button').setAttribute('aria-expanded', String(!el('help').hidden)); };
 document.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => button.onclick = () => {
   selected = button.dataset.character as Character; match = new Match(selected);
-  document.querySelectorAll('[data-character]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  updateSelection(selected);
 });
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLSelectElement) return;
@@ -76,7 +79,7 @@ for (const button of touchButtons) {
     if (mode !== 'play' || e.button !== 0) return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
-    controls.press(String(e.pointerId), control, match);
+    controls.press(String(e.pointerId), control, match, 'touch');
     button.dataset.held = 'true';
   });
   const release = (e: PointerEvent) => {

@@ -1,10 +1,10 @@
-# Flix Fighters — protótipo 0.2
+# Flix Fighters — protótipo 0.3
 
 ## Ficha de gameplay (04/12/2026)
 
-Nilo e Brasa duelam na Estação Aurora. O jogador controla a distância, escolhe quando socar, encadear um chute ou gastar 30 de energia no especial. A guarda entra ao ficar parado após a recuperação. Um empate repete o round. Quem conquista duas vitórias leva a partida.
+Nilo e Brasa duelam na Estação Aurora. O jogador controla a distância, escolhe quando socar, encadear um chute ou gastar 30 de energia no especial. No PC, recuar ativa a guarda. No toque, soltar a direção também protege. O ataque padrão muda de acordo com a postura, com golpes distintos no chão, agachado e no salto. Um empate repete o round. Quem conquista duas vitórias leva a partida.
 
-A apresentação de cada lutador acompanha a contagem 3, 2, 1. FIGHT! coincide com a liberação dos controles e do relógio de 99 segundos. As pranchas dos lutadores, retratos, arena e ícones têm arquivos separados. O [guia](../games/fighters/README.md) descreve comandos de PC e de toque, execução e localização das artes.
+A seleção mostra um mural com uma ilustração própria para cada lutador. Brasa corre até seu lugar, freia e saúda. A apresentação de cada lutador acompanha a contagem 3, 2, 1. FIGHT! coincide com a liberação dos controles e do relógio de 99 segundos. As pranchas dos lutadores, retratos, arena e ícones têm arquivos separados. O [guia](../games/fighters/README.md) descreve comandos de PC e de toque, execução e localização das artes.
 
 ## Decisão de base
 
