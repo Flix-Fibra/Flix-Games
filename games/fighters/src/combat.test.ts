@@ -22,10 +22,10 @@ describe('Flix Fighters combat', () => {
   it('uses each fighter’s drawn kick reach and impact height', () => {
     for (const character of ['nilo', 'brasa'] as const) {
       const m = new Match(character);
-      m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 566;
+      m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 555;
       advance(m, 12, { attack: 'kick' });
       if (character === 'brasa') expect(m.impacts).toHaveLength(0);
-      else expect(m.impacts[0]).toMatchObject({ x: 546, y: 430 - 134 });
+      else expect(m.impacts[0]).toMatchObject({ x: 535, y: 430 - 148 });
     }
   });
   it('can duck a punch and jump clear of a low attack', () => {

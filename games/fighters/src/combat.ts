@@ -21,7 +21,7 @@ export const MOVES = {
 // Tip of the extended limb in the first active drawing, measured from the planted foot.
 const CONTACT = {
   brasa: { punch: [110, 126], kick: [128, 119], low: [136, 8], air: [99, 94] },
-  nilo: { punch: [98, 155], kick: [164, 134], low: [142, 19], air: [139, 12] },
+  nilo: { punch: [97, 162], kick: [137, 148], low: [139, 14], air: [124, 7] },
 } as const;
 const BODY_HALF_WIDTH = 20;
 const MELEE_IMPACT_FRAMES = 16;
@@ -261,7 +261,7 @@ export class Match {
       f.age++;
       const data = MOVES[f.move];
       if (f.move === 'special' && f.age === data.startup) {
-        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 95 : 99), y: f.y + (f.char === 'nilo' ? 148 : 124), dir: f.facing, life: 125 });
+        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 96 : 99), y: f.y + (f.char === 'nilo' ? 143 : 124), dir: f.facing, life: 125 });
       }
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
     }

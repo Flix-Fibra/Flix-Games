@@ -34,12 +34,12 @@ Com o jogo em execução, rode `node games/fighters/tools/browser-qa.cjs`. `QA_U
 
 ## Arte e animação
 
-Os originais de locomoção e fim de round estão em [art-source](art-source). Com Python, Pillow e NumPy instalados, execute na raiz do repositório `python games/fighters/tools/bake-brasa-footwork.py` ou `python games/fighters/tools/bake-nilo-footwork.py` para remontar a prancha daquele personagem. O navegador carrega apenas as pranchas prontas de `public/art`.
+Os originais de locomoção e fim de round estão em [art-source](art-source). Com Python e Pillow instalados, execute na raiz do repositório `python games/fighters/tools/bake-brasa-footwork.py` ou `python games/fighters/tools/bake-nilo.py` para remontar a prancha daquele personagem. O navegador carrega as pranchas prontas de `public/art`.
 
 Avanço, recuo e dash usam desenhos inteiros de cada personagem na pasta de arte correspondente. A comparação da pose reprovada com a correção e as provas de queda ficam no [relatório da revisão de anatomia](../../docs/TEST_REPORTS/fighters-05.md). A câmera e os limites da arena ficam em `src/stage.ts` e `src/combat.ts`.
 
-As pranchas e retratos ficam em `public/art/brasa` e `public/art/nilo`. Cada personagem possui um pôster de seleção em `mural.webp`. Brasa usa um atlas de movimento recortado, e Nilo divide os movimentos em pranchas de locomoção, técnica e guarda. Os módulos `src/brasa.ts` e `src/nilo.ts` selecionam as poses conforme o tempo de introdução, preparo, acerto e recuperação. O projétil nasce no passo 24 do especial. A arte da arena fica em `public/art/stage`, e os ícones em `public/art/ui`. O [manifesto](assets.manifest.json) identifica os arquivos. A renderização usa Phaser Canvas a 960 × 540.
+As pranchas e retratos ficam em `public/art/brasa` e `public/art/nilo`. Cada personagem possui um pôster de seleção em `mural.webp`. Brasa usa as pranchas de base, técnica e movimento. O Nilo usa uma prancha nomeada por ação e um índice de quadros. As 21 ações obrigatórias do elenco estão na [lista de presets](animation-presets.json). A [ficha de modelo do Nilo](art-source/nilo/README.md) explica como alterar uma pose sem mudar a aparência do restante do lutador. Os módulos `src/brasa.ts` e `src/nilo.ts` selecionam as poses conforme o tempo de introdução, preparo, acerto e recuperação. O projétil nasce no passo 24 do especial. A arte da arena fica em `public/art/stage`, e os ícones em `public/art/ui`. O [manifesto](assets.manifest.json) identifica os arquivos. A renderização usa Phaser Canvas a 960 × 540.
 
 A simulação fica em `src/combat.ts`, os comandos em `src/controls.ts` e os efeitos de deslocamento e impacto em `src/art.ts`. O relógio inicia com **FIGHT!**, depois da apresentação e da contagem de três segundos.
 
-[Decisão de motor](../../docs/FLIX_FIGHTERS.md) · [Pesquisa de animação e assets](../../docs/FLIX_FIGHTERS_MOVIMENTO.md) · [Validação da revisão](../../docs/TEST_REPORTS/fighters-05.md)
+[Decisão de motor](../../docs/FLIX_FIGHTERS.md) · [Pesquisa de animação e assets](../../docs/FLIX_FIGHTERS_MOVIMENTO.md) · [Validação da identidade e dos presets](../../docs/TEST_REPORTS/fighters-06.md)

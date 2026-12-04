@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.6 em revisão.** Nilo redesenhado a partir de uma referência comum, com 75 poses editáveis individuais e novos retratos de seleção. Os dois lutadores usam o mesmo catálogo de 21 presets. [Comparativo, poses e testes](TEST_REPORTS/fighters-06.md). Aprovação para integrar à Principal pendente.
+
 **04/12/2026 — Flix Fighters 0.5 em revisão.** A queda do Nilo tem quatro desenhos novos. A Brasa recolhe o chute após o impacto, e um lutador atingido no ar volta ao chão antes da pose final. Avanço, recuo e dash dos dois usam desenhos de corpo inteiro. [Antes e depois, vídeo e reprodução](TEST_REPORTS/fighters-05.md). Aguardando avaliação da jogabilidade e aprovação para integrar.
 
 **04/12/2026 — Flix Fighters 0.4 em revisão.** Passos com apoio dos pés, salto por cima, dash com duplo toque e arena que acompanha os dois jogadores. [Comparação com jogos de luta](FLIX_FIGHTERS_MOVIMENTO.md) e [gravações e testes](TEST_REPORTS/fighters-04.md). Aguardando avaliação de jogabilidade e aprovação antes de integrar.

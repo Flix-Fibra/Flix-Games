@@ -1,4 +1,4 @@
-# Flix Fighters — protótipo 0.5
+# Flix Fighters — protótipo 0.6
 
 ## Ficha de gameplay (04/12/2026)
 
@@ -23,6 +23,10 @@ Conferência de fontes em 03/12/2026; inspeção de código/licença, não bench
 | [Phaser 3.90.0](https://github.com/phaserjs/phaser/tree/v3.90.0) | `package.json`, `LICENSE.md` e `src/core/TimeStep.js` da instalação local inspecionados. MIT; já usado no monorepo. Loop variável requer acumulador próprio para combate fixo. | Escolhido: Canvas, TypeScript, Vite; combate determinístico separado, passos de 1/60 s, limite de recuperação após travamentos. |
 
 60 FPS é meta, não garantia em PC fraco. Medidas desta máquina não substituem teste no equipamento alvo. Licenças dos demos não são licença dos assets do Flix Fighters.
+
+## Arte do elenco
+
+Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). O Nilo tem 75 desenhos editáveis individuais. O [comparativo visual e o catálogo ilustrado](TEST_REPORTS/fighters-06.md) mostram a identidade utilizada nos golpes, na movimentação e no fim de round.
 
 ## Isolamento e aprovação
 

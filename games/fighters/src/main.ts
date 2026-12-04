@@ -3,8 +3,7 @@ import { Cpu, INTRO_FRAMES, Match, MOVES, ROSTER, type Character } from './comba
 import { paintEffects, paintShadows } from './art';
 import { Controls, KEY_CONTROLS, type Control } from './controls';
 import { createStage, frameDuel, initialView, preloadStage } from './stage';
-import { paintBrasa, preloadBrasa } from './brasa';
-import { paintNilo, preloadNilo } from './nilo';
+import { fighterArt } from './roster-art';
 import { selectionMarkup, updateSelection } from './selection';
 import './style.css';
 
@@ -159,7 +158,10 @@ class Arena extends Phaser.Scene {
   shadows!: Phaser.GameObjects.Graphics;
   effects!: Phaser.GameObjects.Graphics;
   bodies!: Record<Character, Phaser.GameObjects.Graphics>;
-  preload() { preloadStage(this); preloadBrasa(this); preloadNilo(this); }
+  preload() {
+    preloadStage(this);
+    for (const art of Object.values(fighterArt)) art.preload(this);
+  }
   create() {
     this.drawStage = createStage(this);
     this.shadows = this.add.graphics().setDepth(2);
@@ -192,11 +194,7 @@ class Arena extends Phaser.Scene {
     for (const fighter of match.fighters) {
       const body = this.bodies[fighter.char];
       body.setPosition(fighter.x, 430 - fighter.y).setScale(fighter.facing, 1).setDepth(8);
-      if (fighter.char === 'nilo') {
-        paintNilo(body, fighter, match.tick, intro, match.endingFor(fighter));
-      } else {
-        paintBrasa(body, fighter, match.tick, intro, match.endingFor(fighter));
-      }
+      fighterArt[fighter.char].paint(body, fighter, match.tick, intro, match.endingFor(fighter));
     }
     hud();
   }

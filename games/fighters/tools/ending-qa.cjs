@@ -46,12 +46,12 @@ function observeDrawing() {
       cel.matrix.transformPoint({x:dx+x*dw/w, y:dy+y*dh/h})));
     const bounds = {left:Math.min(...points.map(p=>p.x)), right:Math.max(...points.map(p=>p.x)),
       top:Math.min(...points.map(p=>p.y)), bottom:Math.max(...points.map(p=>p.y))};
-    return {hash,bounds};
+    return {hash,bounds,facing:Math.sign(cel.matrix.a)};
   };
   CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
     const src = image.currentSrc || image.src || '';
     const url = images.get(src) || src;
-    const match = /\/art\/(brasa|nilo)\/([^/?]+)/.exec(url);
+    const match = /\/art\/(brasa|nilo)\/((?:clips\/)?[^/?]+)/.exec(url);
     if (match && this.canvas.parentElement?.closest('#stage')) {
       const rect = args.slice(0,4);
       window.fighterDrawings[match[1]] = [match[2], ...rect].join(':');
@@ -170,6 +170,14 @@ module.exports = async function checkEndings({send, evaluate, shot, key, output,
     build:await evaluate("document.querySelector('script[type=module]').getAttribute('src')"), baseline, cases:[]};
   const hasEndings = await evaluate("typeof __fighters.match.endingFor === 'function'");
   assert.equal(hasEndings,!baseline,'the selected run mode must match the build being served');
+  let restDrawing;
+  if (!baseline) {
+    const atlas = require('../public/art/nilo/clips/atlas.json');
+    const sheet = atlas.textures.find(t => t.image === 'ko.webp');
+    const final = sheet.frames.at(-1);
+    const {x, y, w, h} = final.frame;
+    restDrawing = ['clips/' + sheet.image, x, y, w, h].join(':');
+  }
   for (const s of scenarios) {
     await evaluate(`(() => {
       if(__fighters.mode === 'play') document.getElementById('pause-button').click();
@@ -245,11 +253,11 @@ module.exports = async function checkEndings({send, evaluate, shot, key, output,
         after.phase === 'intro' && after.round === 2 && after.hp.every(hp=>hp===100) && !after.hasEnding,
     };
     if (s.reason === 'ko' && loser === 'nilo') {
-      // Fourth cell, top row: one extended leg in front, one bent knee behind it.
+      // Final KO drawing of the current model: extended near leg and bent far knee.
       // Verify the actual draw from the KO settlement onwards, including a fall from a jump.
       const held = samples.filter(frame => frame.elapsed >= 95);
       checks.approvedNiloKoDrawing = held.length > 0 && held.every(frame =>
-        frame.fighters[s.slot].drawing === 'endings.webp:1134:0:378:315');
+        frame.fighters[s.slot].drawing === restDrawing);
     }
     if (s.name === 'nilo-ko-chao') {
       const held = samples.filter(frame => frame.elapsed >= 95);
@@ -282,3 +290,5 @@ module.exports = async function checkEndings({send, evaluate, shot, key, output,
     for (const [check,pass] of Object.entries(checks)) assert.ok(pass,name + ' / ' + check);
   }
 };
+
+module.exports.observeDrawing = observeDrawing;

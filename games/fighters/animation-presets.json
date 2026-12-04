@@ -1,0 +1,23 @@
+{
+  "intro": "Entrada na arena",
+  "idle": "Base de luta",
+  "walk": "Avanço",
+  "retreat": "Recuo em guarda",
+  "dash-forward": "Dash para a frente",
+  "dash-back": "Dash para trás",
+  "jump": "Salto",
+  "land": "Aterrissagem",
+  "guard": "Defesa",
+  "crouch": "Agachamento",
+  "dodge": "Esquiva",
+  "hit": "Reação ao golpe",
+  "jab": "Soco",
+  "kick": "Chute",
+  "low": "Ataque baixo",
+  "air-strike": "Ataque aéreo",
+  "special": "Especial",
+  "ko": "Nocaute e repouso",
+  "win": "Vitória",
+  "loss": "Derrota por tempo",
+  "draw": "Empate"
+}

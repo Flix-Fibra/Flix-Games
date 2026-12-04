@@ -1,6 +1,9 @@
 import type Phaser from 'phaser';
 import { INTRO_FRAMES, MOVES, type Fighter, type FighterEnding } from './combat';
 
+import { brasaClips } from './brasa-clips';
+import { movePreset } from './animation-presets';
+
 const BASE = 'brasa-cels';
 const MOTION = 'brasa-motion';
 const FULL_BODY = 'brasa-full-body';
@@ -16,17 +19,6 @@ const DRAWING = { scale: .8, originX: 207 / 420, originY: 305 / 336 };
 const GAITS = {
   walk: { cells: 8, distance: 80, direction: 1, start: 0 },
   back: { cells: 6, distance: 42, direction: -1, start: 28 },
-} as const;
-
-const pose = {
-  ready: 0, walk: 1, guard: 2, punch: 3, kick: 4, hurt: 5,
-  salute: 6, coil: 7, release: 8, step: 9, kneeUp: 10, windup: 11,
-  chamber: 12, sweep: 13, lowGuard: 14, kindle: 15, thrust: 16, follow: 17,
-  runStart: 18, slide: 26, brake: 27, fold: 28, palm: 29,
-  airRise: 30, airChamber: 31, airKick: 32, airFold: 33,
-  squat: 34, coilLow: 35, sweepLow: 36, lowRecover: 37,
-  jabReady: 38, jabHalf: 39, jabFull: 40, jabRecover: 41,
-  walkReach: 42, walkDown: 43, walkPass: 44, walkUp: 45,
 } as const;
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -54,7 +46,7 @@ export function preloadBrasa(scene: Phaser.Scene) {
 function actorFor(graphics: Phaser.GameObjects.Graphics, x: number): Actor {
   let actor = actors.get(graphics);
   if (!actor) {
-    const sprite = graphics.scene.add.image(0, 0, BASE, pose.ready).setDepth(5);
+    const sprite = graphics.scene.add.image(0, 0, BASE, brasaClips.idle[0]).setDepth(5);
     sprite.setOrigin(HIP_AXIS / FRAME_WIDTH, FLOOR / FRAME_HEIGHT);
     actor = { sprite, previousX: x, stride: 0, lastTick: -1,
       gait: null, settling: 0, airborne: false, landing: 0 };
@@ -73,104 +65,98 @@ export function brasaEntryOffset(progress: number) {
 }
 
 function introFrame(t: number) {
-  if (t < 0.46) return pose.runStart + Math.floor(t * INTRO_FRAMES / 3.5) % 8;
-  if (t < 0.55) return pose.slide;
-  if (t < 0.62) return pose.brake;
-  if (t < 0.68) return pose.fold;
-  if (t < 0.74) return pose.salute;
-  if (t < 0.86) return pose.kindle;
-  if (t < 0.91) return pose.palm;
-  if (t < 0.96) return pose.jabReady;
-  return pose.ready;
+  const intro = brasaClips.intro;
+  if (t < .46) return intro[Math.floor(t * INTRO_FRAMES / 3.5) % 8]!;
+  const stops = [.55, .62, .68, .74, .86, .91, .96];
+  const phase = stops.findIndex(end => t < end);
+  return phase < 0 ? intro[15] : intro[8 + phase]!;
 }
 
 function attackFrame(move: NonNullable<Fighter['move']>, age: number): number {
   const { startup, active, recovery } = MOVES[move];
   const sinceContact = age - startup;
   const rest = sinceContact - active;
+  const frames = brasaClips[movePreset[move]];
   switch (move) {
     case 'air':
-      if (age < startup * .5) return pose.airRise;
-      if (sinceContact < 0) return pose.airChamber;
-      if (rest < 2) return pose.airKick;
-      return pose.airFold;
+      if (age < startup * .5) return frames[0]!;
+      if (sinceContact < 0) return frames[1]!;
+      if (rest < 2) return frames[2]!;
+      return frames[3]!;
     case 'low':
-      if (age < startup * .43) return pose.squat;
-      if (sinceContact < 0) return pose.coilLow;
-      if (rest < 3) return pose.sweepLow;
-      if (rest < recovery * .65) return pose.lowRecover;
-      return pose.squat;
+      if (age < startup * .43) return frames[0]!;
+      if (sinceContact < 0) return frames[1]!;
+      if (rest < 3) return frames[2]!;
+      if (rest < recovery * .65) return frames[3]!;
+      return frames[4]!;
     case 'punch':
-      if (age < startup * .38) return pose.windup;
-      if (sinceContact < 0) return pose.jabHalf;
-      if (rest < 1) return pose.jabFull;
-      if (rest < recovery * .5) return pose.jabHalf;
-      return pose.jabRecover;
+      if (age < startup * .38) return frames[0]!;
+      if (sinceContact < 0) return frames[1]!;
+      if (rest < 1) return frames[2]!;
+      if (rest < recovery * .5) return frames[3]!;
+      return frames[4]!;
     case 'kick':
-      if (age < startup * .43) return pose.kneeUp;
-      if (sinceContact < 0) return pose.chamber;
-      if (rest < 4) return pose.kick;
-      if (rest < recovery * .57) return pose.chamber;
-      if (rest < recovery * .8) return pose.kneeUp;
-      return pose.walkDown;
+      if (age < startup * .43) return frames[0]!;
+      if (sinceContact < 0) return frames[1]!;
+      if (rest < 4) return frames[2]!;
+      if (rest < recovery * .57) return frames[3]!;
+      if (rest < recovery * .8) return frames[4]!;
+      return frames[5]!;
     case 'special':
-      if (age < startup * .21) return pose.kindle;
-      if (sinceContact < -5) return pose.coil;
-      if (sinceContact < 0) return pose.thrust;
-      if (rest < 9) return pose.release;
-      if (rest < recovery * .72) return pose.follow;
-      if (rest < recovery * .9) return pose.palm;
-      return pose.jabReady;
+      if (age < startup * .21) return frames[0]!;
+      if (sinceContact < -5) return frames[1]!;
+      if (sinceContact < 0) return frames[2]!;
+      if (rest < 9) return frames[3]!;
+      if (rest < recovery * .72) return frames[4]!;
+      if (rest < recovery * .9) return frames[5]!;
+      return frames[6]!;
   }
 }
 
 function bodyFrame(f: Fighter, intro: number | null): string | number {
   if (intro !== null) return introFrame(intro);
-  if (f.stun > 0) return f.block ? pose.guard : pose.hurt;
+  if (f.stun > 0) return f.block ? brasaClips.guard[0] : brasaClips.hit[0];
   if (f.move) return attackFrame(f.move, f.age);
   if (f.dash > 0) {
     const phase = f.dash > 10 ? 0 : f.dash > 7 ? 1 : f.dash > 3 ? 2 : 3;
-    return (f.dashDir === f.facing ? 'dash-' : 'retreat-') + phase;
+    return brasaClips[f.dashDir === f.facing ? 'dash-forward' : 'dash-back'][phase];
   }
-  if (f.dodge > 0) return pose.slide;
+  if (f.dodge > 0) return brasaClips.dodge[0];
   if (f.y > 0 || f.vy > 0) {
-    if (f.y < 1) return pose.squat;
-    if (f.vy > 6) return pose.airRise;
-    if (f.vy > -7) return pose.airChamber;
-    return f.vy < -16 ? pose.airRise : pose.airFold;
+    const jump = brasaClips.jump;
+    if (f.y < 1) return jump[0];
+    if (f.vy > 6) return jump[1];
+    if (f.vy > -7) return jump[2];
+    return f.vy < -16 ? jump[4] : jump[3];
   }
-  if (f.crouch) return f.block ? pose.lowGuard : pose.squat;
-  return f.block ? pose.guard : pose.ready;
+  if (f.crouch) return f.block ? brasaClips.guard[1] : brasaClips.crouch[0];
+  return f.block ? brasaClips.guard[0] : brasaClips.idle[0];
 }
 
 function endingFrame(f: Fighter, ending: FighterEnding): string | number {
   const { kind, groundedAge, age, finisher } = ending;
   if (kind === 'ko') {
-    if (age < 4) return pose.hurt;
-    if (groundedAge < 0) return age < 13 ? 'fall-0' : 'fall-1';
-    // A fighter who already recoiled in the air lands directly on her hip.
+    const fall = brasaClips.ko;
+    if (age < 4) return fall[0];
+    if (groundedAge < 0) return age < 13 ? fall[1] : fall[2];
     const fallAge = groundedAge + (age > groundedAge ? 12 : 0);
-    if (fallAge < 10) return 'fall-0';
-    if (fallAge < 18) return 'fall-1';
-    if (fallAge < 27) return 'fall-2';
-    return 'fall-3';
+    return fall[fallAge < 10 ? 1 : fallAge < 18 ? 2 : fallAge < 27 ? 3 : 4];
   }
   if (finisher && age < 10) return attackFrame(finisher.move, finisher.age + age * 2);
   if (groundedAge < 0) return bodyFrame(f, null);
-  if (kind === 'loss') return groundedAge < 9 ? pose.ready : groundedAge < 29 ? 'lost' : 'kneel';
-  if (groundedAge < 12) return pose.ready;
-  return kind === 'win' && groundedAge >= 32 ? 'win' : 'salute';
+  if (kind === 'loss') return brasaClips.loss[groundedAge < 9 ? 0 : groundedAge < 29 ? 1 : 2];
+  if (kind === 'win') return brasaClips.win[groundedAge < 12 ? 0 : groundedAge < 32 ? 1 : 2];
+  return brasaClips.draw[groundedAge < 12 ? 0 : 1];
 }
 
 function gaitDrawing(gait: keyof typeof GAITS, distance: number) {
   const cycle = GAITS[gait];
-  const sample = distance * cycle.cells / cycle.distance;
+  const frames = gait === 'back' ? brasaClips.retreat : brasaClips.walk;
+  const sample = distance * frames.length / cycle.distance;
   const nearest = Math.round(sample);
-  // The sole is registered at the sample's world position. Preserve its contact
-  // between cels in both the normal gait and the winner's step away.
   return {
-    frame: gait + '-' + (nearest % cycle.cells),
-    dx: cycle.direction * (nearest - sample) * cycle.distance / cycle.cells,
+    frame: frames[nearest % frames.length]!,
+    dx: cycle.direction * (nearest - sample) * cycle.distance / frames.length,
   };
 }
 
@@ -277,7 +263,7 @@ export function paintBrasa(
       angle = 3.2 * Math.max(-1, Math.min(1, f.vy / 19));
     } else if (actor.landing && !f.stun && !f.dodge) {
       // Use the original bent-knee landing drawing, with its natural joint angles.
-      frame = actor.landing > 2 ? 'retreat-3' : 'dash-3';
+      frame = brasaClips.land[actor.landing > 2 ? 0 : 1];
     }
   }
 

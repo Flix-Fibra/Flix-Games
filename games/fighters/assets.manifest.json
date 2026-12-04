@@ -1,21 +1,16 @@
 {
-  "version": 5,
+  "version": 6,
   "characters": {
     "nilo": {
       "art": "public/art/nilo/",
       "animation": "src/nilo.ts",
-      "sheetPacker": "tools/bake-nilo-footwork.py",
-      "sourceDrawings": "art-source/nilo/",
+      "sheetPacker": "tools/bake-nilo.py",
+      "sourceDrawings": "art-source/nilo/frames/",
       "portrait": "public/art/nilo/portrait.webp",
       "mural": "public/art/nilo/mural.webp",
-      "sheets": [
-        "public/art/nilo/poses.webp",
-        "public/art/nilo/motion.webp",
-        "public/art/nilo/technique.webp",
-        "public/art/nilo/stance.webp",
-        "public/art/nilo/footwork.webp",
-        "public/art/nilo/endings.webp"
-      ]
+      "modelFrame": "art-source/nilo/frames/idle/01.webp",
+      "selectionSources": "art-source/nilo/selection/",
+      "atlas": "public/art/nilo/clips/atlas.json"
     },
     "brasa": {
       "art": "public/art/brasa/",
@@ -30,7 +25,8 @@
         "public/art/brasa/motion.json",
         "public/art/brasa/footwork.webp",
         "public/art/brasa/footwork.json"
-      ]
+      ],
+      "presets": "src/brasa-clips.ts"
     }
   },
   "environment": {
@@ -59,5 +55,6 @@
       "license": "MIT",
       "notice": "public/PHASER-LICENSE.txt"
     }
-  }
+  },
+  "animationPresets": "animation-presets.json"
 }

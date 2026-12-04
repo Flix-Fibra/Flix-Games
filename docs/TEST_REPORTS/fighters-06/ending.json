@@ -1,0 +1,482 @@
+{
+  "browser": "Chrome/158.0.8127.108",
+  "build": "./assets/index-BBtKaKY4.js",
+  "baseline": false,
+  "cases": [
+    {
+      "name": "nilo-ko-chao",
+      "loser": "nilo",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true,
+        "approvedNiloKoDrawing": true,
+        "brasaRecoveredFromKick": true,
+        "feetClearOfWinner": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        12,
+        4
+      ],
+      "settledPixels": [
+        "2cda69eb6519725d792dde86c4bb9b23d864cfbed076a8eb4db4360d7919e3c2",
+        "aab626b4eb6ff80b70280a63b3e9d4190471930b71782ac2e93eb2d55bbefff1"
+      ],
+      "settledBounds": [
+        {
+          "left": 303.39923614263535,
+          "right": 420.9992378950119,
+          "top": 217.99999684095383,
+          "bottom": 430.80000001192093
+        },
+        {
+          "left": 438.12920969724655,
+          "right": 702.069204390049,
+          "top": 341.19000178575516,
+          "bottom": 429.1700000166893
+        }
+      ],
+      "after": {
+        "mode": "play",
+        "phase": "intro",
+        "round": 2,
+        "hp": [
+          100,
+          100
+        ],
+        "title": "VITÓRIA",
+        "wins": [
+          1,
+          0
+        ],
+        "hasEnding": false
+      }
+    },
+    {
+      "name": "nilo-ko-canto-esquerdo",
+      "loser": "nilo",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true,
+        "approvedNiloKoDrawing": true,
+        "feetClearOfWinner": true,
+        "silhouetteInsideArena": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        4,
+        11
+      ],
+      "settledPixels": [
+        "aab626b4eb6ff80b70280a63b3e9d4190471930b71782ac2e93eb2d55bbefff1",
+        "2cda69eb6519725d792dde86c4bb9b23d864cfbed076a8eb4db4360d7919e3c2"
+      ],
+      "settledBounds": [
+        {
+          "left": 7.114770770072937,
+          "right": 243.9207512140274,
+          "top": 350.32000029087067,
+          "bottom": 429.25532710552216
+        },
+        {
+          "left": 259.28975212574005,
+          "right": 364.800037920475,
+          "top": 239.794382750988,
+          "bottom": 430.7177570462227
+        }
+      ],
+      "after": {
+        "mode": "play",
+        "phase": "intro",
+        "round": 2,
+        "hp": [
+          100,
+          100
+        ],
+        "title": "VITÓRIA",
+        "wins": [
+          0,
+          1
+        ],
+        "hasEnding": false
+      }
+    },
+    {
+      "name": "brasa-ko-aereo",
+      "loser": "brasa",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true
+      },
+      "startHeight": 103,
+      "endHeight": 0,
+      "poses": [
+        5,
+        8
+      ],
+      "settledPixels": [
+        "acb263f1219585f079f9fa993e1b98de9a7270b342567d795ba85819b063a7aa",
+        "cb3f43c04e48858bc6973224f37c2bd05cb74fd88fa410d5bce26a22ef7e6e9d"
+      ],
+      "settledBounds": [
+        {
+          "left": 289.3000671863556,
+          "right": 490.9000551700592,
+          "top": 375.6000032424927,
+          "bottom": 430.7999999523163
+        },
+        {
+          "left": 512.7200287205601,
+          "right": 604.8500202519322,
+          "top": 211.71002006530762,
+          "bottom": 430
+        }
+      ],
+      "after": {
+        "mode": "play",
+        "phase": "intro",
+        "round": 2,
+        "hp": [
+          100,
+          100
+        ],
+        "title": "VITÓRIA",
+        "wins": [
+          0,
+          1
+        ],
+        "hasEnding": false
+      }
+    },
+    {
+      "name": "nilo-ko-aereo",
+      "loser": "nilo",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true,
+        "approvedNiloKoDrawing": true,
+        "cleanRematch": true
+      },
+      "startHeight": 103,
+      "endHeight": 0,
+      "poses": [
+        12,
+        4
+      ],
+      "settledPixels": [
+        "2cda69eb6519725d792dde86c4bb9b23d864cfbed076a8eb4db4360d7919e3c2",
+        "aab626b4eb6ff80b70280a63b3e9d4190471930b71782ac2e93eb2d55bbefff1"
+      ],
+      "settledBounds": [
+        {
+          "left": 303.39826875925064,
+          "right": 420.99825298786163,
+          "top": 217.99999791383743,
+          "bottom": 430.7999693751335
+        },
+        {
+          "left": 438.1283167004585,
+          "right": 702.0682734847069,
+          "top": 341.189984023571,
+          "bottom": 429.16996961832047
+        }
+      ],
+      "after": {
+        "mode": "result",
+        "phase": "matchEnd",
+        "round": 1,
+        "hp": [
+          100,
+          0
+        ],
+        "title": "VITÓRIA!",
+        "wins": [
+          2,
+          0
+        ],
+        "hasEnding": true
+      }
+    },
+    {
+      "name": "brasa-ko-chao",
+      "loser": "brasa",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        6,
+        5
+      ],
+      "settledPixels": [
+        "cb3f43c04e48858bc6973224f37c2bd05cb74fd88fa410d5bce26a22ef7e6e9d",
+        "acb263f1219585f079f9fa993e1b98de9a7270b342567d795ba85819b063a7aa"
+      ],
+      "settledBounds": [
+        {
+          "left": 355.15009913617405,
+          "right": 447.2800972836617,
+          "top": 211.71000438928604,
+          "bottom": 430
+        },
+        {
+          "left": 469.09999853372574,
+          "right": 670.7000015377998,
+          "top": 375.59999918937683,
+          "bottom": 430.80000001192093
+        }
+      ],
+      "after": {
+        "mode": "play",
+        "phase": "intro",
+        "round": 2,
+        "hp": [
+          100,
+          100
+        ],
+        "title": "VITÓRIA!",
+        "wins": [
+          1,
+          0
+        ],
+        "hasEnding": false
+      }
+    },
+    {
+      "name": "brasa-tempo",
+      "loser": "brasa",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true,
+        "cleanRematch": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        3,
+        2
+      ],
+      "settledPixels": [
+        "1f0ac52ca006710fc41f0c9d1c5fbc36d345e342c37a96767805b77e97d57200",
+        "cb3f43c04e48858bc6973224f37c2bd05cb74fd88fa410d5bce26a22ef7e6e9d"
+      ],
+      "settledBounds": [
+        {
+          "left": 382.19996869564056,
+          "right": 491.79997032880783,
+          "top": 277.9999977350235,
+          "bottom": 430.80000001192093
+        },
+        {
+          "left": 470.21996375149456,
+          "right": 562.3499618989822,
+          "top": 211.71000438928604,
+          "bottom": 430
+        }
+      ],
+      "after": {
+        "mode": "result",
+        "phase": "matchEnd",
+        "round": 1,
+        "hp": [
+          42,
+          75
+        ],
+        "title": "A CPU VENCEU",
+        "wins": [
+          0,
+          2
+        ],
+        "hasEnding": true
+      }
+    },
+    {
+      "name": "nilo-tempo",
+      "loser": "nilo",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true,
+        "cleanRematch": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        3,
+        2
+      ],
+      "settledPixels": [
+        "2cda69eb6519725d792dde86c4bb9b23d864cfbed076a8eb4db4360d7919e3c2",
+        "5523ef059d8df4a00e660a4d59d69b8e196f399a8a8e909d930981cbdf1dfd50"
+      ],
+      "settledBounds": [
+        {
+          "left": 373.39999908208847,
+          "right": 491.000000834465,
+          "top": 217.99999684095383,
+          "bottom": 430.80000001192093
+        },
+        {
+          "left": 483.5000423344642,
+          "right": 595.5500400814086,
+          "top": 281.4300029873848,
+          "bottom": 430
+        }
+      ],
+      "after": {
+        "mode": "result",
+        "phase": "matchEnd",
+        "round": 1,
+        "hp": [
+          75,
+          42
+        ],
+        "title": "VITÓRIA!",
+        "wins": [
+          2,
+          0
+        ],
+        "hasEnding": true
+      }
+    },
+    {
+      "name": "empate-tempo",
+      "loser": "nilo",
+      "checks": {
+        "observedBothSprites": true,
+        "scoredOnce": true,
+        "airborneHit": true,
+        "healthMatchesReason": true,
+        "correctEndings": true,
+        "actionCleared": true,
+        "grounded": true,
+        "endingElapsed": true,
+        "settledHealth": true,
+        "resultAnnouncement": true,
+        "posesProgress": true,
+        "winnerProgress": true,
+        "correctTransition": true
+      },
+      "startHeight": 0,
+      "endHeight": 0,
+      "poses": [
+        2,
+        2
+      ],
+      "settledPixels": [
+        "757a20126afdc885256b3301e9827bc54183e9c4e86b71377b75a69c943bfaf9",
+        "2ecd1f9617cb1564d0adb5c0a50d8c868892329969da4288973cdb1bb09f2acd"
+      ],
+      "settledBounds": [
+        {
+          "left": 391.0099794969546,
+          "right": 479.81997771119944,
+          "top": 211.71000438928604,
+          "bottom": 430
+        },
+        {
+          "left": 486.5999994277954,
+          "right": 583.4000008702278,
+          "top": 226.79999697208405,
+          "bottom": 430.80000001192093
+        }
+      ],
+      "after": {
+        "mode": "play",
+        "phase": "intro",
+        "round": 2,
+        "hp": [
+          100,
+          100
+        ],
+        "title": "VITÓRIA!",
+        "wins": [
+          0,
+          0
+        ],
+        "hasEnding": false
+      }
+    }
+  ],
+  "errors": []
+}

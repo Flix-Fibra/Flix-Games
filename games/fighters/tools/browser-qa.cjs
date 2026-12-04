@@ -38,7 +38,12 @@ async function run() {
   session = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true }, undefined)).sessionId;
   await send('Runtime.enable'); await send('Network.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug' });
+  const url = (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug';
+  if (process.env.QA_NILO_PRESETS === '1') {
+    await require('./nilo-presets-qa.cjs')({send, evaluate, wait, output, errors, url});
+    return;
+  }
+  await send('Page.navigate', {url});
   if (process.env.QA_ENDINGS) {
     await wait('window.__fighters && document.querySelector("canvas")');
     await require('./ending-qa.cjs')({send, evaluate, shot, key, output, errors, baseline: process.env.QA_ENDINGS === 'baseline'});
