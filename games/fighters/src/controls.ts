@@ -1,7 +1,7 @@
 import { MOVES, type Input, type Match, type Move } from './combat';
 
 export type Control = 'left' | 'right' | 'up' | 'down' | 'strike' | 'special';
-type Request = { move: Move; follows: Move | null; frames: number };
+type Request = { move: Move; follows: Move | null; frames: number; castCrouched?: boolean };
 
 /** Both devices buffer attack taps. Touch also guards on neutral to support two thumbs. */
 export class Controls {
@@ -43,7 +43,11 @@ export class Controls {
       follows = 'punch';
       move = 'kick';
     }
-    if (this.requests.length < 2) this.requests.push({ move, follows, frames: 15 });
+    if (this.requests.length < 2) {
+      const castCrouched = move === 'special' && player.char === 'brasa'
+        ? [...this.held.values()].includes('down') : undefined;
+      this.requests.push({ move, follows, frames: 15, castCrouched });
+    }
   }
 
   release(source: string) { this.held.delete(source); }
@@ -75,7 +79,7 @@ export class Controls {
       const cancel = !!next.follows && player.move === next.follows && player.connected;
       if (!player.dash && !player.stun && ((!player.move && !next.follows) || cancel)) {
         this.requests.shift();
-        return { ...base, attack: next.move };
+        return { ...base, crouch: next.castCrouched ?? crouch, attack: next.move };
       }
       if (next.frames <= 0 || (next.follows && !player.move)) this.requests.shift();
     }

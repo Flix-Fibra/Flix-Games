@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, Cpu, INTRO_FRAMES, Match, STANDING_GAP, type Input } from './combat';
+import { ARENA, BRASA_PALM, Cpu, INTRO_FRAMES, Match, MOVES, STANDING_GAP, type Input } from './combat';
 const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
 function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 400 + STANDING_GAP; return m; }
 describe('Flix Fighters combat', () => {
@@ -147,6 +147,55 @@ describe('Flix Fighters combat', () => {
   it('spends energy once, spawns and resolves a projectile', () => {
     const m = duel(); m.fighters[1].x = 650; m.step([{ attack: 'special' }, {}]);
     expect(m.fighters[0].energy).toBeCloseTo(20.025); advance(m, 50); expect(m.fighters[1].hp).toBe(84); expect(m.shots).toHaveLength(0);
+  });
+  it.each([-1, 1])('keeps Brasa’s fire level from either stance and hits crouched Nilo facing %i', dir => {
+    for (const low of [false, true]) {
+      for (const block of [false, true]) {
+        const m = new Match('brasa'), [brasa, nilo] = m.fighters;
+        m.phase = 'fight'; brasa.x = 460; nilo.x = brasa.x + 340 * dir;
+        const defend = {crouch:true, block};
+        m.step([{attack:'special', crouch:low}, defend]);
+        advance(m, MOVES.special.startup - 1, {crouch:!low}, defend);
+        expect(m.shots).toHaveLength(0);
+        const palm = low ? BRASA_PALM.crouching : BRASA_PALM.standing;
+        expect(brasa.crouch).toBe(low);
+        m.step([{}, defend]);
+        expect(m.shots[0]).toMatchObject({x:brasa.x + (palm.x + 6) * dir, y:palm.y, dir});
+        let x = m.shots[0]!.x;
+        for (let i = 0; i < 80 && m.shots.length; i++) {
+          m.step([{}, defend]);
+          x += 6 * dir;
+          if (m.shots.length) expect(m.shots[0]).toMatchObject({x, y:palm.y, dir});
+        }
+        expect(nilo.hp).toBe(block ? 99 : 84);
+        expect(m.impacts).toHaveLength(1);
+      }
+    }
+  });
+  it('keeps a clean overhead miss and a jump over the low fire safe', () => {
+    const m = new Match('brasa'), [,nilo] = m.fighters;
+    m.phase = 'fight';
+    // One pixel above forehead + the opaque core radius, still inside the soft glow.
+    m.shots.push({owner:0, x:nilo.x - 65, y:140, dir:1, life:90});
+    advance(m, 28, {}, {crouch:true});
+    expect(nilo.hp).toBe(100);
+    const n = new Match('brasa');
+    n.phase = 'fight'; n.fighters[0].x = 400; n.fighters[1].x = 640;
+    n.step([{attack:'special', crouch:true}, {}]);
+    advance(n, MOVES.special.startup + 4);
+    n.step([{}, {jump:true}]);
+    advance(n, 50);
+    expect(n.fighters[1].hp).toBe(100);
+  });
+  it('reserves the crouched release for grounded Brasa', () => {
+    for (const char of ['brasa', 'nilo'] as const) {
+      const m = new Match(char), caster = m.fighters[0];
+      m.phase = 'fight';
+      m.step([{attack:'special', crouch:true, jump:char === 'brasa'}, {}]);
+      expect(caster.crouch).toBe(false);
+      advance(m, MOVES.special.startup);
+      expect(m.shots[0]?.y).toBeCloseTo(caster.y + (char === 'brasa' ? BRASA_PALM.standing.y : 143));
+    }
   });
   it('rejects special with insufficient energy', () => {
     const m = duel(); m.fighters[0].energy = 0; m.step([{ attack: 'special' }, {}]); expect(m.fighters[0].move).toBeNull();

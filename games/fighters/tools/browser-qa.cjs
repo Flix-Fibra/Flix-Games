@@ -40,6 +40,10 @@ async function run() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   const url = (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug';
   const presetCharacter = process.env.QA_PRESETS || (process.env.QA_NILO_PRESETS === '1' && 'nilo');
+  if (process.env.QA_BRASA_SPECIAL) {
+    await require('./brasa-special-qa.cjs')({send, evaluate, wait, key, output, errors, url, baseline:process.env.QA_BRASA_SPECIAL === 'baseline'});
+    return;
+  }
   if (process.env.QA_GAIT) {
     await require('./gait-qa.cjs')({send, evaluate, wait, output, errors, url, baseline: process.env.QA_GAIT === 'baseline'});
     return;

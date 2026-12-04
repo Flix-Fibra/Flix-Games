@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { INTRO_FRAMES, type Match, type Impact, type Shot } from './combat';
+import { BRASA_FIRE, INTRO_FRAMES, SHOT_LIFETIME, type Match, type Impact, type Shot } from './combat';
 
 import { brasaEntryOffset } from './brasa';
 
@@ -24,21 +24,26 @@ function drawLightning(g: Graphics, x: number, y: number, dir: number, tick: num
   g.fillStyle(0xf1ffff).fillTriangle(x + dir * 22, y, x - dir * 6, y - 6, x - dir * 12, y + 7);
 }
 
-function drawFire(g: Graphics, x: number, y: number, dir: number, tick: number) {
+function drawFire(g: Graphics, x: number, y: number, dir: number, tick: number, travel: number) {
   const wave = Math.sin(tick * .47) * 6;
-  g.fillStyle(0xfb412b, .21).fillEllipse(x - dir * 12, y, 78, 39);
+  const tail = Math.min(1, travel / 67);
+  g.fillStyle(0xfb412b, .21).fillEllipse(x - dir * 12 * tail, y, 39 + 39 * tail, 39);
   for (const side of [-1, 1]) {
-    g.fillStyle(0xf35327).fillTriangle(x + dir * 8, y, x - dir * 67, y + side * (13 + wave), x - dir * 9, y + side * 16);
-    g.fillStyle(0xffbc40).fillTriangle(x + dir * 5, y, x - dir * 41, y + side * (8 - wave), x - dir * 9, y + side * 9);
+    g.fillStyle(0xf35327).fillTriangle(x + dir * 8, y, x - dir * 67 * tail, y + side * (13 + wave), x - dir * 9 * tail, y + side * 16);
+    g.fillStyle(0xffbc40).fillTriangle(x + dir * 5, y, x - dir * 41 * tail, y + side * (8 - wave), x - dir * 9 * tail, y + side * 9);
   }
-  g.fillStyle(0xf97926).fillEllipse(x, y, 37, 29);
+  g.fillStyle(0xf97926).fillEllipse(x, y, BRASA_FIRE.width, BRASA_FIRE.height);
   g.fillStyle(0xffe894).fillEllipse(x + dir * 3, y, 24, 17);
   g.fillStyle(0xffffdb).fillCircle(x + dir * 9, y, 5);
 }
 
 function drawShot(g: Graphics, shot: Shot, match: Match) {
-  const draw = match.fighters[shot.owner]!.char === 'nilo' ? drawLightning : drawFire;
-  draw(g, shot.x, 430 - shot.y, shot.dir, match.tick);
+  const y = 430 - shot.y;
+  if (match.fighters[shot.owner]!.char === 'brasa') {
+    drawFire(g, shot.x, y, shot.dir, match.tick, (SHOT_LIFETIME - shot.life) * BRASA_FIRE.speed);
+  } else {
+    drawLightning(g, shot.x, y, shot.dir, match.tick);
+  }
 }
 
 function drawImpact(g: Graphics, hit: Impact) {

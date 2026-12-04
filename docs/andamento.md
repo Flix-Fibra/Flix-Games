@@ -60,6 +60,8 @@ Portal (`web/`) e API (`api/`): comandos no README e nas entradas de “Onde par
 
 ## 4. Onde parou
 
+**04/12/2026 — Flix Fighters 0.7.1 em revisão.** A Brasa pode lançar fogo em pé ou agachada. As duas versões mantêm o ângulo das palmas e a trajetória horizontal. [Comandos e comparação na arena](TEST_REPORTS/fighters-071.md). Aguardando aprovação para integrar à Principal.
+
 **04/12/2026 — Flix Fighters 0.7 em revisão.** Brasa com 85 desenhos individuais nos 21 presets. Avanço e recuo têm oito apoios cada. Os lutadores mantêm distância no chão, e o dash percorre cerca de 26% a mais. [Arte, vídeo e testes](TEST_REPORTS/fighters-07.md). Integração à Principal pendente de aprovação.
 
 **04/12/2026 — Flix Fighters 0.6 em revisão.** Nilo redesenhado a partir de uma referência comum, com 75 poses editáveis individuais e novos retratos de seleção. Os dois lutadores usam o mesmo catálogo de 21 presets. [Comparativo, poses e testes](TEST_REPORTS/fighters-06.md). Aprovação para integrar à Principal pendente.

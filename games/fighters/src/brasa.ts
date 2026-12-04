@@ -1,11 +1,16 @@
 import type Phaser from 'phaser';
-import { INTRO_FRAMES, MOVES, type Fighter, type FighterEnding, type Move } from './combat';
+import { BRASA_PALM, INTRO_FRAMES, MOVES, type Fighter, type FighterEnding, type Move } from './combat';
 import { movePreset, type AnimationPreset } from './animation-presets';
 import { brasaClips } from './brasa-clips';
 
 const texture = 'brasa-fighter';
 const SCALE = .8;
 const stride = { walk: 60, retreat: 50 };
+// Ember anchors measured on the two sets of drawings, in world pixels above the floor.
+const emberAnchors = {
+  standing: {gather: [-13,79], charge: [-13,72], recover: [64,112]},
+  crouching: {gather: [-7,52], charge: [-15,57], recover: [70,84]},
+} as const;
 type Gait = keyof typeof stride;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
@@ -62,14 +67,17 @@ function introFrame(t: number) {
   return frame('intro', t < .93 ? 10 : 11);
 }
 
-function attackFrame(move: Move, age: number) {
+function attackFrame(move: Move, age: number, crouching = false) {
   const action = movePreset[move], {startup, active, recovery} = MOVES[move];
+  // The atlas holds two six-pose special sequences, each with its own recovery.
+  const length = move === 'special' ? 6 : brasaClips[action].length;
+  const start = move === 'special' && crouching ? length : 0;
   const contact = move === 'special' ? 3 : 2;
-  if (age < startup) return frame(action, Math.floor(age * contact / startup));
+  if (age < startup) return frame(action, start + Math.floor(age * contact / startup));
   const after = age - startup, hold = active + (move === 'special' ? 7 : 2);
-  if (after < hold) return frame(action, contact);
+  if (after < hold) return frame(action, start + contact);
   const rest = (after - hold) / Math.max(1, recovery - (hold - active));
-  return frame(action, contact + 1 + Math.floor(rest * Math.max(1, brasaClips[action].length - contact - 1)));
+  return frame(action, start + Math.min(length - 1, contact + 1 + Math.floor(rest * (length - contact - 1))));
 }
 
 function jumpFrame(f: Fighter) {
@@ -99,7 +107,7 @@ function gaitFrame(gait: Gait, distance: number) {
 
 function bodyFrame(f: Fighter, actor: Actor, tick: number) {
   if (f.stun) return fraction(f.block ? 'guard' : 'hit', f.stun > 10 ? 0 : 1);
-  if (f.move) return attackFrame(f.move, f.age);
+  if (f.move) return attackFrame(f.move, f.age, f.crouch);
   if (f.dash) return fraction(f.dashDir === f.facing ? 'dash-forward' : 'dash-back', (12 - f.dash) / 12);
   if (f.dodge) return fraction('dodge', (20 - f.dodge) / 20);
   if (f.y > 0) return jumpFrame(f);
@@ -142,15 +150,19 @@ function effects(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro
     return;
   }
   if (f.move !== 'special') return;
-  const { startup, recovery } = MOVES.special;
+  const stance = f.crouch ? 'crouching' : 'standing';
+  const palm = BRASA_PALM[stance];
+  const anchors = emberAnchors[stance];
+  const { startup } = MOVES.special;
   if (f.age < startup) {
-    const palmY = f.age < startup * 2 / 3 ? -79 : -72;
-    paintEmbers(g, -13, palmY, f.age, smooth((f.age - 5) / (startup * .65)), false);
+    const [chargeX, chargeY] = f.age < startup * 2 / 3 ? anchors.gather : anchors.charge;
+    paintEmbers(g, chargeX, -chargeY, f.age, smooth((f.age - 5) / (startup * .65)), false);
   } else if (f.age < startup + 8) {
     const fade = Math.max(.1, 1 - Math.max(0, f.age - startup) / 13);
-    paintEmbers(g, 84, -130, f.age, fade, true);
-  } else if (f.age < startup + recovery * .82) {
-    paintEmbers(g, 64, -112, f.age, .32, true);
+    paintEmbers(g, palm.x, -palm.y, f.age, fade, true);
+  } else if (attackFrame('special', f.age, f.crouch) === frame('special', f.crouch ? 10 : 4)) {
+    const [x,y] = anchors.recover;
+    paintEmbers(g, x, -y, f.age, .32, true);
   }
 }
 

@@ -26,7 +26,7 @@ Conferência de fontes em 03/12/2026; inspeção de código/licença, não bench
 
 ## Arte do elenco
 
-Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). O Nilo tem 75 desenhos editáveis individuais e a Brasa tem 85. A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os novos passos, a distância de contato e o dash. O [comparativo visual e o catálogo ilustrado](TEST_REPORTS/fighters-06.md) mostram a identidade utilizada nos golpes, na movimentação e no fim de round.
+Cada lutador implementa os [21 presets de animação](../games/fighters/animation-presets.json). O Nilo tem 75 desenhos editáveis individuais e a Brasa tem 91, incluindo seis poses para o [especial agachado](TEST_REPORTS/fighters-071.md). A [revisão da Brasa](TEST_REPORTS/fighters-07.md) mostra os novos passos, a distância de contato e o dash. O [comparativo visual e o catálogo ilustrado](TEST_REPORTS/fighters-06.md) mostram a identidade utilizada nos golpes, na movimentação e no fim de round.
 
 ## Isolamento e aprovação
 

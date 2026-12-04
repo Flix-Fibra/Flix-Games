@@ -53,6 +53,21 @@ it('discards opening taps during countdown', () => {
   expect(controls.read(match).attack).toBeUndefined();
 });
 
+it.each(['keyboard', 'touch'] as const)('remembers Brasa’s stance at the special press on %s', device => {
+  for (const low of [false, true]) {
+    const match = new Match('brasa'), controls = new Controls();
+    match.phase = 'fight';
+    match.freeze = 2;
+    if (low) controls.press('direction', 'down', match, device);
+    controls.press('attack', 'special', match, device);
+    controls.release('attack');
+    if (low) controls.release('direction');
+    else controls.press('direction', 'down', match, device);
+    for (let i = 0; i < 3; i++) match.step([controls.read(match), {}]);
+    expect(match.fighters[0]).toMatchObject({move:'special', crouch:low});
+  }
+});
+
 it('resolves point-blank specials even when the extended palm passes the defender', () => {
   for (const char of ['nilo','brasa'] as const) {
     const match = new Match(char);

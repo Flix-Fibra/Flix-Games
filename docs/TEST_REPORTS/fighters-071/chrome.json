@@ -1,0 +1,316 @@
+{
+  "build": "./assets/index-DM1q2xgH.js",
+  "cases": [
+    {
+      "direction": 1,
+      "low": false,
+      "stance": "stand",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 594,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 604,
+        "y": 300
+      },
+      "hp": 84
+    },
+    {
+      "direction": 1,
+      "low": false,
+      "stance": "crouch",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 564,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 586,
+        "y": 306
+      },
+      "hp": 84
+    },
+    {
+      "direction": 1,
+      "low": false,
+      "stance": "jump",
+      "first": {
+        "x": 426,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 804,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "direction": 1,
+      "low": true,
+      "stance": "stand",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 594,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 604,
+        "y": 326
+      },
+      "hp": 84
+    },
+    {
+      "direction": 1,
+      "low": true,
+      "stance": "crouch",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 564,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 586,
+        "y": 326
+      },
+      "hp": 84
+    },
+    {
+      "direction": 1,
+      "low": true,
+      "stance": "jump",
+      "first": {
+        "x": 420,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 798,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "hp": 100
+    },
+    {
+      "direction": -1,
+      "low": false,
+      "stance": "stand",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 366,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 356,
+        "y": 300
+      },
+      "hp": 84
+    },
+    {
+      "direction": -1,
+      "low": false,
+      "stance": "crouch",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 396,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "contact": {
+        "x": 374,
+        "y": 306
+      },
+      "hp": 84
+    },
+    {
+      "direction": -1,
+      "low": false,
+      "stance": "jump",
+      "first": {
+        "x": 534,
+        "y": 130,
+        "crouch": false
+      },
+      "last": {
+        "x": 156,
+        "y": 130
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:594:3:206:227",
+      "hp": 100
+    },
+    {
+      "direction": -1,
+      "low": true,
+      "stance": "stand",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 366,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 356,
+        "y": 326
+      },
+      "hp": 84
+    },
+    {
+      "direction": -1,
+      "low": true,
+      "stance": "crouch",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 396,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "contact": {
+        "x": 374,
+        "y": 326
+      },
+      "hp": 84
+    },
+    {
+      "direction": -1,
+      "low": true,
+      "stance": "jump",
+      "first": {
+        "x": 540,
+        "y": 104,
+        "crouch": true
+      },
+      "last": {
+        "x": 162,
+        "y": 104
+      },
+      "heightChanged": false,
+      "visible": [
+        true,
+        true
+      ],
+      "launchTailPixels": 0,
+      "drawing": "clips/special.webp:678:236:199:195",
+      "hp": 100
+    }
+  ],
+  "gestures": {
+    "keyboard": {
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true
+    },
+    "touch": {
+      "crossed": true,
+      "hp": 84,
+      "y": 104,
+      "low": true
+    }
+  },
+  "errors": []
+}
