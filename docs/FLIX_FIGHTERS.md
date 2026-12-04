@@ -1,12 +1,10 @@
-# Flix Fighters — protótipo 0.1
+# Flix Fighters — protótipo 0.2
 
-## Ficha de gameplay (03/12/2026)
+## Ficha de gameplay (04/12/2026)
 
-Duelo lateral, jogador contra CPU, melhor de três vitórias de round (primeiro a duas), 99 segundos por round. Empate repete o round sem conceder vitória. Arena: Estação Aurora, terraço industrial ao anoitecer. Nilo usa eletricidade e alcance; Brasa usa fogo e pressão de curta distância. Ambos são conceitos originais, desenhados proceduralmente, sem imagens ou sons de terceiros.
+Nilo e Brasa duelam na Estação Aurora. O jogador controla a distância, escolhe quando socar, encadear um chute ou gastar 30 de energia no especial. A guarda entra ao ficar parado após a recuperação. Um empate repete o round. Quem conquista duas vitórias leva a partida.
 
-Verbos: andar, correr, saltar, agachar, defender, esquivar, socar, chutar e lançar um especial. Soco confirmado pode cancelar em chute; chute confirmado pode cancelar em especial. Defesa reduz dano, exige estar no chão e não atacar; rasteira exige defesa agachada. Esquiva tem invulnerabilidade curta e recuperação vulnerável. CPU decide periodicamente, sem ler botões do jogador.
-
-Direção visual: arcade industrial, azul petróleo, eletricidade ciano e fogo coral; silhuetas distintas, HUD HTML no topo, arena central livre. Câmera fixa 960×540; parallax discreto; resolução limitada a 1×. Arte procedural provisória, não sprites finais de produção. Partida sem persistência, ranking ou integração ao hub nesta fase.
+A apresentação de cada lutador acompanha a contagem 3, 2, 1. FIGHT! coincide com a liberação dos controles e do relógio de 99 segundos. As pranchas dos lutadores, retratos, arena e ícones têm arquivos separados. O [guia](../games/fighters/README.md) descreve comandos de PC e de toque, execução e localização das artes.
 
 ## Decisão de base
 

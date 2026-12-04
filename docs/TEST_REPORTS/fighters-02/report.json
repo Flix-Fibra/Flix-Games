@@ -1,0 +1,43 @@
+{
+  "browser": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.91",
+    "revision": "@c5a71dfdfc36ad35a0903e86a428da00c64661d8",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.31"
+  },
+  "results": [
+    "Canvas renderer",
+    "3, 2, 1 followed by FIGHT on live round",
+    "Keyboard movement",
+    "Idle guard",
+    "Keyboard attack damages CPU",
+    "Pause freezes simulation",
+    "Restart resets health and wins",
+    "Focus loss pauses",
+    "Brasa selectable",
+    "Match victory and result HUD",
+    "Rematch starts clean",
+    "Narrow layout has no horizontal overflow",
+    "Touch movement",
+    "Second finger triggers special while moving",
+    "Touch release restores guard",
+    "Two touch strikes chain jab and kick",
+    "No runtime errors or missing assets"
+  ],
+  "perf": {
+    "normal": {
+      "samples": 299,
+      "medianMs": 16.700000000000728,
+      "p95Ms": 16.700000000000728,
+      "fps": 60
+    },
+    "cpu4x": {
+      "samples": 299,
+      "medianMs": 16.700000000000728,
+      "p95Ms": 33.400000000001455,
+      "fps": 60
+    }
+  },
+  "errors": []
+}

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Cpu, Match, type Input } from './combat';
+import { Cpu, INTRO_FRAMES, Match, type Input } from './combat';
 const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
 function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 470; return m; }
 describe('Flix Fighters combat', () => {
   it('locks input during intro, then starts 99-second clock', () => {
-    const m = new Match(); advance(m, 99, { move: 1, attack: 'punch' });
+    const m = new Match(); advance(m, INTRO_FRAMES - 1, { move: 1, attack: 'punch' });
     expect(m.fighters[0].x).toBe(290); expect(m.timer).toBe(5940); advance(m, 2); expect(m.timer).toBe(5939);
   });
   it('hits once per move and only after startup', () => {
@@ -15,8 +15,8 @@ describe('Flix Fighters combat', () => {
   it('blocks a standing strike with chip damage', () => {
     const m = duel(); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBe(99);
   });
-  it('requires crouching guard against low attacks', () => {
-    const m = duel(); advance(m, 14, { attack: 'kick', crouch: true }, { block: true }); expect(m.fighters[1].hp).toBe(90);
+  it('guards against low attacks while standing or crouching', () => {
+    const m = duel(); advance(m, 14, { attack: 'kick', crouch: true }, { block: true }); expect(m.fighters[1].hp).toBe(99);
     const n = duel(); advance(n, 14, { attack: 'kick', crouch: true }, { block: true, crouch: true }); expect(n.fighters[1].hp).toBe(99);
   });
   it('cannot block while attacking', () => {

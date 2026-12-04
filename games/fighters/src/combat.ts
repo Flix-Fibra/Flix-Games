@@ -2,6 +2,7 @@
 export type Character = 'nilo' | 'brasa';
 export type Move = 'punch' | 'kick' | 'low' | 'special';
 export interface Input { move?: number; jump?: boolean; crouch?: boolean; block?: boolean; run?: boolean; dodge?: boolean; attack?: Move }
+export const INTRO_FRAMES = 180;
 export const ROSTER = {
   nilo: { name: 'NILO', element: 'Condutor elétrico', color: 0x5ee9ff, speed: 3.4 },
   brasa: { name: 'BRASA', element: 'Pulso de fogo', color: 0xff7958, speed: 3.7 },
@@ -10,7 +11,7 @@ export const MOVES = {
   punch: { startup: 5, active: 3, recovery: 12, range: 83, damage: 7, stun: 19, cost: 0 },
   kick: { startup: 10, active: 4, recovery: 19, range: 118, damage: 12, stun: 24, cost: 0 },
   low: { startup: 11, active: 4, recovery: 22, range: 105, damage: 10, stun: 22, cost: 0 },
-  special: { startup: 17, active: 1, recovery: 27, range: 0, damage: 16, stun: 25, cost: 30 },
+  special: { startup: 24, active: 1, recovery: 29, range: 0, damage: 16, stun: 25, cost: 30 },
 } as const;
 export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
@@ -19,7 +20,7 @@ export interface Fighter {
   walking: boolean; combo: number; comboTimer: number;
 }
 export interface Shot { owner: number; x: number; y: number; dir: number; life: number }
-export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean }
+export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean; move: Move; element: Character; dir: number }
 export function fighter(char: Character, x: number, facing: number, wins = 0): Fighter {
   return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, move: null, age: 0,
     connected: false, hit: false, stun: 0, dodge: 0, dodgeCooldown: 0, crouch: false, block: false,
@@ -29,14 +30,14 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 export class Match {
   fighters: [Fighter, Fighter]; shots: Shot[] = []; impacts: Impact[] = [];
   phase: 'intro' | 'fight' | 'roundEnd' | 'matchEnd' = 'intro';
-  phaseTime = 100; timer = 99 * 60; round = 1; freeze = 0; tick = 0; winner: number | null = null;
+  phaseTime = INTRO_FRAMES; timer = 99 * 60; round = 1; freeze = 0; tick = 0; winner: number | null = null;
   constructor(player: Character = 'nilo') {
     this.fighters = [fighter(player, 290, 1), fighter(player === 'nilo' ? 'brasa' : 'nilo', 670, -1)];
   }
   startRound() {
     this.fighters = this.fighters.map((f, i) => fighter(f.char, i ? 670 : 290, i ? -1 : 1, f.wins)) as [Fighter, Fighter];
     this.shots = []; this.impacts = []; this.timer = 5940; this.freeze = 0;
-    this.phase = 'intro'; this.phaseTime = 100; this.winner = null;
+    this.phase = 'intro'; this.phaseTime = INTRO_FRAMES; this.winner = null;
   }
   step(inputs: [Input, Input]) {
     if (this.phase === 'matchEnd') return;
@@ -73,11 +74,14 @@ export class Match {
       }
     }
     for (const shot of this.shots) {
+      const previousX = shot.life === 125 ? this.fighters[shot.owner]!.x : shot.x;
       shot.x += shot.dir * (this.fighters[shot.owner]!.char === 'nilo' ? 8 : 6);
       shot.life--;
       const target = this.fighters[1 - shot.owner]!;
-      if (Math.abs(shot.x - target.x) < 32 && Math.abs(shot.y - (target.y + (target.crouch ? 35 : 65))) < 46) {
-        this.damage(shot.owner, 'special', target, shot.x - shot.dir * 40); shot.life = 0;
+      const crossesBody = target.x >= Math.min(previousX, shot.x) - 27 && target.x <= Math.max(previousX, shot.x) + 27;
+      const reachesHeight = shot.y >= target.y - 10 && shot.y <= target.y + (target.crouch ? 99 : 156);
+      if (crossesBody && reachesHeight) {
+        this.damage(shot.owner, 'special', target, target.x - shot.dir * 45, shot.y); shot.life = 0;
       }
     }
     this.shots = this.shots.filter(s => s.life > 0 && s.x > -30 && s.x < 990);
@@ -102,7 +106,7 @@ export class Match {
       f.age++;
       const data = MOVES[f.move];
       if (f.move === 'special' && f.age === data.startup) {
-        this.shots.push({ owner: index, x: f.x + f.facing * 45, y: f.y + 65, dir: f.facing, life: 125 });
+        this.shots.push({ owner: index, x: f.x + f.facing * (f.char === 'nilo' ? 78 : 90), y: f.y + (f.char === 'nilo' ? 117 : 107), dir: f.facing, life: 125 });
       }
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
     }
@@ -123,10 +127,10 @@ export class Match {
       f.walking = direction !== 0;
     }
   }
-  private damage(owner: number, move: Move, target: Fighter, sourceX: number) {
+  private damage(owner: number, move: Move, target: Fighter, sourceX: number, height = target.y + (move === 'low' ? 34 : 94)) {
     if (target.dodge > 10) return;
     const attacker = this.fighters[owner]!;
-    const blocked = target.block && target.y === 0 && (sourceX - target.x) * target.facing >= 0 && (move !== 'low' || target.crouch);
+    const blocked = target.block && target.y === 0 && (sourceX - target.x) * target.facing >= 0;
     const amount = MOVES[move].damage + (attacker.char === 'brasa' && move !== 'special' ? 1 : 0);
     target.hp = Math.max(0, target.hp - (blocked ? 1 : Math.max(3, amount - attacker.combo * 2)));
     target.stun = blocked ? 10 : MOVES[move].stun; target.move = null;
@@ -134,7 +138,7 @@ export class Match {
     attacker.connected = !blocked; attacker.energy = Math.min(100, attacker.energy + (blocked ? 2 : 7));
     if (!blocked) { attacker.combo++; attacker.comboTimer = 60; }
     this.freeze = blocked ? 3 : 5;
-    this.impacts.push({ x: target.x, y: 430 - target.y - 65, color: ROSTER[attacker.char].color, life: 16, blocked });
+    this.impacts.push({ x: target.x, y: 430 - height, color: ROSTER[attacker.char].color, life: move === 'special' ? 26 : 16, blocked, move, element: attacker.char, dir: attacker.facing });
   }
 }
 

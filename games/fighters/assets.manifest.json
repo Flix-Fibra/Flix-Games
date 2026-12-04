@@ -1,12 +1,42 @@
 {
-  "version": 1,
+  "version": 2,
   "characters": {
-    "nilo": { "source": "src/art.ts#paintFighter", "origin": "original procedural art", "status": "prototype" },
-    "brasa": { "source": "src/art.ts#paintFighter", "origin": "original procedural art", "status": "prototype" }
+    "nilo": {
+      "art": "public/art/nilo/",
+      "animation": "src/nilo.ts",
+      "portrait": "public/art/nilo/portrait.webp"
+    },
+    "brasa": {
+      "art": "public/art/brasa/",
+      "animation": "src/brasa.ts",
+      "portrait": "public/art/brasa/portrait.webp"
+    }
   },
-  "environment": { "estacao-aurora": { "source": "src/art.ts#paintArena", "origin": "original procedural art" } },
-  "fx": { "impact-projectile": { "source": "src/art.ts#paintEffects", "origin": "original procedural art" } },
-  "audio": { "hit-block": { "source": "src/main.ts#hitSound", "origin": "original synthesized oscillators" } },
-  "ui": { "source": "src/style.css", "fonts": "system fonts, no font files distributed" },
-  "thirdPartyRuntime": { "phaser": { "version": "3.90.0", "license": "MIT", "notice": "public/PHASER-LICENSE.txt" } }
+  "environment": {
+    "estacao-aurora": {
+      "art": "public/art/stage/aurora.webp",
+      "foreground": "public/art/stage/platform.svg",
+      "parallax": "src/stage.ts"
+    }
+  },
+  "ui": {
+    "art": "public/art/ui/",
+    "layout": "src/style.css"
+  },
+  "fx": {
+    "projectilesAndImpact": "src/art.ts",
+    "timing": "src/combat.ts"
+  },
+  "audio": {
+    "source": "src/main.ts#hitSound",
+    "origin": "Synthesized oscillators"
+  },
+  "provenance": "Character and stage illustrations generated for Flix Fighters. Character direction based on the two user-supplied visual references. Icons, foreground, animation sequencing and elemental effects authored for the game.",
+  "thirdPartyRuntime": {
+    "phaser": {
+      "version": "3.90.0",
+      "license": "MIT",
+      "notice": "public/PHASER-LICENSE.txt"
+    }
+  }
 }

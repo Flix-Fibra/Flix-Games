@@ -1,55 +1,35 @@
 # Flix Fighters
 
-Protótipo standalone 2D, player vs CPU. Sem deploy, sem cadastro no catálogo e sem integração ao hub.
-
-Na raiz do monorepo, com Node e npm:
-
-```sh
-npm ci
-npm run dev:fighters
-# http://127.0.0.1:5188
-npm run test:fighters
-npm run typecheck:fighters
-npm run build:fighters
-npm run preview -w games/fighters
-```
-
-Se a porta estiver ocupada, `npm run dev -w games/fighters -- --port 5189`. O servidor aceita apenas conexões locais. Build em `games/fighters/dist`, base relativa para futura hospedagem em subpasta. Nada configura publicação automática.
+Duelo 2D contra a CPU em rounds de 99 segundos. Escolha Nilo para lutar com eletricidade ou Brasa para lutar com fogo. A primeira pessoa a vencer dois rounds ganha o duelo.
 
 ## Jogar
 
-Escolha Nilo (eletricidade/alcance) ou Brasa (fogo/pressão), dificuldade Fácil ou Normal e clique em Entrar na arena. Primeiro a duas vitórias; 99 segundos por round; empate não dá ponto. A CPU sempre usa o outro personagem.
+| Ação | PC | Celular |
+|---|---|---|
+| Andar | A/D ou ←/→ | Segure uma das setas |
+| Socar | J | Golpe |
+| Emendar um chute | J de novo ao acertar | Golpe de novo ao acertar |
+| Especial | L | Especial |
+| Defender | Solte a direção e termine o golpe | Solte a direção e termine o golpe |
 
-| Teclas | Ação |
-|---|---|
-| A/D ou setas | Andar |
-| Shift + direção | Correr |
-| W ou seta acima | Saltar |
-| S ou seta abaixo | Agachar |
-| J / K | Soco / chute |
-| S + K | Rasteira |
-| Espaço / S + Espaço | Defesa alta / agachada |
-| I | Esquiva para trás |
-| L | Especial (30 de energia) |
-| Esc / R | Pausar / reiniciar duelo |
+Cada especial custa 30 de energia. O segundo comando de golpe pode entrar até 15 passos de simulação antes de o soco confirmar o acerto. A guarda cobre golpes altos e baixos, com um ponto de dano por bloqueio. Teclado e toque usam as mesmas regras. A CPU também pode saltar, esquivar e usar rasteiras. Esc pausa, R reinicia e sair da janela pausa a luta.
 
-J → K → L pode encadear após acerto, respeitando o momento do golpe. Ataques errados precisam terminar a recuperação. Segurar ataque não repete automaticamente. Som sintetizado pode ser desligado no botão. Sair da janela pausa e limpa teclas; continuar exige ação do jogador.
+## Executar e testar
 
-## Arquivos e evolução
+Na raiz do repositório, rode `npm ci` para instalar as dependências e `npm run dev:fighters` para abrir o jogo em `http://127.0.0.1:5188`. A prévia local usa `npm run build:fighters` e `npm run preview -w games/fighters`. Para escolher outra porta, acrescente `-- --port 5190` ao comando de prévia.
 
-- `src/combat.ts`: simulação fixa de 60 passos/s, regras, colisões, CPU com semente.
-- `src/combat.test.ts`: testes de regras sem navegador.
-- `src/art.ts`: desenho original dos dois lutadores, arena e efeitos. Para substituir por sprites, manter a simulação e trocar esta camada; registrar arquivos e origem no manifesto.
-- `src/main.ts`: Phaser Canvas, entradas, áudio, acumulador e HUD HTML.
-- `src/style.css`: menus e HUD responsivos.
-- `assets.manifest.json`: inventário/proveniência dos assets; nenhuma mídia externa carregada.
-- `public/PHASER-LICENSE.txt`: texto MIT distribuído também no build.
-- `tools/browser-qa.cjs`: teste local Chromium via CDP, com capturas e métricas.
+```sh
+npm run test:fighters
+npm run typecheck:fighters
+npm run build:fighters
+```
 
-Para QA, servidor rodando: `node games/fighters/tools/browser-qa.cjs` a partir da raiz. `QA_URL`, `QA_OUTPUT` e `CHROME_PATH` são opcionais. Padrão Chrome no Windows; selecione o executável do Chromium/Edge em outro ambiente. Resultados ficam em `qa-local/` (ignorado pelo Git). O teste usa `?debug`, expõe `window.__fighters` e prepara estados para validar entradas e fim de partida; não equivale a uma partida manual completa. Sem `?debug`, não há acesso global de teste.
+Com o jogo em execução, rode `node games/fighters/tools/browser-qa.cjs`. `QA_URL` seleciona a prévia local, `CHROME_PATH` o executável do Chrome/Edge e `QA_OUTPUT` a pasta para o relatório e as capturas. O roteiro usa teclado e eventos multitoque do Chromium. Alguns cenários de combate são preparados com `?debug` para tornar a verificação reproduzível.
 
-Decisão de motor, limites e aprovação: [documento técnico](../../docs/FLIX_FIGHTERS.md). Evidências: [relatório](../../docs/TEST_REPORTS/fighters-01.md).
+## Arte e animação
 
-## Limites desta versão
+As pranchas e retratos ficam em `public/art/brasa` e `public/art/nilo`. Os módulos `src/brasa.ts` e `src/nilo.ts` selecionam as poses conforme o tempo de introdução, preparo, acerto e recuperação. O projétil nasce no passo 24 do especial. A arte da arena fica em `public/art/stage`, e os ícones em `public/art/ui`. O [manifesto](assets.manifest.json) identifica os arquivos. A renderização usa Phaser Canvas a 960 × 540.
 
-Arte procedural provisória, sem sprite sheets finais. Um especial por personagem; sem supremo, agarrão, campanha, gamepad, multiplayer, controle por toque, ranking ou save. Há defesa alta/agachada e rasteira, mas não sistema completo de overhead/throw. Balanceamento inicial não validado por jogadores. Sem garantia de 60 FPS em PC fraco real. Sem testes em Firefox, Safari ou celular físico. Som testado no fluxo de execução, sem avaliação auditiva. Não integrar à Principal ou publicar sem aprovação.
+A simulação fica em `src/combat.ts`, os comandos em `src/controls.ts` e os efeitos de deslocamento e impacto em `src/art.ts`. O relógio inicia com **FIGHT!**, depois da apresentação e da contagem de três segundos.
+
+[Decisão de motor](../../docs/FLIX_FIGHTERS.md) · [Validação da versão 0.2](../../docs/TEST_REPORTS/fighters-02.md)

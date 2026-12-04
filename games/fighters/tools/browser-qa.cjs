@@ -32,7 +32,7 @@ async function wait(expression) { for (let i = 0; i < 100; i++) { if (await eval
 async function shot(name) { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(output, name + '.png'), Buffer.from(r.data, 'base64')); }
 async function key(code, type = 'keyDown') { await send('Input.dispatchKeyEvent', { type, code, key: code === 'Space' ? ' ' : code.replace('Key','').toLowerCase() }); }
 async function tap(code) { await key(code); await delay(45); await key(code, 'keyUp'); }
-async function check(label, expr) { assert.ok(await evaluate(expr), label); results.push(label); }
+async function check(label, expr) { assert.ok(await evaluate(expr), label + ' ' + JSON.stringify(await evaluate('__fighters?.snapshot()'))); results.push(label); }
 async function run() {
   const target = await send('Target.createTarget', { url: 'about:blank' }, undefined);
   session = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true }, undefined)).sessionId;
@@ -41,13 +41,20 @@ async function run() {
   await send('Page.navigate', { url: (process.env.QA_URL || 'http://127.0.0.1:5188/') + '?debug' });
   await wait('window.__fighters && document.querySelector("canvas")'); await delay(400); await shot('01-menu');
   await check('Canvas renderer', '__fighters.renderer === 1');
-  await evaluate('document.getElementById("start").click()'); await wait('__fighters.match.phase === "fight"');
+  await evaluate('document.getElementById("start").click()');
+  for (const label of ['3', '2', '1', 'FIGHT!']) {
+    await wait('document.querySelector("#callout").textContent === ' + JSON.stringify(label));
+    if (label === '2') await shot('00-entrada');
+    if (label === 'FIGHT!') await shot('00-fight');
+  }
+  results.push('3, 2, 1 followed by FIGHT on live round');
+
   const x = await evaluate('__fighters.match.fighters[0].x'); await key('KeyA'); await delay(200); await key('KeyA', 'keyUp');
   assert.ok(await evaluate('__fighters.match.fighters[0].x') < x); results.push('Keyboard movement');
-  await tap('KeyW'); await check('Keyboard jump', '__fighters.match.fighters[0].y > 0'); await delay(800);
+  await delay(200); await check('Idle guard', '__fighters.match.fighters[0].block');
   // Fixed setup isolates input-to-combat assertions from CPU variability; production uses same simulation.
-  await evaluate('__fighters.match.fighters[0].x=400; __fighters.match.fighters[1].x=470; __fighters.match.fighters[1].stun=90');
-  await tap('KeyJ'); await delay(180); await check('Keyboard attack damages CPU', '__fighters.match.fighters[1].hp < 100'); await shot('02-combate');
+  await evaluate(`__fighters.match.startRound();__fighters.match.phase='fight';__fighters.match.timer=5820;__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=470;__fighters.match.fighters[1].stun=90`);
+  await tap('KeyJ'); await wait('__fighters.match.fighters[1].hp < 100'); await check('Keyboard attack damages CPU', '__fighters.match.fighters[1].hp < 100'); await shot('02-combate');
   await tap('Escape'); const timer = await evaluate('__fighters.match.timer'); await delay(350);
   assert.equal(await evaluate('__fighters.match.timer'), timer); results.push('Pause freezes simulation'); await shot('03-pausa');
   await evaluate('document.getElementById("resume").click()'); await tap('KeyR'); await wait('__fighters.match.phase === "fight"');
@@ -58,8 +65,33 @@ async function run() {
   await evaluate('__fighters.match.fighters[0].wins=1; __fighters.match.fighters[1].hp=1; __fighters.match.timer=1');
   await wait('__fighters.mode === "result"'); await check('Match victory and result HUD', 'document.getElementById("result-title").textContent === "VITÓRIA!"'); await shot('04-vitoria');
   await evaluate('document.getElementById("rematch").click()'); await check('Rematch starts clean', '__fighters.match.fighters[0].wins === 0 && __fighters.match.round === 1');
+  await send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 3});
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await delay(200); await check('Narrow layout has no horizontal overflow', 'document.documentElement.scrollWidth <= innerWidth'); await shot('05-estreito');
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+  await wait('__fighters.match.phase === "fight"');
+  await evaluate('__fighters.match.fighters[0].x=180; __fighters.match.fighters[1].x=750; __fighters.match.fighters[1].stun=800');
+  const buttonPoint = async (name, id) => ({...await evaluate('(()=>{const r=document.querySelector(\'[data-control="'+name+'"]\').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()'), id});
+  const right = await buttonPoint('right', 1), special = await buttonPoint('special', 2);
+  const touch = (type, touchPoints) => send('Input.dispatchTouchEvent', {type,touchPoints});
+  await touch('touchStart',[right]); await delay(170);
+  await check('Touch movement', '__fighters.match.fighters[0].x > 180');
+  await touch('touchStart',[right,special]); await delay(90);
+  await check('Second finger triggers special while moving', '__fighters.match.fighters[0].move === "special"');
+  await touch('touchEnd',[]); await wait('__fighters.match.shots.length > 0');
+  await shot('06-especial-mobile');
+  await wait('__fighters.match.fighters[0].block'); results.push('Touch release restores guard');
+  const strike = await buttonPoint('strike', 3);
+  await evaluate('__fighters.match.fighters[0].x=400;__fighters.match.fighters[1].x=459;__fighters.match.fighters[1].stun=150');
+  await touch('touchStart',[strike]); await touch('touchEnd',[]);
+  await touch('touchStart',[strike]); await touch('touchEnd',[]);
+  await wait('__fighters.match.fighters[0].combo >= 2');
+  results.push('Two touch strikes chain jab and kick');
+  await tap('Escape'); await evaluate('document.getElementById("back").click();document.querySelector(\'[data-character="nilo"]\').click();document.getElementById("start").click()');
+  await wait('__fighters.match.phase === "fight"');
+  await evaluate('__fighters.match.fighters[0].x=250;__fighters.match.fighters[1].x=850;__fighters.match.fighters[1].stun=900');
+  await delay(520); await tap('KeyL'); await wait('__fighters.match.shots.length > 0'); await shot('07-nilo-especial');
+  await send('Emulation.setTouchEmulationEnabled', {enabled: false});
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await evaluate('document.getElementById("pause-button").click()');
   if (await evaluate('__fighters.mode === "pause"')) await evaluate('document.getElementById("resume").click()');
