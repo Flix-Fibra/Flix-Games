@@ -446,3 +446,4 @@ a { color: #ffe2a8; }
   .clock small { font-size: 7px; }
   .clock strong { font-size: 22px; }
 }
+.meter[data-ready="true"] { box-shadow: 0 0 7px #ffda72; }

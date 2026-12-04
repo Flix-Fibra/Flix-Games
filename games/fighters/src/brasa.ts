@@ -3,16 +3,18 @@ import { SPECIAL_PALMS, INTRO_FRAMES, MOVES, type Fighter, type FighterEnding, t
 import { movePreset, type AnimationPreset } from './animation-presets';
 import { brasaClips } from './brasa-clips';
 
+import { castChargeBeat, castFrame } from './special-choreography';
+import { hideHeldSpecial, paintHeldSpecial } from './special-art';
+
 const texture = 'brasa-fighter';
 const SCALE = .8;
 const stride = { walk: 60, retreat: 50 };
-// Ember anchors in world pixels relative to the lowest foot in each drawing.
-const emberAnchors = {
-  standing: {gather: [-13,79], charge: [-13,72], recover: [64,112]},
-  crouching: {gather: [-7,52], charge: [-15,57], recover: [70,84]},
-  airborne: {gather: [-2,57], charge: [-8,60], recover: [70,88]},
+// Palms measured on the individual drawings, in arena pixels from the foot pivot.
+const palms = {
+  standing:  [[-13,79], [60,180], [49,114], [6,119], [54,134]],
+  crouching: [[-7,52], [45,150], [43,89], [4,92], [47,106]],
+  airborne:  [[-2,57], [52,150], [51,90], [11,94], [52,109]],
 } as const;
-const specialStart = {standing:0, crouching:6, airborne:12} as const;
 type Gait = keyof typeof stride;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t); };
@@ -71,15 +73,13 @@ function introFrame(t: number) {
 
 function attackFrame(move: Move, age: number, stance: Fighter['specialStance'] = 'standing') {
   const action = movePreset[move], {startup, active, recovery} = MOVES[move];
-  // Each special has six poses, including the release and two recovery drawings.
-  const length = move === 'special' ? 6 : brasaClips[action].length;
-  const start = move === 'special' ? specialStart[stance] : 0;
-  const contact = move === 'special' ? 3 : 2;
-  if (age < startup) return frame(action, start + Math.floor(age * contact / startup));
-  const after = age - startup, hold = active + (move === 'special' ? 7 : 2);
-  if (after < hold) return frame(action, start + contact);
-  const rest = (after - hold) / Math.max(1, recovery - (hold - active));
-  return frame(action, start + Math.min(length - 1, contact + 1 + Math.floor(rest * (length - contact - 1))));
+  if (move === 'special') return frame('special', castFrame(stance, age));
+  const length = brasaClips[action].length;
+  if (age < startup) return frame(action, Math.floor(age * 2 / startup));
+  const after = age - startup, hold = active + 2;
+  if (after < hold) return frame(action, 2);
+  const rest = (after - hold) / Math.max(1, recovery - 2);
+  return frame(action, Math.min(length - 1, 3 + Math.floor(rest * (length - 3))));
 }
 
 function jumpFrame(f: Fighter) {
@@ -110,6 +110,7 @@ function gaitFrame(gait: Gait, distance: number) {
 function bodyFrame(f: Fighter, actor: Actor, tick: number) {
   if (f.stun) return fraction(f.block ? 'guard' : 'hit', f.stun > 10 ? 0 : 1);
   if (f.move) return attackFrame(f.move, f.age, f.specialStance);
+  if (f.y > 0 && f.dash) return frame('jump', f.dash > 8 ? 1 : f.dash > 3 ? 2 : 3);
   if (f.dash) return fraction(f.dashDir === f.facing ? 'dash-forward' : 'dash-back', (12 - f.dash) / 12);
   if (f.dodge) return fraction('dodge', (20 - f.dodge) / 20);
   if (f.y > 0) return jumpFrame(f);
@@ -155,17 +156,17 @@ function effects(g: Phaser.GameObjects.Graphics, f: Fighter, tick: number, intro
   if (f.move !== 'special') return;
   const stance = f.specialStance;
   const palm = SPECIAL_PALMS.brasa[stance];
-  const anchors = emberAnchors[stance];
-  const { startup } = MOVES.special;
-  if (f.age < startup) {
-    const [chargeX, chargeY] = f.age < startup * 2 / 3 ? anchors.gather : anchors.charge;
-    paintEmbers(g, chargeX, -chargeY, f.age, smooth((f.age - 5) / (startup * .65)), false);
-  } else if (f.age < startup + 8) {
-    const fade = Math.max(.1, 1 - Math.max(0, f.age - startup) / 13);
-    paintEmbers(g, palm.x, -palm.y, f.age, fade, true);
-  } else if (attackFrame('special', f.age, stance) === frame('special', specialStart[stance] + 4)) {
-    const [x,y] = anchors.recover;
-    paintEmbers(g, x, -y, f.age, .32, true);
+  const release = MOVES.special.startup;
+  if (f.age < release) {
+    const beat = castChargeBeat(f.age);
+    // At the instant the phoenix leaves the palms its leading beak takes over
+    // from its breast as the flight anchor. Both drawings meet in world space.
+    const [x, y] = beat === 5 ? [palm.x - 22, palm.y] : palms[stance][beat]!;
+    const progress = smooth((f.age / release - .46) / .48);
+    paintEmbers(g, x, -y, f.age, .24 + .63 * f.age / release, false);
+    paintHeldSpecial(g, 'brasa', g.x + f.facing * x, g.y - y, f.facing, progress, f.age);
+  } else if (f.age < release + 8) {
+    paintEmbers(g, palm.x, -palm.y, f.age, 1 - (f.age - release) / 10, true);
   }
 }
 
@@ -207,6 +208,7 @@ export function paintBrasa(g: Phaser.GameObjects.Graphics, f: Fighter, match: Ma
   }
   if (actor.sprite.frame.name !== name) actor.sprite.setFrame(name);
   actor.sprite.setVisible(g.visible).setPosition(g.x + dx * f.facing, g.y).setScale(SCALE * f.facing, SCALE).setAlpha(g.alpha);
+  hideHeldSpecial(g);
   g.clear();
   if (!ending) effects(g, f, tick, intro);
 }

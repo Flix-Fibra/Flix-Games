@@ -102,7 +102,7 @@ module.exports = async function checkSpacing({send, evaluate, wait, output, erro
   fs.writeFileSync(path.join(output,'spacing.json'),JSON.stringify({build,cases,errors},null,2));
   assert.deepEqual(errors,[]);
   for (const r of cases) {
-    assert.ok(Math.abs(r.free[0]-127)<.01 && Math.abs(r.free[1]-104.14)<.01);
+    assert.ok(Math.abs(r.free[0]-152)<.01 && Math.abs(r.free[1]-124.64)<.01);
     assert.ok(r.standing===112 && r.minimumGap>=111.99 && r.stopped && r.stationaryRival);
     assert.ok(r.stoppedDash===112 && r.rivalStayedOnDash && r.wallGap===112 && r.wallStayed);
     assert.ok(r.jabHit && r.kickHit && r.walkDrawings>=6 && r.retreatDrawings>=6);

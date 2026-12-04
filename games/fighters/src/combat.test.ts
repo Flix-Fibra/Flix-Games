@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, Cpu, INTRO_FRAMES, Match, MOVES, SHOT_SPEED, SPECIAL_PALMS, STANDING_GAP, type Input } from './combat';
+import { ARENA, Cpu, INTRO_FRAMES, LAUNCH_DELAY, Match, MOVES, SHOT_SPEED, SPECIAL_PALMS, STANDING_GAP, type Input } from './combat';
 const advance = (m: Match, frames: number, a: Input = {}, b: Input = {}) => { for (let n = 0; n < frames; n++) m.step([a, b]); };
 function duel() { const m = new Match(); m.phase = 'fight'; m.fighters[0].x = 400; m.fighters[1].x = 400 + STANDING_GAP; return m; }
 describe('Flix Fighters combat', () => {
@@ -53,7 +53,7 @@ describe('Flix Fighters combat', () => {
     expect(m.fighters[1].block).toBe(true);
   });
   it('cannot block while attacking', () => {
-    const m = duel(); m.step([{}, { attack: 'special' }]); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBeLessThan(100);
+    const m = duel(); m.step([{}, { attack: 'kick' }]); advance(m, 8, { attack: 'punch' }, { block: true }); expect(m.fighters[1].hp).toBeLessThan(100);
   });
   it('jumps over grounded attacks, lands, and stays inside the arena', () => {
     const m = duel(); advance(m, 15, { jump: true, move: -1 }); expect(m.fighters[0].y).toBeGreaterThan(90);
@@ -120,7 +120,7 @@ describe('Flix Fighters combat', () => {
         const m = duel(), [p, rival] = m.fighters;
         p.x = 480; rival.x = 480 + side * 355;
         advance(m, 1, {dash: forward ? side : -side}); advance(m, 11);
-        expect(Math.abs(p.x - 480)).toBeCloseTo(forward ? 127 : 127 * .82);
+        expect(Math.abs(p.x - 480)).toBeCloseTo(forward ? 152 : 152 * .82);
       }
       const m = duel(), [p, rival] = m.fighters;
       p.x = 480 - side * 143; rival.x = 480;
@@ -145,14 +145,14 @@ describe('Flix Fighters combat', () => {
     }
   });
   it('spends energy once, spawns and resolves a projectile', () => {
-    const m = duel(); m.fighters[1].x = 650; m.step([{ attack: 'special' }, {}]);
-    expect(m.fighters[0].energy).toBeCloseTo(20.025); advance(m, 50); expect(m.fighters[1].hp).toBe(84); expect(m.shots).toHaveLength(0);
+    const m = duel(); m.fighters[1].x = 650; m.fighters[0].energy = 100; m.step([{ attack: 'special' }, {}]);
+    expect(m.fighters[0].energy).toBe(0); advance(m, 100); expect(m.fighters[1].hp).toBe(68); expect(m.shots).toHaveLength(0);
   });
   it.each([['brasa',1], ['brasa',-1], ['nilo',1], ['nilo',-1]] as const)('only the low special hits a ducking defender as %s facing %i', (char, dir) => {
     for (const low of [false, true]) {
       for (const block of [false, true]) {
         const m = new Match(char), [caster, target] = m.fighters;
-        m.phase = 'fight'; caster.x = 460; target.x = caster.x + 340 * dir;
+        m.phase = 'fight'; caster.energy = 100; caster.x = 460; target.x = caster.x + 340 * dir;
         const defend = {crouch:true, block};
         m.step([{attack:'special', crouch:low}, defend]);
         advance(m, MOVES.special.startup - 1, {crouch:!low}, defend);
@@ -160,14 +160,16 @@ describe('Flix Fighters combat', () => {
         const palm = SPECIAL_PALMS[char][low ? 'crouching' : 'standing'];
         expect(caster.crouch).toBe(low);
         m.step([{}, defend]);
-        expect(m.shots[0]).toMatchObject({x:caster.x + (palm.x + SHOT_SPEED) * dir, y:palm.y, dir});
+        expect(m.shots[0]).toMatchObject({x:caster.x + palm.x * dir, y:palm.y, dir});
         let x = m.shots[0]!.x;
+        advance(m, LAUNCH_DELAY, {}, defend);
+        expect(m.shots[0]?.x).toBe(x);
         for (let i = 0; i < 80 && m.shots.length; i++) {
           m.step([{}, defend]);
           x += SHOT_SPEED * dir;
           if (m.shots.length) expect(m.shots[0]).toMatchObject({x, y:palm.y, dir});
         }
-        expect(target.hp).toBe(low ? (block ? 99 : 84) : 100);
+        expect(target.hp).toBe(low ? (block ? 99 : 68) : 100);
         expect(m.impacts).toHaveLength(low ? 1 : 0);
       }
     }
@@ -179,9 +181,9 @@ describe('Flix Fighters combat', () => {
     advance(m, 28, {}, {crouch:true});
     expect(nilo.hp).toBe(100);
     const n = new Match('brasa');
-    n.phase = 'fight'; n.fighters[0].x = 400; n.fighters[1].x = 640;
+    n.phase = 'fight'; n.fighters[0].energy = 100; n.fighters[0].x = 400; n.fighters[1].x = 640;
     n.step([{attack:'special', crouch:true}, {}]);
-    advance(n, MOVES.special.startup + 4);
+    advance(n, MOVES.special.startup + LAUNCH_DELAY);
     n.step([{}, {jump:true}]);
     advance(n, 50);
     expect(n.fighters[1].hp).toBe(100);
@@ -190,19 +192,19 @@ describe('Flix Fighters combat', () => {
     for (const side of [-1, 1]) {
       for (const duckAtContact of [false, true]) {
         const m = new Match(char), [caster, target] = m.fighters;
-        m.phase = 'fight'; caster.x = 480; target.x = caster.x + 330 * side;
+        m.phase = 'fight'; caster.energy = 100; caster.x = 480; target.x = caster.x + 330 * side;
         m.step([{attack:'special'}, {crouch:!duckAtContact}]);
         advance(m, MOVES.special.startup + 3, {}, {crouch:!duckAtContact});
         expect(m.shots).toHaveLength(1);
         advance(m, 55, {}, {crouch:duckAtContact});
-        expect(target.hp).toBe(duckAtContact ? 100 : 84);
+        expect(target.hp).toBe(duckAtContact ? 100 : 68);
       }
     }
   });
   it.each(['brasa', 'nilo'] as const)('keeps %s’s airborne cast in the air through release and lands normally', char => {
     for (const late of [false, true]) {
       const m = new Match(char), [caster, target] = m.fighters;
-      m.phase = 'fight'; caster.x = 240; target.x = 910;
+      m.phase = 'fight'; caster.energy = 100; caster.x = 240; target.x = 910;
       if (late) {
         m.step([{jump:true}, {}]);
         advance(m, 32);
@@ -210,11 +212,15 @@ describe('Flix Fighters combat', () => {
       }
       m.step([{attack:'special', crouch:true, jump:!late}, {}]);
       expect(caster).toMatchObject({crouch:false, specialStance:'airborne'});
-      expect(caster.energy).toBeCloseTo(20 + .025 * (late ? 34 : 1));
+      expect(caster.energy).toBe(0);
+      for (let i = 0; i < 6 && !m.presenting; i++) m.step([{}, {}]);
+      expect(m.presenting).toBe(true);
+      const lift = caster.y;
       advance(m, MOVES.special.startup - 1);
       expect(m.shots).toHaveLength(0);
       m.step([{}, {}]);
-      expect(caster.y).toBeGreaterThan(0);
+      expect(caster.y).toBe(lift);
+      expect(lift).toBeGreaterThan(0);
       const y = caster.y + SPECIAL_PALMS[char].airborne.y;
       expect(m.shots[0]?.y).toBeCloseTo(y);
       advance(m, 50);
@@ -222,8 +228,52 @@ describe('Flix Fighters combat', () => {
       expect(caster).toMatchObject({y:0, move:null, specialStance:'standing'});
     }
   });
-  it('rejects special with insufficient energy', () => {
-    const m = duel(); m.fighters[0].energy = 0; m.step([{ attack: 'special' }, {}]); expect(m.fighters[0].move).toBeNull();
+  it.each([0, 50, 99, 99.99])('rejects a special requested with %f energy', energy => {
+    const m = duel(); m.fighters[0].energy = energy;
+    m.step([{ attack: 'special' }, {}]);
+    expect(m.fighters[0].move).toBeNull();
+    expect(m.presenting).toBe(false);
+  });
+  it('freezes the arena, an earlier shot and the rival throughout the presentation', () => {
+    const m = duel(), [caster, rival] = m.fighters;
+    caster.energy = 100; rival.stun = 20;
+    m.shots.push({owner:1, x:750, y:125, dir:-1, life:80});
+    m.step([{attack:'special'}, {}]);
+    const rivalAtStart = {...rival}, timer = m.timer, tick = m.tick;
+    advance(m, MOVES.special.startup, {}, {move:1, jump:true});
+    expect(rival).toEqual(rivalAtStart);
+    expect([m.timer, m.tick]).toEqual([timer, tick]);
+    expect(m.shots[0]).toMatchObject({x:750, life:80});
+    expect(m.shots[1]).toMatchObject({owner:0, launchDelay:LAUNCH_DELAY});
+    advance(m, 1);
+    expect(m.timer).toBe(timer - 1);
+    expect(m.shots[0]?.x).toBe(750 - SHOT_SPEED);
+  });
+  it('completes simultaneous casts with one shot and one payment per fighter', () => {
+    const m = duel();
+    m.fighters.forEach(f => { f.energy = 100; });
+    m.step([{attack:'special'}, {attack:'special'}]);
+    advance(m, MOVES.special.startup);
+    expect(m.presenting).toBe(false);
+    expect(m.shots.map(s => s.owner)).toEqual([0, 1]);
+    expect(m.fighters.map(f => f.energy)).toEqual([0, 0]);
+    advance(m, LAUNCH_DELAY + 8);
+    expect(m.fighters.map(f => f.hp)).toEqual([68, 68]);
+  });
+  it.each([-1, 1])('allows one aerial dash per jump in direction %i and rearms at landing', dir => {
+    const m = duel(), [p, rival] = m.fighters;
+    p.x = 430; rival.x = 1000;
+    advance(m, 1, {jump:true}); advance(m, 3);
+    const startX = p.x, startY = p.y;
+    advance(m, 1, {dash:dir}); advance(m, 11);
+    expect(Math.abs(p.x - startX)).toBeCloseTo(dir === 1 ? 152 : 124.64);
+    expect(p.y).toBeGreaterThan(startY);
+    advance(m, 12); advance(m, 1, {dash:-dir});
+    expect(p.airDashUsed).toBe(true); expect(p.dash).toBe(0);
+    advance(m, 30);
+    expect(p.y).toBe(0); expect(p.airDashUsed).toBe(false);
+    advance(m, 1, {jump:true}); advance(m, 1, {dash:dir});
+    expect(p.dash).toBe(12);
   });
   it('only cancels a confirmed punch into kick', () => {
     const m = duel(); advance(m, 6, { attack: 'punch' }); advance(m, 5); m.step([{ attack: 'kick' }, {}]); expect(m.fighters[0].move).toBe('kick');

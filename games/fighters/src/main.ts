@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Cpu, INTRO_FRAMES, Match, MOVES, ROSTER, type Character } from './combat';
 import { paintEffects, paintShadows } from './art';
+import { preloadSpecialArt } from './special-art';
 import { Controls, KEY_CONTROLS, type Control } from './controls';
 import { createStage, frameDuel, initialView, preloadStage } from './stage';
 import { fighterArt } from './roster-art';
@@ -10,9 +11,9 @@ import './style.css';
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div class="shell"><header class="masthead"><div class="brand"><b>FLIX</b> FIGHTERS</div><div class="edition">ESTAÇÃO AURORA</div></header>
 <section class="arena" aria-label="Arena de combate Estação Aurora"><div id="stage"></div>
-<div class="hud"><div><div class="fighter-name"><span id="name0">NILO</span><small>JOGADOR 01</small></div><div class="health" role="meter" aria-label="Vida do jogador" aria-valuemin="0" aria-valuemax="100" id="hp0"><i></i></div><div class="meter" title="Energia"><i id="energy0"></i></div><div class="rounds" id="wins0">○ ○</div></div>
+<div class="hud"><div><div class="fighter-name"><span id="name0">NILO</span><small>JOGADOR 01</small></div><div class="health" role="meter" aria-label="Vida do jogador" aria-valuemin="0" aria-valuemax="100" id="hp0"><i></i></div><div class="meter" role="meter" aria-label="Energia do especial" aria-valuemin="0" aria-valuemax="100"><i id="energy0"></i></div><div class="rounds" id="wins0">○ ○</div></div>
 <div class="clock"><small id="round">ROUND 01</small><strong id="timer">99</strong></div>
-<div class="right"><div class="fighter-name"><span id="name1">BRASA</span><small>CPU</small></div><div class="health" role="meter" aria-label="Vida da CPU" aria-valuemin="0" aria-valuemax="100" id="hp1"><i></i></div><div class="meter" title="Energia"><i id="energy1"></i></div><div class="rounds" id="wins1">○ ○</div></div></div>
+<div class="right"><div class="fighter-name"><span id="name1">BRASA</span><small>CPU</small></div><div class="health" role="meter" aria-label="Vida da CPU" aria-valuemin="0" aria-valuemax="100" id="hp1"><i></i></div><div class="meter" role="meter" aria-label="Energia do especial" aria-valuemin="0" aria-valuemax="100"><i id="energy1"></i></div><div class="rounds" id="wins1">○ ○</div></div></div>
 <div class="callout" id="callout" role="status" aria-live="polite"></div><div class="combo" id="combo0"></div><div class="combo cpu" id="combo1"></div><div class="arena-label">ESTAÇÃO AURORA / 18:47</div>
 <div class="overlay" id="menu">${selectionMarkup}</div>
 <div class="overlay" id="pause" hidden><div class="eyebrow">INTERVALO</div><h1>PAUSADO</h1><p class="subtitle">O combate para ao sair desta janela.</p><button class="primary" id="resume">CONTINUAR</button><p><button id="back">Escolher personagem</button></p></div>
@@ -21,7 +22,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div class="touch-directions"><button data-control="left" aria-label="Andar para a esquerda">←</button><button data-control="up" aria-label="Pular">↑</button><button data-control="down" aria-label="Agachar">↓</button><button data-control="right" aria-label="Andar para a direita">→</button></div>
 <div class="touch-actions"><button data-control="strike">Golpe</button><button data-control="special">Especial</button></div></div>
 <footer class="footer"><div class="controls"><kbd>WASD</kbd> ou setas · <kbd>Q / Z</kbd> ataque · <kbd>E / X</kbd> especial · Direção 2× para dash · Recue para defender</div><div><button id="pause-button">Pausar</button> <button id="help-button" aria-expanded="false">Comandos +</button></div></footer>
-<div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. E ou X usa 30 de energia no especial. Brasa e Nilo usam os mesmos comandos. Especial em pé dispara na horizontal. Segure S ou ↓ e use Especial para atingir quem se agacha. Para disparar no ar, pule e use Especial. Agache para escapar do disparo normal, ou pule para escapar do baixo. Segure a direção oposta ao rival para recuar defendendo. Para saltar por cima, combine direção e pulo perto do rival. No toque, segure ← ou → e arraste o polegar para cima. Dois toques rápidos na mesma direção lateral dão um dash no teclado ou no toque. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
+<div class="help" id="help" hidden>A/D ou ←/→ movimentam. W ou ↑ pula, S ou ↓ agacha. Ataque com Q ou Z, no chão, agachado ou no salto. Toque de novo após acertar o soco para emendar um chute. Com a barra cheia, E ou X lança a fênix da Brasa ou a lança do Nilo. Durante a preparação a arena pausa. Assim que o ataque sai, você pode reagir. Brasa e Nilo usam os mesmos comandos. Especial em pé dispara na horizontal. Segure S ou ↓ e use Especial para atingir quem se agacha. Para disparar no ar, pule e use Especial. Agache para escapar do disparo normal, ou pule para escapar do baixo. Segure a direção oposta ao rival para recuar defendendo. Para saltar por cima, combine direção e pulo perto do rival. No toque, segure ← ou → e arraste o polegar para cima. Dois toques rápidos na mesma direção lateral dão um dash no chão ou uma vez por salto, no teclado e no toque. Soltar os direcionais também defende no celular. Esc pausa. <a href="./PHASER-LICENSE.txt" target="_blank" rel="noopener">Créditos do motor</a></div><p class="metrics" id="metrics" hidden></p></div>`;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 let selected: Character = 'nilo', match = new Match(), cpu = new Cpu(), mode: 'menu' | 'play' | 'pause' | 'result' = 'menu';
@@ -135,7 +136,11 @@ function hud() {
     const energy = Math.floor(f.energy);
     if (changed('energy' + i, energy)) {
       el('energy' + i).style.width = energy + '%';
-      el('energy' + i).parentElement!.title = 'Energia ' + energy + '/100 · especial custa 30';
+      const meter = el('energy' + i).parentElement!;
+      meter.title = energy === 100 ? 'Especial pronto' : `Energia ${energy}/100`;
+      meter.dataset.ready = String(energy === 100);
+      meter.setAttribute('aria-valuenow', String(energy));
+      meter.setAttribute('aria-valuetext', meter.title);
     }
     if (changed('wins' + i, f.wins)) el('wins' + i).textContent = '● '.repeat(f.wins) + '○ '.repeat(2 - f.wins);
     const combo = f.comboTimer > 0 ? f.combo : 0;
@@ -150,20 +155,23 @@ function hud() {
     specialButton.setAttribute('aria-disabled', String(!ready));
   }
   const callout = mode !== 'play' ? '' : match.phase === 'intro' ? String(Math.ceil(match.phaseTime / 60)) :
-    match.phase === 'fight' && match.timer > 5940 - 30 ? 'FIGHT!' : match.phase === 'roundEnd' ? (match.winner === null ? 'EMPATE' : `${ROSTER[match.fighters[match.winner]!.char].name} VENCE`) : '';
+    match.phase === 'fight' && !match.presenting && match.timer > 5940 - 30 ? 'FIGHT!' : match.phase === 'roundEnd' ? (match.winner === null ? 'EMPATE' : `${ROSTER[match.fighters[match.winner]!.char].name} VENCE`) : '';
   if (callout !== lastCallout) { el('callout').textContent = callout; lastCallout = callout; }
 }
 class Arena extends Phaser.Scene {
   drawStage!: ReturnType<typeof createStage>;
   shadows!: Phaser.GameObjects.Graphics;
   effects!: Phaser.GameObjects.Graphics;
+  stageShade!: Phaser.GameObjects.Rectangle;
   bodies!: Record<Character, Phaser.GameObjects.Graphics>;
   preload() {
     preloadStage(this);
+    preloadSpecialArt(this);
     for (const art of Object.values(fighterArt)) art.preload(this);
   }
   create() {
     this.drawStage = createStage(this);
+    this.stageShade = this.add.rectangle(0, 0, 1, 1, 0x151329).setOrigin(0).setDepth(0).setAlpha(0);
     this.shadows = this.add.graphics().setDepth(2);
     this.bodies = { nilo: this.add.graphics(), brasa: this.add.graphics() };
     this.effects = this.add.graphics().setDepth(12);
@@ -185,9 +193,12 @@ class Arena extends Phaser.Scene {
         }
       }
     }
-    if (mode === 'play') arenaView = frameDuel(arenaView, ...match.fighters, delta);
+    if (mode === 'play' && !match.presenting) arenaView = frameDuel(arenaView, ...match.fighters, delta);
     if (mode === 'menu') arenaView = initialView();
     this.drawStage(arenaView);
+    const castAge = match.presenting ? Math.max(...match.fighters.map(f => f.move === 'special' && f.age < MOVES.special.startup ? f.age : 0)) : 0;
+    const shade = Math.min(1, castAge / 8, (MOVES.special.startup - castAge) / 8);
+    this.stageShade.setPosition(arenaView.left, arenaView.top).setDisplaySize(arenaView.width, 540 / arenaView.zoom).setAlpha(.44 * shade);
     paintShadows(this.shadows, match);
     paintEffects(this.effects, match);
     const intro = match.phase === 'intro' ? 1 - match.phaseTime / INTRO_FRAMES : null;

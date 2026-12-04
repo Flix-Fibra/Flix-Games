@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Match } from './combat';
+import { LAUNCH_DELAY, Match, MOVES } from './combat';
 import { Controls, KEY_CONTROLS } from './controls';
 
 function setup() {
@@ -36,6 +36,7 @@ it('does not turn a missed jab into a kick or repeat a held attack', () => {
 
 it('releasing an action finger preserves direction and releasing direction restores guard', () => {
   const {match, controls} = setup();
+  match.fighters[0].energy = 100;
   controls.press('a', 'left', match);
   controls.press('finger2', 'special', match, 'touch');
   controls.release('finger2');
@@ -57,6 +58,7 @@ it.each([['brasa','keyboard'], ['brasa','touch'], ['nilo','keyboard'], ['nilo','
   for (const low of [false, true]) {
     const match = new Match(char), controls = new Controls();
     match.phase = 'fight';
+    match.fighters[0].energy = 100;
     match.freeze = 2;
     if (low) controls.press('direction', 'down', match, device);
     controls.press('attack', 'special', match, device);
@@ -73,9 +75,10 @@ it('resolves point-blank specials even when the extended palm passes the defende
     const match = new Match(char);
     match.phase = 'fight';
     match.fighters[0].x = 400;
+    match.fighters[0].energy = 100;
     match.fighters[1].x = 512;
     match.step([{ attack: 'special' }, { block: true }]);
-    for (let i = 0; i < 25; i++) match.step([{}, { block: true }]);
+    for (let i = 0; i < MOVES.special.startup + LAUNCH_DELAY + 8; i++) match.step([{}, { block: true }]);
     expect(match.fighters[1].hp).toBe(99);
     expect(match.shots.length).toBe(0);
   }
@@ -97,6 +100,20 @@ it('maps both PC layouts and guards while retreating on either side', () => {
   controls.press('D', 'right', match);
   advance(1);
   expect(match.fighters[0].block).toBe(true);
+});
+
+it('keeps a jump tapped during the rival’s presentation for the first playable frame', () => {
+  const {match, controls, advance} = setup();
+  match.fighters[1].energy = 100;
+  match.step([{}, {attack:'special', crouch:true}]);
+  controls.press('up', 'up', match); controls.release('up');
+  advance(MOVES.special.startup);
+  expect(match.fighters[0].y).toBe(0);
+  expect(match.shots).toHaveLength(1);
+  advance(1);
+  expect(match.fighters[0].y).toBeGreaterThan(0);
+  advance(LAUNCH_DELAY + 36);
+  expect(match.fighters[0].hp).toBe(100);
 });
 
 it('hits low from crouch and actually damages with a diagonal jump attack', () => {
@@ -154,6 +171,6 @@ it('requires two released taps of one direction within 12 ticks for a dash', () 
   expect(match.fighters[0].dash).toBe(12);
   const afterFirst = match.fighters[0].x;
   advance(11);
-  expect(match.fighters[0].x - afterFirst).toBe(122);
+  expect(match.fighters[0].x - afterFirst).toBe(146);
   expect(match.fighters[0].block).toBe(false);
 });

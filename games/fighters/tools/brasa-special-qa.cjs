@@ -4,7 +4,7 @@ const path = require('node:path');
 const {observeDrawing} = require('./ending-qa.cjs');
 
 // Stop the automatic clock while stepping the production match. Phaser continues drawing.
-async function traceCast(attacker, direction, variant, stance) {
+async function traceCast(attacker, direction, variant, stance, baseline) {
   const m = window.__fighters.match;
   const step = Object.getPrototypeOf(m).step.bind(m);
   m.step = () => {};
@@ -14,10 +14,16 @@ async function traceCast(attacker, direction, variant, stance) {
   const caster = m.fighters[slot], defender = m.fighters[1-slot];
   caster.x = 480 - 144 * direction;
   defender.x = 480 + 144 * direction;
+  caster.energy = 100;
+  const advance = (input,evade) => step(slot === 0 ? [input,evade] : [evade,input]);
+  if (variant === 'air') {
+    for (let i = 0; i < 12; i++) advance({jump:i === 0},{});
+  }
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
   const canvas = document.querySelector('#stage canvas');
   const scene = canvas.getContext('2d');
   const capture = () => canvas.toDataURL('image/webp', .94).split(',')[1];
+  const releaseAsset = attacker === 'brasa' ? 'phoenix' : 'kamui-spear';
   function coreVisible(shot) {
     const {left,top,zoom} = window.__fighters.camera;
     const x = Math.round((shot.x + shot.dir * 9 - left) * zoom);
@@ -39,29 +45,56 @@ async function traceCast(attacker, direction, variant, stance) {
     }
     return count;
   }
-  const visible = [], speeds = new Set();
+  function textureOnPath(shot) {
+    const {left,top,zoom} = window.__fighters.camera;
+    const x = (shot.x-left)*zoom, y = (430-shot.y-top)*zoom;
+    const render = window.specialDraws.findLast(draw => draw.asset === releaseAsset);
+    return !!render && render.facing === direction && render.left <= x+4 && render.right >= x-4 && render.top <= y+4 && render.bottom >= y-4;
+  }
+  const visible = [], speeds = new Set(), ceremony = [];
+  let frozenSteps = 0, movedDuringFreeze = false, jumped = false;
   let release, drawing, first, last, contact, crossing, approach, approachDrawing, launchTailPixels, heightChanged = false;
-  for (let i = 0; i < 88; i++) {
-    const input = i === 0 ? {crouch:variant === 'low', jump:variant === 'air', attack:'special'} : {};
+  for (let i = 0; i < 172; i++) {
+    const input = i === 0 ? {crouch:variant === 'low', attack:'special'} : {};
+    const approaching = m.shots[0] && (defender.x-m.shots[0].x)*direction <= 141;
     const evade = {crouch:stance === 'crouch' || stance === 'guard', block:stance === 'guard',
-      jump:stance === 'jump' && i === (attacker === 'brasa' ? 39 : 31)};
-    step(slot === 0 ? [input,evade] : [evade,input]);
+      jump:stance === 'jump' && !jumped && !!approaching};
+    jumped ||= evade.jump;
+    const signature = () => [m.tick,m.timer,caster.x,caster.y,defender.x,defender.y,defender.energy,defender.hp].join(',');
+    const wasPresenting = m.presenting, before = wasPresenting && signature();
+    advance(input,evade);
+    if (wasPresenting) {
+      frozenSteps++;
+      movedDuringFreeze ||= before !== signature();
+      if (direction === 1 && variant === 'normal' && stance === 'stand' && [4,10,18,29,41,48].includes(caster.age)) {
+        window.specialDraws.length = 0;
+        await nextPaint();
+        ceremony.push({age:caster.age,drawing:window.fighterDrawings[attacker],
+          effect:window.specialDraws.at(-1),image:capture()});
+      }
+    }
     const shot = m.shots[0];
     if (shot) {
       if (!first) {
-        first = {x:shot.x, y:shot.y, feet:caster.y, crouch:caster.crouch};
+        first = {x:shot.x, y:shot.y, feet:caster.y, crouch:caster.crouch,delay:shot.launchDelay};
+        window.specialDraws.length = 0;
+        window.qaPaintOrder = [];
         await nextPaint();
         drawing = window.fighterDrawings[attacker];
         release = capture();
-        visible.push(coreVisible(shot));
-        if (attacker === 'brasa') launchTailPixels = tailPixelsBehindPalm(shot);
+        visible.push(baseline ? coreVisible(shot) : textureOnPath(shot));
+        first.depthOrder = window.qaPaintOrder.slice();
+        delete window.qaPaintOrder;
+        if (attacker === 'brasa' && baseline) launchTailPixels = tailPixelsBehindPalm(shot);
       }
       if (last) speeds.add((shot.x-last.x)*direction);
       last = {x:shot.x,y:shot.y};
       heightChanged ||= shot.y !== first.y || shot.dir !== direction;
       if (visible.length === 1 && Math.abs(shot.x - first.x) >= 70) {
+        window.specialDraws.length = 0;
         await nextPaint();
-        visible.push(coreVisible(shot));
+        visible.push(baseline ? coreVisible(shot) : textureOnPath(shot));
+        if (ceremony.length) ceremony.push({age:caster.age,drawing:window.fighterDrawings[attacker],effect:window.specialDraws.at(-1),image:capture()});
       }
       if (!approach && stance === 'crouch' && (defender.x - shot.x) * direction <= 75) {
         await nextPaint();
@@ -80,7 +113,7 @@ async function traceCast(attacker, direction, variant, stance) {
     }
   }
   delete m.step;
-  return {attacker,direction,variant,stance,first,last,heightChanged,speeds:[...speeds],visible,launchTailPixels,drawing,approachDrawing,contact,hp:defender.hp,release,crossing,approach};
+  return {attacker,direction,variant,stance,first,last,heightChanged,speeds:[...speeds],visible,launchTailPixels,drawing,approachDrawing,contact,hp:defender.hp,release,crossing,approach,ceremony,frozenSteps,movedDuringFreeze};
 }
 
 // Use the displayed pixels to measure clearance per column across the whole pass.
@@ -90,6 +123,7 @@ async function traceDuck(attacker, direction) {
   m.startRound(); m.phase = 'fight';
   const slot = m.fighters.findIndex(f => f.char === attacker);
   const caster = m.fighters[slot], defender = m.fighters[1-slot];
+  caster.energy = 100;
   caster.x = 480 - 144 * direction; defender.x = 480 + 144 * direction;
   const step = (attack = {}, defend = {crouch:true}) => m.step(slot === 0 ? [attack,defend] : [defend,attack]);
   const paint = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -130,7 +164,7 @@ async function traceDuck(attacker, direction) {
   const heldDrawing = window.fighterDrawings[defender.char];
   const poseSequence = [before.frame];
   let crossingPose, minClearance = Infinity, sampledFrames = 0, crossed = false, screenshot;
-  for (let i = 0; i < 115; i++) {
+  for (let i = 0; i < 180; i++) {
     step(i === 0 ? {attack:'special'} : {});
     const shot = m.shots[0];
     if (!shot) continue;
@@ -181,15 +215,45 @@ async function traceDuck(attacker, direction) {
     poses:{guard,before,crossing:crossingPose,after},poseSequence,heldDrawing,poseStrip,screenshot};
 }
 
+function pointBlank(attacker, low, evade) {
+  const m = window.__fighters.match;
+  m.startRound(); m.phase = 'fight';
+  const slot = m.fighters.findIndex(f => f.char === attacker);
+  const [caster,defender] = [m.fighters[slot],m.fighters[1-slot]];
+  const step = (a={},b={}) => m.step(slot === 0 ? [a,b] : [b,a]);
+  caster.x = 410; defender.x = 522;
+  const initialMeter = caster.energy;
+  caster.energy = 99;
+  step({attack:'special'});
+  const rejected = !caster.move && !m.presenting;
+  caster.energy = 100;
+  step({crouch:low,attack:'special'});
+  const meterAfterCast = caster.energy;
+  for (let i = 0; i < 48; i++) step();
+  const launch = m.shots[0];
+  if (!launch) throw Error('Point-blank cast failed to release: '+attacker);
+  const origin = launch.x, delays = [], heights = [];
+  let safe = true;
+  for (let i = 0; i < 14; i++) {
+    step({},evade ? low ? {jump:i === 1} : {crouch:true} : {});
+    delays.push(launch.launchDelay);
+    heights.push(defender.y);
+    safe &&= defender.hp === 100 && launch.life === 125 && launch.x === origin;
+  }
+  for (let i = 0; i < 16; i++) step({},evade && !low ? {crouch:true} : {});
+  return {attacker,low,evade,initialMeter,rejected,meterAfterCast,delays,heights,safe,hp:defender.hp};
+}
+
 // Keep the ordinary keyboard / pointer handlers and simulation clock. Only replace CPU decisions.
 function prepareInputCase(variant) {
   const m = window.__fighters.match;
   m.startRound();
   m.phase = 'fight';
+  m.fighters[0].energy = 100;
   const step = Object.getPrototypeOf(m).step.bind(m);
   window.castGesture = {};
   m.step = ([player]) => {
-    step([player,{crouch:variant === 'low'}]);
+    step([player,{crouch:variant !== 'normal'}]);
     if (m.shots.length && window.castGesture.y === undefined) {
       window.castGesture.y = m.shots[0].y;
       window.castGesture.low = m.fighters[0].crouch;
@@ -225,33 +289,115 @@ async function inputCase({send,evaluate,wait,key},variant,device) {
   return evaluate('window.castGesture');
 }
 
+async function evadeOnRelease({send,evaluate,wait,key},device,attacker) {
+  const defender = attacker === 'brasa' ? 'nilo' : 'brasa';
+  await evaluate(`(() => {
+    document.getElementById('back').click();
+    document.querySelector('[data-character="${defender}"]').click();
+    document.getElementById('start').click();
+    const m = __fighters.match, [player,cpu] = m.fighters;
+    player.x = 520; cpu.x = 408; cpu.energy = 100;
+    player.facing = -1; cpu.facing = 1; m.phase = 'fight';
+    let first = true; window.qaReaction = {duringGrace:false,done:false};
+    const advance = m.step.bind(m);
+    m.step = ([input]) => {
+      advance([input, first ? {attack:'special',crouch:true} : {}]);
+      first = false;
+      if (m.shots[0]?.launchDelay && player.y > 0) qaReaction.duringGrace = true;
+      if (m.shots[0]?.x > player.x + 60 || player.hp < 100) {
+        qaReaction.done = true; qaReaction.hp = player.hp;
+      }
+    };
+  })()`);
+  await wait('__fighters.match.presenting && __fighters.match.fighters[1].age >= 6');
+  if (device === 'keyboard') {
+    await key('ArrowUp'); await key('ArrowUp','keyUp');
+  } else {
+    const point = await evaluate(`(() => {
+      const r = document.querySelector('[data-control=up]').getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2,id:1};
+    })()`);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  await wait('qaReaction.done');
+  return {device,attacker,...await evaluate('qaReaction')};
+}
+
+async function recordSpecial(attacker) {
+  document.getElementById('back').click();
+  document.querySelector('[data-character='+attacker+']').click();
+  document.getElementById('start').click();
+  const m = window.__fighters.match;
+  const advance = Object.getPrototypeOf(m).step.bind(m);
+  const [caster,defender] = m.fighters;
+  caster.x = 315; caster.energy = 100; defender.x = 710;
+  m.phase = 'fight';
+  const canvas = document.querySelector('#stage canvas');
+  const stream = canvas.captureStream(60);
+  const recorder = new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:3200000});
+  const chunks = [];
+  const video = new Promise((resolve,reject) => {
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onerror = e => reject(e.error);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(track => track.stop());
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));
+    };
+  });
+  let frame = 0, tail = 0;
+  m.step = () => {
+    advance([++frame === 14 ? {attack:'special'} : {},{}]);
+    if (defender.hp < 100) tail++;
+    if (tail === 25 || frame > 185) { delete m.step; recorder.stop(); }
+  };
+  recorder.start();
+  return await video;
+}
+
 module.exports = async function checkSpecial({send,evaluate,wait,key,output,errors,url,baseline}) {
   await send('Page.addScriptToEvaluateOnNewDocument',{source:'(' + observeDrawing.toString() + ')()'});
   await send('Page.navigate',{url});
   await wait('window.__fighters && window.fighterDrawings?.brasa && window.fighterDrawings?.nilo');
   await evaluate('document.querySelector("[data-character=brasa]").click(); document.getElementById("start").click()');
-  const cases = [], ducks = [], gestures = [];
+  const cases = [], ducks = [], gestures = [], closeRange = [], reactions = [];
   const attackers = baseline ? ['brasa'] : ['brasa','nilo'];
   const variants = baseline ? ['normal','low'] : ['normal','low','air'];
+  const names = {};
   for (const attacker of attackers) {
+    const atlas = await evaluate("fetch('./art/"+attacker+"/clips/atlas.json').then(r=>r.json())");
+    names[attacker] = new Map(atlas.textures.flatMap(page => page.frames.map(({frame:f,filename}) =>
+      [['clips/'+page.image,f.x,f.y,f.w,f.h].join(':'),filename])));
     for (const direction of [1,-1]) {
       for (const variant of variants) {
         const stances = variant === 'air' ? ['stand','jump'] : ['stand','crouch','jump','guard'];
         for (const stance of stances) {
-          const args = [attacker,direction,variant,stance].map(x => JSON.stringify(x)).join(',');
-          const {release,crossing,approach,...r} = await evaluate('(' + traceCast.toString() + ')(' + args + ')');
+          const args = [attacker,direction,variant,stance,baseline].map(x => JSON.stringify(x)).join(',');
+          const {release,crossing,approach,ceremony,...r} = await evaluate('(' + traceCast.toString() + ')(' + args + ')');
           const name = [attacker,direction > 0 ? 'direita' : 'esquerda',variant,stance].join('-');
           const images = stance === 'crouch' ? {release,approach,crossing} : {release,crossing};
           for (const [stage,frame] of Object.entries(images)) {
             assert.ok(frame, name + ' ' + stage);
             fs.writeFileSync(path.join(output,name + '-' + stage + '.webp'),Buffer.from(frame,'base64'));
           }
+          r.ceremony = ceremony.map(({image,...cel},index) => {
+            fs.writeFileSync(path.join(output,'cerimonia-'+attacker+'-'+(index+1)+'.webp'),Buffer.from(image,'base64'));
+            return {...cel,pose:names[attacker].get(cel.drawing)};
+          });
+          r.releasePose = names[attacker].get(r.drawing);
           cases.push(r);
         }
       }
     }
   }
   await evaluate('document.getElementById("pause-button").click()');
+  if (!baseline) for (const attacker of attackers) for (const low of [false,true]) for (const evade of [false,true]) {
+    const args = [attacker,low,evade].map(x => JSON.stringify(x)).join(',');
+    closeRange.push(await evaluate('('+pointBlank.toString()+')('+args+')'));
+  }
   for (const attacker of ['brasa','nilo']) {
     for (const direction of [1,-1]) {
       const {screenshot,poseStrip,...r} = await evaluate('(' + traceDuck.toString() + ')(' + JSON.stringify(attacker) + ',' + direction + ')');
@@ -272,22 +418,58 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
         const metrics = await inputCase({send,evaluate,wait,key},variant,device);
         gestures.push({attacker,variant,device,...metrics});
       }
+      if (!baseline) reactions.push(await evadeOnRelease({send,evaluate,wait,key},device,attacker));
+    }
+  }
+  if (!baseline) {
+    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+    for (const attacker of attackers) {
+      const clip = await evaluate('('+recordSpecial.toString()+')('+JSON.stringify(attacker)+')');
+      fs.writeFileSync(path.join(output,'especial-'+attacker+'.webm'),Buffer.from(clip,'base64'));
     }
   }
   const build = await evaluate("document.querySelector('script[type=module]').getAttribute('src')");
-  fs.writeFileSync(path.join(output,'special.json'),JSON.stringify({build,cases,ducks,gestures,errors},null,2));
+  fs.writeFileSync(path.join(output,'special.json'),JSON.stringify({build,cases,ducks,gestures,closeRange,reactions,errors},null,2));
   assert.deepEqual(errors,[]);
+  for (const r of reactions) {
+    assert.ok(r.duringGrace && r.hp === 100,r.attacker+'/'+r.device+' buffered a jump during presentation');
+  }
+  for (const r of closeRange) {
+    const label = JSON.stringify([r.attacker,r.low,r.evade]);
+    assert.equal(r.initialMeter,50,label+' initial meter');
+    assert.equal(r.rejected,true,label+' rejects 99%');
+    assert.equal(r.meterAfterCast,0,label+' consumes full bar');
+    assert.deepEqual(r.delays,Array.from({length:14},(_,i)=>13-i),label+' 14 active steps');
+    assert.ok(r.safe,label+' fixed launch position and no contact during reaction');
+    if (r.evade && r.low) assert.ok(r.heights.at(-1) > 80,label+' can jump during release');
+    assert.equal(r.hp,r.evade ? 100 : 68,label+' point-blank damage');
+  }
   for (const r of cases) {
     const label = [r.attacker,r.variant,r.stance,r.direction].join('/');
     assert.ok(!r.heightChanged && (r.last.x - r.first.x) * r.direction > 0,label+' horizontal trajectory');
-    assert.deepEqual(r.speeds,[6],label+' distance per tick');
-    assert.deepEqual(r.visible,[true,true],label+' projectile core on the simulated path');
-    if (r.attacker === 'brasa') assert.ok(baseline ? r.launchTailPixels > 100 : r.launchTailPixels === 0, label+' launch trail');
+    assert.deepEqual(r.speeds,baseline ? [6] : [0,6],label+' distance per tick');
+    assert.deepEqual(r.visible,[true,true],label+' actual projectile art at launch and in flight');
+    if (baseline && r.attacker === 'brasa') assert.ok(r.launchTailPixels > 100,label+' launch trail');
+    if (!baseline) {
+      assert.equal(r.first.delay,14,label+' release grace');
+      assert.equal(r.frozenSteps,48,label+' cinematic duration');
+      assert.equal(r.movedDuringFreeze,false,label+' frozen world');
+      const texture = r.attacker === 'brasa' ? 'phoenix' : 'kamui-spear';
+      const layer = r.first.depthOrder.indexOf(texture);
+      assert.ok(layer >= 0 && layer < r.first.depthOrder.lastIndexOf(r.attacker),label+' hand occludes projectile at release');
+      if (r.ceremony.length) {
+        assert.equal(r.ceremony.length,7,label+' cinematic panels');
+        assert.deepEqual(r.ceremony.slice(0,6).map(f=>f.pose),
+          ['special/01','special/02','special/03','special/04','special/05','special/06'],label+' cast poses');
+        assert.ok(r.ceremony.slice(0,5).some(f=>f.effect),label+' effect forming in hands');
+      }
+      assert.equal(r.releasePose,{normal:'special/06',low:'special/13',air:'special/20'}[r.variant],label+' release pose');
+    }
     assert.equal(r.first.crouch,r.variant === 'low' && !baseline,label+' crouch');
     assert.equal(r.first.feet > 0,r.variant === 'air',label+' elevation at release');
     const connects = r.variant === 'air' ? r.stance === 'jump' :
       r.stance === 'stand' || (r.variant === 'low' && !baseline && ['crouch','guard'].includes(r.stance));
-    const hp = connects ? (r.stance === 'guard' ? 99 : 84) : 100;
+    const hp = connects ? (r.stance === 'guard' ? 99 : baseline ? 84 : 68) : 100;
     assert.equal(r.hp,hp,label+' defender HP');
     if (connects && r.variant === 'air') assert.ok(r.contact.feet > 0,label+' airborne contact');
   }
@@ -320,7 +502,7 @@ module.exports = async function checkSpecial({send,evaluate,wait,key,output,erro
     assert.equal(g.low,cast.first.crouch);
     assert.equal(g.feet > 0,g.variant === 'air');
     assert.ok(Math.abs((g.y-g.feet)-(cast.first.y-cast.first.feet)) < .01, g.attacker+'/'+g.variant+' release anchor');
-    assert.equal(g.hp, g.variant === 'air' || (baseline && g.variant === 'low') ? 100 : 84);
+    assert.equal(g.hp, g.variant === 'air' || (baseline && g.variant === 'low') ? 100 : baseline ? 84 : 68);
   }
   console.log('Verified '+cases.length+' special scenarios, '+ducks.length+' crouch passes and '+gestures.length+' input combinations.', {build,ducks});
 };

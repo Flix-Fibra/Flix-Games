@@ -166,7 +166,7 @@ module.exports = async function movementQa({send, evaluate, key, output, errors}
     else { await key(jumpKey, 'keyUp'); await key(directionKey, 'keyUp'); }
     if (didJump && await until("movementRecording.pictures.has('Pouso')", 2300)) {
       const tick = await evaluate('__fighters.match.tick');
-      await until('__fighters.match.tick >= ' + (tick + 10));
+      await until('__fighters.match.tick >= ' + (tick + 10) + ' && !__fighters.match.fighters[0].stun');
     }
     await evaluate('movementRecording.stop()');
     const video = await evaluate('movementRecording.video');
@@ -182,6 +182,8 @@ module.exports = async function movementQa({send, evaluate, key, output, errors}
     const landingIndex = air.findIndex(f => f.y === 0);
     const flight = landingIndex < 0 ? air : air.slice(0, landingIndex);
     const landing = air[landingIndex];
+    // A CPU counter-hit can keep the fighter in hitstun through touchdown.
+    const actionableLanding = landing && air.slice(landingIndex).find(f => !f.stun && f.y === 0);
     const cross = flight.find(f => (f.x - f.cpuX) * s.direction >= 0);
     const cpuActed = trace.some(f => f.cpuWalking || f.cpuMove);
     const headline = {
@@ -189,14 +191,14 @@ module.exports = async function movementQa({send, evaluate, key, output, errors}
       crossingHeight: cross ? Math.round(cross.y - cross.cpuY) : null,
       airborneTravel: landing && Math.round((landing.x - air[0].x) * s.direction),
       landingGap: landing && Math.round((landing.x - landing.cpuX) * s.direction),
-      landingFacing: landing?.facing, cpuActed
+      landingFacing: landing?.facing, recoveredFacing: actionableLanding?.facing, cpuActed
     };
     const checks = {
       walked: trace.some(f => f.walking), approached: inRange, tookOff: didJump,
       roseAndFell: flight.some(f => f.vy > 0) && flight.some(f => f.vy < 0),
       clearedHead: !!cross && cross.y - cross.cpuY >= (cross.cpuCrouch ? 108 : s.character === 'brasa' ? 207 : 184) - 10,
       landedAcross: !!landing && headline.landingGap >= 40 && headline.airborneTravel >= 100,
-      facedOpponent: landing?.facing === -s.direction,
+      facedOpponent: actionableLanding?.facing === -s.direction,
       normalCpuActive: cpuActed,
     };
     report.scenarios.push({...headline, checks});

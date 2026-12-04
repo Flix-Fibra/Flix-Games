@@ -1,52 +1,10 @@
 import type Phaser from 'phaser';
-import { BRASA_FIRE, INTRO_FRAMES, SHOT_LIFETIME, SHOT_SPEED, type Match, type Impact, type Shot } from './combat';
+import { INTRO_FRAMES, type Match, type Impact } from './combat';
+import { paintFlyingSpecials } from './special-art';
 
 import { brasaEntryOffset } from './brasa';
 
 type Graphics = Phaser.GameObjects.Graphics;
-
-function drawLightning(g: Graphics, x: number, y: number, dir: number, tick: number, travel: number) {
-  const tail = dir * Math.min(1, travel / 72);
-  for (const side of [-1, 1]) {
-    const bend = 4 + Math.sin(tick * 0.65 + side) * 5;
-    g.lineStyle(5, 0x1577d4, .9);
-    g.beginPath();
-    g.moveTo(x - tail * 72, y + side * 6);
-    g.lineTo(x - tail * 53, y + side * bend);
-    g.lineTo(x - tail * 46, y + side * 8);
-    g.lineTo(x - tail * 23, y - side * bend);
-    g.lineTo(x - tail * 16, y + side * 4);
-    g.lineTo(x + dir * 11, y);
-    g.strokePath();
-    g.lineStyle(2, 0xd7ffff, 1);
-    g.strokePath();
-  }
-  g.fillStyle(0x6adbff, .45).fillEllipse(x, y, 39, 22);
-  g.fillStyle(0xf1ffff).fillTriangle(x + dir * 22, y, x - dir * 6, y - 6, x - dir * 12, y + 7);
-}
-
-function drawFire(g: Graphics, x: number, y: number, dir: number, tick: number, travel: number) {
-  const wave = Math.sin(tick * .47) * 6;
-  const tail = Math.min(1, travel / 67);
-  g.fillStyle(0xfb412b, .21).fillEllipse(x - dir * 12 * tail, y, 39 + 39 * tail, 39);
-  for (const side of [-1, 1]) {
-    g.fillStyle(0xf35327).fillTriangle(x + dir * 8, y, x - dir * 67 * tail, y + side * (13 + wave), x - dir * 9 * tail, y + side * 16);
-    g.fillStyle(0xffbc40).fillTriangle(x + dir * 5, y, x - dir * 41 * tail, y + side * (8 - wave), x - dir * 9 * tail, y + side * 9);
-  }
-  g.fillStyle(0xf97926).fillEllipse(x, y, BRASA_FIRE.width, BRASA_FIRE.height);
-  g.fillStyle(0xffe894).fillEllipse(x + dir * 3, y, 24, 17);
-  g.fillStyle(0xffffdb).fillCircle(x + dir * 9, y, 5);
-}
-
-function drawShot(g: Graphics, shot: Shot, match: Match) {
-  const y = 430 - shot.y;
-  const travel = (SHOT_LIFETIME - shot.life) * SHOT_SPEED;
-  if (match.fighters[shot.owner]!.char === 'brasa') {
-    drawFire(g, shot.x, y, shot.dir, match.tick, travel);
-  } else {
-    drawLightning(g, shot.x, y, shot.dir, match.tick, travel);
-  }
-}
 
 function drawImpact(g: Graphics, hit: Impact) {
   const special = hit.move === 'special';
@@ -59,16 +17,30 @@ function drawImpact(g: Graphics, hit: Impact) {
     g.strokeEllipse(x, y, radius * .85, radius * 2);
     return;
   }
-  if (special && hit.element === 'brasa') {
-    for (let i = 0; i < 7; i++) {
-      const angle = i * Math.PI * 2 / 7;
-      const px = x + Math.cos(angle) * radius * .7;
-      const py = y + Math.sin(angle) * radius * .6 - 12 * progress;
-      g.fillStyle(0xff6130, fade).fillCircle(px, py, 12 * fade + 3);
-      g.fillStyle(0xffdc67, fade).fillCircle(px, py - 2, 6 * fade);
+  if (special) {
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI / 4 + (i % 3) * .16);
+      const dx = hit.dir * Math.cos(angle), dy = Math.sin(angle);
+      const reach = radius * (.7 + (i % 3) * .16);
+      const px = x + dx * reach + 8 * progress * hit.dir;
+      const py = y + dy * reach;
+      if (hit.element === 'brasa') {
+        // Tapered flame-feathers curl upward and shed their white-hot spines.
+        const tipX = px + dx * (9 + 10 * fade) - dy * 5;
+        const tipY = py + dy * (9 + 10 * fade) - 9 * progress;
+        g.fillStyle(0xff5a23, fade).fillTriangle(x + dx * reach * .48, y + dy * reach * .48,
+          px - dy * 6, py + dx * 6, tipX, tipY);
+        g.fillStyle(0xffdb56, fade).fillTriangle(px - dx * 8, py - dy * 8,
+          px - dy * 2.5, py + dx * 2.5, tipX, tipY);
+      } else {
+        const midX = x + dx * reach * .53 - dy * 6, midY = y + dy * reach * .53 + dx * 6;
+        g.lineStyle(3, 0x4bbfff, fade).beginPath().moveTo(x + dx * reach * .26, y + dy * reach * .26)
+          .lineTo(midX, midY).lineTo(midX + dy * 7, midY - dx * 7).lineTo(px, py).strokePath();
+        g.lineStyle(1, 0xf0ffff, fade).lineBetween(midX + dy * 7, midY - dx * 7, px, py);
+      }
     }
   } else {
-    const spikes = special ? 10 : 6;
+    const spikes = 6;
     for (let i = 0; i < spikes; i++) {
       const angle = i * Math.PI * 2 / spikes;
       const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -83,7 +55,7 @@ function drawImpact(g: Graphics, hit: Impact) {
 
 export function paintEffects(g: Graphics, match: Match) {
   g.clear();
-  for (const shot of match.shots) drawShot(g, shot, match);
+  paintFlyingSpecials(g, match);
   for (const impact of match.impacts) drawImpact(g, impact);
 }
 

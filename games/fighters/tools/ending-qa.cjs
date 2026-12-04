@@ -24,6 +24,7 @@ function observeDrawing() {
   const native = CanvasRenderingContext2D.prototype.drawImage;
   const sources = {};
   window.fighterDrawings = {};
+  window.specialDraws = [];
   // Replay the exact atlas draw and transform on a transparent comparison canvas.
   window.copyFighterDrawing = (character, ctx) => {
     const cel = sources[character];
@@ -61,8 +62,19 @@ function observeDrawing() {
   CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
     const src = image.currentSrc || image.src || '';
     const url = images.get(src) || src;
+    const special = /\/art\/specials\/(phoenix|kamui-spear)\.webp/.exec(url);
+    if (special && this.canvas.parentElement?.closest('#stage')) {
+      window.qaPaintOrder?.push(special[1]);
+      const matrix = this.getTransform();
+      const [x,y,w,h] = args.slice(-4);
+      const a = matrix.transformPoint({x,y}), b = matrix.transformPoint({x:x+w,y:y+h});
+      window.specialDraws.push({asset:special[1],frame:args[0],facing:Math.sign(matrix.a),
+        left:Math.min(a.x,b.x),right:Math.max(a.x,b.x),top:Math.min(a.y,b.y),bottom:Math.max(a.y,b.y)});
+      if (window.specialDraws.length > 32) window.specialDraws.shift();
+    }
     const match = /\/art\/(brasa|nilo)\/((?:clips\/)?[^/?]+)/.exec(url);
     if (match && this.canvas.parentElement?.closest('#stage')) {
+      window.qaPaintOrder?.push(match[1]);
       const rect = args.slice(0,4);
       window.fighterDrawings[match[1]] = [match[2], ...rect].join(':');
       sources[match[1]] = {image,rect,destination:args.slice(4),matrix:this.getTransform()};

@@ -9,12 +9,12 @@ export const CROUCH_HEIGHT = 108;
 // World pixels from the fighter's foot anchor to the palms in the release drawing.
 export const SPECIAL_PALMS = {
   brasa: {standing:{x:84, y:130}, crouching:{x:78, y:104}, airborne:{x:75, y:107}},
-  nilo: {standing:{x:96, y:143}, crouching:{x:82, y:104}, airborne:{x:83, y:106}},
+  nilo: {standing:{x:97, y:143}, crouching:{x:97, y:104}, airborne:{x:100, y:106}},
 } as const satisfies Record<Character, Record<SpecialStance, {x:number; y:number}>>;
-export const BRASA_FIRE = {width:37, height:29} as const;
 export const SHOT_SPEED = 6;
 export const SHOT_LIFETIME = 125;
-const DASH_SPEED = [5, 9, 13, 15, 16, 16, 15, 13, 10, 7, 5, 3] as const;
+export const LAUNCH_DELAY = 14;
+const DASH_SPEED = [6, 11, 15, 18, 19, 19, 18, 15, 12, 9, 6, 4] as const;
 export const INTRO_FRAMES = 180;
 export const ROSTER = {
   nilo: { name: 'NILO', element: 'Condutor elétrico', color: 0x5ee9ff, speed: 3.4 },
@@ -27,7 +27,7 @@ export const MOVES = {
   kick: { startup: 10, active: 4, recovery: 19, damage: 12, stun: 24, cost: 0 },
   air: { startup: 6, active: 8, recovery: 12, damage: 11, stun: 18, cost: 0 },
   low: { startup: 11, active: 4, recovery: 22, damage: 10, stun: 22, cost: 0 },
-  special: { startup: 24, active: 1, recovery: 29, damage: 16, stun: 25, cost: 30 },
+  special: { startup: 48, active: 1, recovery: 29, damage: 32, stun: 25, cost: 100 },
 } as const;
 // Tip of the extended limb in the first active drawing, measured from the planted foot.
 const CONTACT = {
@@ -52,31 +52,32 @@ export interface FighterEnding {
 }
 export interface Fighter {
   char: Character; x: number; y: number; vy: number; facing: number; hp: number; energy: number;
-  airStrikeUsed: boolean; airVelocity: number; walkVelocity: number;
+  airStrikeUsed: boolean; airDashUsed: boolean; airVelocity: number; walkVelocity: number;
   dash: number; dashDir: number; dashCooldown: number;
   wins: number; move: Move | null; specialStance: SpecialStance; age: number; connected: boolean; hit: boolean;
   stun: number; dodge: number; dodgeCooldown: number; crouch: boolean; block: boolean;
   walking: boolean; combo: number; comboTimer: number;
 }
-export interface Shot { owner: number; x: number; y: number; dir: number; life: number }
+export interface Shot { owner: number; x: number; y: number; dir: number; life: number; launchDelay?: number }
 export interface Impact { x: number; y: number; color: number; life: number; blocked: boolean; move: Move; element: Character; dir: number }
 export function fighter(char: Character, x: number, facing: number, wins = 0): Fighter {
-  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airVelocity: 0, walkVelocity: 0, dash: 0, dashDir: 0, dashCooldown: 0, move: null, specialStance: 'standing', age: 0,
+  return { char, x, y: 0, vy: 0, facing, hp: 100, energy: 50, wins, airStrikeUsed: false, airDashUsed: false, airVelocity: 0, walkVelocity: 0, dash: 0, dashDir: 0, dashCooldown: 0, move: null, specialStance: 'standing', age: 0,
     connected: false, hit: false, stun: 0, dodge: 0, dodgeCooldown: 0, crouch: false, block: false,
     walking: false, combo: 0, comboTimer: 0 };
 }
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-function advanceFlight(f: Fighter) {
+function advanceFlight(f: Fighter, carryX = true) {
   f.y = Math.max(0, f.y + f.vy);
   f.vy -= JUMP.gravity;
-  f.x = clamp(f.x + f.airVelocity, ARENA.left, ARENA.right);
+  if (carryX) f.x = clamp(f.x + f.airVelocity, ARENA.left, ARENA.right);
   if (f.y === 0) {
     f.vy = 0;
     f.airVelocity = 0;
     f.airStrikeUsed = false;
+    f.airDashUsed = false;
     if (f.move === 'air') f.move = null;
-    if (f.move === 'special') f.specialStance = 'standing';
+    f.specialStance = 'standing';
   }
 }
 // The shoulders narrow near the head. A jumper can exchange sides once the feet clear it.
@@ -110,11 +111,19 @@ function separateBodies(a: Fighter, b: Fighter, side: number, startA = a.x, star
     b.x = middle + side * gap / 2;
   }
 }
+function presentingSpecial(f: Fighter) {
+  if (f.move !== 'special' || f.age >= MOVES.special.startup) return false;
+  // A simultaneous jump + special first clears the floor before taking its pose.
+  return f.specialStance !== 'airborne' || f.y >= 72 || f.vy <= 0;
+}
 export class Match {
   fighters: [Fighter, Fighter]; shots: Shot[] = []; impacts: Impact[] = [];
   phase: 'intro' | 'fight' | 'roundEnd' | 'matchEnd' = 'intro';
   phaseTime = INTRO_FRAMES; timer = 99 * 60; round = 1; freeze = 0; tick = 0; winner: number | null = null;
   private endings = new Map<Fighter, FighterEnding>();
+  private presentationTicks = 0;
+  get presenting() { return this.phase === 'fight' && this.fighters.some(presentingSpecial); }
+  get inputTick() { return this.tick + this.presentationTicks; }
   endingFor(f: Fighter) { return this.endings.get(f); }
   constructor(player: Character = 'nilo') {
     this.fighters = [fighter(player, 290, 1), fighter(player === 'nilo' ? 'brasa' : 'nilo', 670, -1)];
@@ -127,6 +136,17 @@ export class Match {
   }
   step(inputs: [Input, Input]) {
     if (this.phase === 'matchEnd') return;
+    if (this.presenting) {
+      this.presentationTicks++;
+      this.fighters.forEach((f, owner) => {
+        if (!presentingSpecial(f)) return;
+        if (++f.age !== MOVES.special.startup) return;
+        const palm = SPECIAL_PALMS[f.char][f.specialStance];
+        this.shots.push({owner, x:f.x + f.facing * palm.x, y:f.y + palm.y, dir:f.facing,
+          life:SHOT_LIFETIME, launchDelay:LAUNCH_DELAY});
+      });
+      return;
+    }
     this.tick++;
     this.impacts = this.impacts.filter(p => --p.life > 0);
     if (this.freeze > 0) { this.freeze--; return; }
@@ -143,7 +163,7 @@ export class Match {
     const [a, b] = this.fighters;
     const startA = a.x, startB = b.x;
     const previousSide = Math.sign(startB - startA) || a.facing;
-    this.fighters.forEach((f, i) => this.updateFighter(f, this.fighters[1 - i]!, inputs[i]!, i));
+    this.fighters.forEach((f, i) => this.updateFighter(f, this.fighters[1 - i]!, inputs[i]!));
     separateBodies(a, b, previousSide, startA, startB);
     if (a.walking && Math.abs(a.x - startA) < .01) { a.walking = false; a.walkVelocity = 0; }
     if (b.walking && Math.abs(b.x - startB) < .01) { b.walking = false; b.walkVelocity = 0; }
@@ -151,6 +171,7 @@ export class Match {
     for (const [f, enemy] of [[a, b], [b, a]] as const) {
       if (f.y === 0 && !f.move && !f.stun && !f.dodge && !f.dash) f.facing = enemy.x >= f.x ? 1 : -1;
     }
+    if (this.presenting && this.timer > 0) return;
     // Snapshot active attacks before applying hits, allowing simultaneous trades.
     const strikes = this.fighters.map((f, i) => ({ f, i, move: f.move, active: f.move && !f.hit &&
       f.age >= MOVES[f.move].startup && f.age < MOVES[f.move].startup + MOVES[f.move].active }));
@@ -167,7 +188,8 @@ export class Match {
       }
     }
     for (const shot of this.shots) {
-      const previousX = shot.life === SHOT_LIFETIME ? this.fighters[shot.owner]!.x : shot.x;
+      if (shot.launchDelay) { shot.launchDelay--; continue; }
+      const previousX = shot.x;
       shot.x += shot.dir * SHOT_SPEED;
       shot.life--;
       const target = this.fighters[1 - shot.owner]!;
@@ -241,29 +263,35 @@ export class Match {
       delete ending.retreatDistance;
     }
   }
-  private updateFighter(f: Fighter, enemy: Fighter, input: Input, index: number) {
-    f.walking = false; f.energy = Math.min(100, f.energy + 0.025);
+  private updateFighter(f: Fighter, enemy: Fighter, input: Input) {
+    const availableEnergy = f.energy;
+    f.walking = false; f.energy = Math.min(100, availableEnergy + 0.025);
     if (f.comboTimer > 0) f.comboTimer--; else f.combo = 0;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
     if (f.dashCooldown > 0) f.dashCooldown--;
     if (f.dash > 0) f.dash--;
     const direction = clamp(input.move ?? 0, -1, 1);
+    const canDash = !!input.dash && !f.dashCooldown && !f.move && !f.stun && !f.dodge &&
+      !input.jump && !input.attack && !input.crouch && !(f.y > 0 && f.airDashUsed);
     if (f.y > 0 || f.vy > 0) {
       if (!f.stun && f.airVelocity === 0 && f.vy >= JUMP.lift - (JUMP.directionWindow - 1) * JUMP.gravity) {
         f.airVelocity = direction * JUMP.speed;
       }
       // Finish the aerial windup above the floor, even if the command came on descent.
-      const startingAirCast = input.attack === 'special' && !input.block && !f.move && !f.dash && !f.stun && !f.dodge && f.energy >= MOVES.special.cost;
-      const windingUp = f.move === 'special' && f.specialStance === 'airborne' && f.age < MOVES.special.startup;
-      if (f.vy > 0 || !(startingAirCast || windingUp)) advanceFlight(f);
+      const startingAirCast = input.attack === 'special' && !input.block && !f.move && !f.dash && !f.stun && !f.dodge && availableEnergy >= MOVES.special.cost;
+      if (f.vy > 0 || !startingAirCast) advanceFlight(f, !f.dash && !canDash);
     }
     if (f.stun > 0) { f.stun--; return; }
     if (f.dodge > 0) { f.dodge--; f.x = clamp(f.x - f.facing * 6, ARENA.left, ARENA.right); return; }
     if (!f.dash && !f.move && f.y === 0) f.facing = enemy.x >= f.x ? 1 : -1;
-    if (input.dash && !f.dashCooldown && !f.move && !f.y && !input.jump && !input.attack && !input.crouch) {
+    if (canDash) {
       f.dash = DASH_SPEED.length;
-      f.dashDir = Math.sign(input.dash);
+      f.dashDir = Math.sign(input.dash!);
       f.dashCooldown = DASH_SPEED.length + 9;
+      if (f.y > 0) {
+        f.airDashUsed = true;
+        f.airVelocity = f.dashDir * JUMP.speed;
+      }
       f.walkVelocity = 0;
       f.block = false;
       f.crouch = false;
@@ -290,15 +318,12 @@ export class Match {
     // One cancel route, only after contact. Missed strikes must recover fully.
     const cancel = f.connected && ((f.move === 'punch' && requested === 'kick') || (f.move === 'kick' && requested === 'special'));
     if (f.move) {
-      f.age++;
       const data = MOVES[f.move];
-      if (f.move === 'special' && f.age === data.startup) {
-        const palm = SPECIAL_PALMS[f.char][f.specialStance];
-        this.shots.push({ owner: index, x: f.x + f.facing * palm.x, y: f.y + palm.y, dir: f.facing, life: SHOT_LIFETIME });
-      }
+      // Before release, only the presentation advances the caster's action.
+      if (f.move !== 'special' || f.age >= data.startup) f.age++;
       if (f.age >= data.startup + data.active + data.recovery) f.move = null;
     }
-    if ((!f.move || cancel) && requested && f.energy >= MOVES[requested].cost && !input.block) {
+    if ((!f.move || cancel) && requested && availableEnergy >= MOVES[requested].cost && !input.block) {
       if (requested === 'air') f.airStrikeUsed = true;
       f.walkVelocity = 0;
       f.move = requested; f.age = 0; f.hit = false; f.connected = false;
@@ -349,7 +374,7 @@ export class Cpu {
   constructor(seed = 42, public difficulty: 'easy' | 'normal' = 'normal') { this.seed = seed; }
   private random() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
   input(match: Match): Input {
-    if (match.phase !== 'fight' || match.freeze) return {};
+    if (match.phase !== 'fight' || match.freeze || match.presenting) return {};
     if (--this.wait > 0) return { ...this.held, attack: undefined, dodge: false, jump: false };
     this.wait = this.difficulty === 'easy' ? 28 : 15;
     const [player, cpu] = match.fighters; const distance = Math.abs(player.x - cpu.x); const roll = this.random();

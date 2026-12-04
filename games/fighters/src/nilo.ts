@@ -3,14 +3,18 @@ import pivots from '../art-source/nilo/pivots.json';
 import { numberedClips, movePreset, type AnimationPreset } from './animation-presets';
 import { CROUCH_HEIGHT, MOVES, SHOT_SPEED, SPECIAL_PALMS, type Fighter, type FighterEnding, type Match, type Move } from './combat';
 
+import { castChargeBeat, castFrame } from './special-choreography';
+import { hideHeldSpecial, paintHeldSpecial } from './special-art';
+
 const texture = 'nilo-fighter';
 const scale = .83;
 const fxScale = 1.245;
-// Each four-drawing special uses gather, charge, release and recovery.
-const specialClips = {
-  standing:  { first:0, gather:[-45,104], charge:[-54,108], recover:[32,148] },
-  crouching: { first:4, gather:[-54,66], charge:[-71,78], recover:[28,100] },
-  airborne:  { first:8, gather:[-56,68], charge:[-70,80], recover:[27,101] },
+// Charge at the touching palms, then at the opening. Grip and draw-back
+// anchors are on the rear hand so the front arm can sight the throw.
+const handAnchors = {
+  standing:  [[-45,104], [17,134], [27,123], [-34,150], [-34,171]],
+  crouching: [[-54,66], [16,90], [28,78], [-30,109], [-31,126]],
+  airborne:  [[-56,68], [19,98], [31,86], [-25,115], [-27,131]],
 } as const;
 // Trailing toes measured on the four dash drawings, relative to the combat anchor.
 const dashSoles = {
@@ -82,14 +86,12 @@ function updateMotion(actor: Actor, f: Fighter, tick: number) {
 
 function attack(move: Move, age: number, stance: Fighter['specialStance'] = 'standing') {
   const action = movePreset[move], { startup, active, recovery } = MOVES[move];
-  // Frame three of each strip is the full extension or projectile release.
-  const first = move === 'special' ? specialClips[stance].first : 0;
-  const length = move === 'special' ? 4 : niloClips[action].length;
-  const hold = move === 'special' ? 7 : 2;
-  if (age < startup) return frame(action, first + Math.floor(2 * age / startup));
-  if (age < startup + active + hold) return frame(action, first + 2);
-  const back = (age - startup - active - hold) / Math.max(1, recovery - hold);
-  return frame(action, first + Math.min(length - 1, 3 + Math.floor(back * (length - 3))));
+  if (move === 'special') return frame('special', castFrame(stance, age));
+  const length = niloClips[action].length;
+  if (age < startup) return frame(action, Math.floor(2 * age / startup));
+  if (age < startup + active + 2) return frame(action, 2);
+  const back = (age - startup - active - 2) / Math.max(1, recovery - 2);
+  return frame(action, Math.min(length - 1, 3 + Math.floor(back * (length - 3))));
 }
 
 function jump(f: Fighter) {
@@ -143,6 +145,7 @@ function selectFrame(actor: Actor, f: Fighter, match: Match, intro: number | nul
   if (f.hp <= 0) return sample('ko', 1);
   if (f.stun > 0) return f.block ? sample('guard', 1) : sample('hit', f.stun > 10 ? 0 : 1);
   if (f.move) return attack(f.move, f.age, f.specialStance);
+  if (f.y > 0 && f.dash) return frame('jump', f.dash > 8 ? 1 : f.dash > 3 ? 2 : 3);
   if (f.dash) return sample(f.dashDir === f.facing ? 'dash-forward' : 'dash-back', (12 - f.dash) / 12);
   if (f.dodge) return sample('dodge', (20 - f.dodge) / 20);
   if (f.y > 0) return jump(f);
@@ -184,7 +187,7 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
     const forward = f.dashDir === f.facing;
     const dir = forward ? 1 : -1;
     const soles = forward ? dashSoles.forward : dashSoles.back;
-    const [toeX, toeY] = soles[Math.floor(age / 3)]!;
+    const [toeX, toeY] = f.y > 0 ? [-25, -47] : soles[Math.floor(age / 3)]!;
     const heel = toeX / fxScale, y = toeY / fxScale;
     const power = Math.sin(Math.PI * (age - 1) / 9);
     const length = 12 + 28 * power;
@@ -198,26 +201,39 @@ function paintElectricity(g: Phaser.GameObjects.Graphics, f: Fighter, tick: numb
     return;
   }
   if (f.move !== 'special') return;
-  const anchors = specialClips[f.specialStance];
+  const palm = SPECIAL_PALMS.nilo[f.specialStance];
   const release = MOVES.special.startup;
   if (f.age < release) {
     const amount = f.age / release;
-    const [x,y] = amount < .5 ? anchors.gather : anchors.charge;
-    sparks(g, x / fxScale, -y / fxScale, 8 + amount * 24, tick, 0.4 + amount * 0.6);
+    const beat = castChargeBeat(f.age);
+    // The open throwing hand lets the shaft slip through. At full extension
+    // its tip meets the fingertips exactly where the flight sprite takes over.
+    const [x,y] = beat === 5 ? [palm.x - 78, palm.y] : handAnchors[f.specialStance][beat]!;
+    sparks(g, x / fxScale, -y / fxScale, 5 + amount * 11, f.age, .32 + amount * .52);
+    const betweenPalms = beat === 2;
+    const growth = betweenPalms ? (amount - .26) * 1.7 : Math.max(0, Math.min(1, (amount - .15) / .52));
+    const angle = beat < 3 ? -8 : beat === 3 ? -12 : beat === 4 ? 4 : 0;
+    paintHeldSpecial(g, 'nilo', g.x + f.facing * x, g.y - y, f.facing, growth, f.age, angle, betweenPalms);
+    if (betweenPalms) {
+      // A narrow electric arc outlines the forming shaft against the blue wrap.
+      const reach = (10 + 57 * growth) / fxScale;
+      const cx = x / fxScale, cy = -y / fxScale;
+      const flicker = f.age % 4 < 2 ? 3 : -3;
+      g.lineStyle(3, 0x229de8, .9).lineBetween(cx - reach, cy + 2, cx + reach, cy - 2);
+      g.lineStyle(1.4, 0xe9ffff, 1).beginPath().moveTo(cx - reach, cy + 2)
+        .lineTo(cx - reach * .3, cy + flicker).lineTo(cx + reach * .2, cy - flicker)
+        .lineTo(cx + reach, cy - 2).strokePath();
+    }
     return;
   }
   const age = f.age - release;
   const hold = MOVES.special.active + 7;
   if (age < hold) {
-    const palm = SPECIAL_PALMS.nilo[f.specialStance];
     const x = palm.x / fxScale, y = -palm.y / fxScale;
     const alpha = 1 - age / hold;
     g.lineStyle(3, 0xc1fcff, alpha);
     g.strokeEllipse(x, y, 8 + age * 2.3, 18 + age * 3);
     sparks(g, x, y, 16 + age * 1.5, tick, alpha);
-  } else if (age < 24) {
-    const [x,y] = anchors.recover;
-    sparks(g, x / fxScale, -y / fxScale, 10, tick, 0.55 * (24 - age) / (24 - hold));
   }
 }
 
@@ -236,6 +252,7 @@ export function paintNilo(g: Phaser.GameObjects.Graphics, f: Fighter, match: Mat
   if (actor.image.frame.name !== name) actor.image.setFrame(name);
   actor.image.setVisible(g.visible).setPosition(g.x, g.y).setScale(f.facing * scale, scale).setAlpha(g.alpha);
 
+  hideHeldSpecial(g);
   g.clear().setDepth(7).setScale(f.facing * fxScale, fxScale);
   if (!ending) paintElectricity(g, f, tick, intro);
 }

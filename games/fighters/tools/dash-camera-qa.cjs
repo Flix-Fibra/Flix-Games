@@ -61,6 +61,43 @@ module.exports = async function checkDashAndCamera({
       dashes.push(result);
       fs.writeFileSync(path.join(output, name + '.json'), JSON.stringify({...result, trace}, null, 2));
       console.log(name, JSON.stringify(checks));
+
+      const airName = name.replace('dash-', 'dash-aereo-');
+      await startRound(selected,mobile,{playerX:480,cpuX:811});
+      await until("__fighters.match.phase === 'fight'");
+      await evaluate(`(() => {
+        const m = __fighters.match, advance = m.step.bind(m);
+        window.airTrace = [];
+        m.step = ([input]) => {
+          const p = m.fighters[0], before = p.x;
+          advance([input,{}]);
+          airTrace.push({tick:m.tick,x:p.x,y:p.y,run:p.dash,used:p.airDashUsed,dx:p.x-before});
+        };
+      })()`);
+      const jumpCode = device === 'setas' ? 'ArrowUp' : 'KeyW';
+      const up = mobile && await buttonCenter('up',2);
+      await record(direction);
+      if (mobile) await touch('touchStart',[up]); else await key(jumpCode);
+      await until('airTrace.some(s => s.y > 15)');
+      if (mobile) await touch('touchEnd',[]); else await key(jumpCode,'keyUp');
+      await press(); await nextTicks(1); await release(); await nextTicks(1); await press();
+      const used = await until('airTrace.some(s => s.used && s.run > 0)',650);
+      await release();
+      await until('airTrace.some(s => s.used && s.run === 0)',650);
+      await until('airTrace.at(-1)?.y === 0',1300);
+      await finishRecording(airName);
+      const samples = await evaluate('delete __fighters.match.step; airTrace');
+      const first = samples.findIndex(s => s.used && s.run > 0);
+      const burst = first < 0 ? [] : samples.slice(first,first+12);
+      const travelled = burst.reduce((total,s) => total+s.dx*direction,0);
+      const airChecks = {activatedInAir:used && burst[0].y>0,
+        fullDistance:Math.abs(travelled-(right ? 152 : 124.64)) < .1,
+        retainedJump:burst.length === 12 && burst.every(s=>s.y>0 && s.used),
+        resetOnLanding:samples.at(-1).y===0 && !samples.at(-1).used};
+      const airResult = {name:airName,character,travelled,checks:airChecks};
+      dashes.push(airResult);
+      fs.writeFileSync(path.join(output,airName+'.json'),JSON.stringify({...airResult,samples},null,2));
+      console.log(airName, JSON.stringify(airChecks));
     }
   }
   for (const direction of [1, -1]) {

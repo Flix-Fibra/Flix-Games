@@ -134,7 +134,11 @@ async function run() {
   await key('KeyD'); await key('KeyW'); await waitForDescent(); await tap('KeyZ');
   await wait("__fighters.match.impacts.some(hit=>hit.move==='air')"); await shot('09-aereo');
   await key('KeyD','keyUp'); await key('KeyW','keyUp'); results.push('Diagonal jump attack hits during flight');
-  await positionRivals(); await tap('KeyX'); await wait("__fighters.match.impacts.some(hit=>hit.move==='special')");
+  await positionRivals(); await tap('KeyX'); await delay(100);
+  await check('Half meter cannot start a special', "__fighters.match.fighters[0].move !== 'special' && !__fighters.match.shots.length && document.querySelector('[data-control=special]').getAttribute('aria-disabled') === 'true'");
+  await evaluate('__fighters.match.fighters[0].energy=100');
+  await wait("document.querySelector('[data-control=special]').getAttribute('aria-disabled') === 'false' && document.getElementById('energy0').parentElement.getAttribute('aria-valuenow') === '100'");
+  await tap('KeyX'); await wait("__fighters.match.impacts.some(hit=>hit.move==='special')");
   results.push('X fires the special');
   await tap('Escape'); const timer = await evaluate('__fighters.match.timer'); await delay(350);
   assert.equal(await evaluate('__fighters.match.timer'), timer); results.push('Pause freezes simulation'); await shot('03-pausa');
@@ -151,7 +155,7 @@ async function run() {
   await delay(200); await check('Narrow layout has no horizontal overflow', 'document.documentElement.scrollWidth <= innerWidth'); await shot('05-estreito');
   await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
   await wait('__fighters.match.phase === "fight"');
-  await evaluate('__fighters.match.fighters[0].x=180; __fighters.match.fighters[1].x=750; __fighters.match.fighters[1].stun=800');
+  await evaluate('__fighters.match.fighters[0].x=180; __fighters.match.fighters[0].energy=100; __fighters.match.fighters[1].x=750; __fighters.match.fighters[1].stun=800');
   const buttonPoint = async (name, id) => ({...await evaluate('(()=>{const r=document.querySelector(\'[data-control="'+name+'"]\').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()'), id});
   const right = await buttonPoint('right', 1), special = await buttonPoint('special', 2);
   const touch = (type, touchPoints) => send('Input.dispatchTouchEvent', {type,touchPoints});
@@ -178,7 +182,7 @@ async function run() {
   results.push('Two touch strikes chain jab and kick');
   await tap('Escape'); await evaluate('document.getElementById("back").click();document.querySelector(\'[data-character="nilo"]\').click();document.getElementById("start").click()');
   await wait('__fighters.match.phase === "fight"');
-  await evaluate('__fighters.match.fighters[0].x=250;__fighters.match.fighters[1].x=850;__fighters.match.fighters[1].stun=900');
+  await evaluate('__fighters.match.fighters[0].x=250;__fighters.match.fighters[0].energy=100;__fighters.match.fighters[1].x=850;__fighters.match.fighters[1].stun=900');
   await delay(520); await tap('KeyE'); await wait('__fighters.match.shots.length > 0'); await shot('07-nilo-especial');
   await send('Emulation.setTouchEmulationEnabled', {enabled: false});
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });

@@ -20,10 +20,10 @@ export class Controls {
     if (match.phase !== 'fight') return;
     if (!duplicateDirection && (control === 'left' || control === 'right')) {
       const direction = control === 'right' ? 1 : -1;
-      if (this.lastTap?.direction === direction && match.tick - this.lastTap.tick <= 12) {
+      if (this.lastTap?.direction === direction && match.inputTick - this.lastTap.tick <= 12) {
         this.dash = direction;
         this.lastTap = null;
-      } else this.lastTap = { direction, tick: match.tick };
+      } else this.lastTap = { direction, tick: match.inputTick };
     }
     if (control === 'up') this.jumpFrames = 8;
     if (control !== 'strike' && control !== 'special') return;
@@ -66,6 +66,8 @@ export class Controls {
       this.dash = 0; this.lastTap = null;
       return {};
     }
+    // Keep buffered input and held directions for the very first interactive step.
+    if (match.presenting) return {};
     const jump = this.jumpFrames > 0 && !match.freeze && !player.stun && !player.dash && !player.move && player.y === 0;
     if (jump) this.jumpFrames = 0;
     else if (this.jumpFrames && !match.freeze) this.jumpFrames--;

@@ -64,7 +64,7 @@ const poses = [
   {name:'kick',frame:'03',state:{move:'kick',age:10}},
   {name:'low',frame:'03',state:{move:'low',age:11,crouch:true}},
   {name:'air-strike',frame:'03',state:{move:'air',age:6,y:74}},
-  {name:'special',frame:'03',state:{move:'special',age:24}},
+  {name:'special',frame:'06',state:{move:'special',age:48}},
   {name:'ko',state:{hp:0},ending:'ko'}, {name:'win',ending:'win'},
   {name:'loss',ending:'loss'}, {name:'draw',ending:'draw'},
 ];
@@ -106,7 +106,7 @@ module.exports = async function checkPresets({send, evaluate, wait, output, erro
       const page = atlas.textures.find(texture => texture.image === spec.name+'.webp');
       const used = page.frames.find(({frame}) => [frame.x,frame.y,frame.w,frame.h].join(':') === rect.join(':'));
       assert.ok(used,'Canvas selected an unknown atlas rectangle: '+draw.drawing);
-      const contact = spec.name === 'special' && character === 'brasa' ? '04' : spec.frame;
+      const contact = spec.frame;
       if (contact) assert.equal(used.filename,spec.name+'/'+contact,'Contact drawing');
       if (spec.name === 'ko') assert.equal(used.filename,page.frames.at(-1).filename,'Grounded KO rest');
       assert.equal(draw.facing,side,'Drawing faces expected direction');

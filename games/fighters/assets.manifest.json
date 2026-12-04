@@ -38,6 +38,9 @@
   },
   "fx": {
     "projectilesAndImpact": "src/art.ts",
+    "elementalSpriteRenderer": "src/special-art.ts",
+    "phoenixWingCycle": "public/art/specials/phoenix.webp",
+    "electricSpear": "public/art/specials/kamui-spear.webp",
     "timing": "src/combat.ts"
   },
   "audio": {
